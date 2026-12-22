@@ -49,19 +49,15 @@ vec3 gQ;float gI,gL,gE;// local coordinates, id and looseness of the nearest blo
 // glide home and their fractures close. Always 0 in the world above.
 uniform float uWhole;uniform vec4 uHush;float gW=0.;
 float loose(float A){return (1.-smoothstep(.14,.53,abs(A-BR)))*(1.-gW);}
-float vou(vec3 p,float id,out vec3 q,out float L,out float E){E=1.;float i=mod(id,SEG),h=h1(i),g=h1(i+40.),A=(id+.5)*ST;q=vec3(0);L=0.;
- // healing: the three loose stones go home one after another
- float hw=i>=7.&&i<=9.?smoothstep((9.-i)*.2,(9.-i)*.2+.6,gW):gW;
- float wA=A-6.2831853*floor(A/6.2831853);if(wA>3.5&&wA<5.9)return 1e3;
- float c=cos(A),s=sin(A);q=vec3(c*p.x+s*p.y-GR,-s*p.x+c*p.y,p.z);
+// What never changes about a block, or only from frame to frame, is worked out once and handed over (see GATE below): its turn and dice, the two
+// planes that take its corners, and for the three loose ones where they float and how far they have gone home.
+uniform vec4 uBlk[72],uFree[9];uniform vec3 uHome;
+float vou(vec3 p,float i,out vec3 q,out float L,out float E){E=1.;q=vec3(0);L=0.;if(i>12.5&&i<22.5)return 1e3;
+ int n=int(i+.5)*3;vec4 B=uBlk[n];float hw=gW,h=B.z,g=B.w;q=vec3(B.x*p.x+B.y*p.y-GR,-B.y*p.x+B.x*p.y,p.z);
  // Three broken voussoirs still belong to their slots, including their share of the lunar frieze.
- // Drift and turn about the original arc before unrolling it into carving coordinates.
- bool freeBlock=i>=7.&&i<=9.;
- if(freeBlock){float hm=1.-hw;L=.78*hm;float b=sin(uTime*(.021+g*.013)+i*2.3),t=sin(uTime*.018+i*4.);
-  vec2 offset=i==7.?vec2(2.,3.8):i==8.?vec2(.8,1.6):vec2(.5,-2.3);
-  vec3 tilt=i==7.?vec3(-.035,-.22,-.11):i==8.?vec3(-.31,-.52,.31):vec3(.12,-.19,-.11);
-  q-=vec3(offset+vec2(b*1.2,t*.55),t*.8)*hm;tilt=(tilt+vec3(t*.074,b*.10,t*.11))*hm;
-  q.xy=r2(tilt.x)*q.xy;q.yz=r2(tilt.y)*q.yz;q.xz=r2(tilt.z)*q.xz;}
+ // They drift and turn about the original arc before it is unrolled into carving coordinates.
+ bool freeBlock=i>6.5&&i<9.5;
+ if(freeBlock){int k=(int(i+.5)-7)*3;vec4 a=uFree[k],b=uFree[k+1],c=uFree[k+2];hw=uHome[k/3];L=.78*(1.-hw);q-=vec3(a.w,b.w,c.w);q=vec3(dot(a.xyz,q),dot(b.xyz,q),dot(c.xyz,q));}
  float w=max(q.x+GR,30.),k=q.y/w;q=vec3(length(vec2(w,q.y))-GR,GR*k*(1.-k*k*.333),q.z);
  vec3 bb=vec3(9.2+(h-.5)*.5,GR*ST*.5-.20,7.4+(g-.5)*.5);
  if(freeBlock)bb.y=mix(i==7.?8.5:i==8.?4.2:6.3,bb.y,hw);
@@ -69,18 +65,21 @@ float vou(vec3 p,float id,out vec3 q,out float L,out float E){E=1.;float i=mod(i
  vec3 ed=abs(q)-bb;E=smoothstep(-4.,-.3,ed.x+ed.y+ed.z-max(ed.x,max(ed.y,ed.z))-min(ed.x,min(ed.y,ed.z)));
  float d=box(q,bb,.6);
  // Paired fracture planes leave a broad carved face, a sliver of the outer lip and a split wedge.
+ if(i>5.5&&i<10.5){
  if(i==6.)d=max(d,max(q.y+.24*q.x+.23*q.z-7.6,q.y-.42*q.x-10.)*.87-hw*18.);
  if(i==7.){d=max(d,max(q.y-.38*q.x+.28*q.z-7.1,-q.y+.16*q.x-.08*q.z-7.2)*.89-hw*18.);
   d=max(d,(-q.y-.62*q.x+.24*q.z-10.2)*.82-hw*18.);}
  if(i==8.)d=max(d,max(-q.x-.55*q.y-.12*q.z+.2,q.y+.58*q.x-.18*q.z-4.7)*.82-hw*18.);
  if(i==9.)d=max(d,max(q.x-.47*q.y+.32*q.z-6.6,-q.y-.29*q.x-.17*q.z-4.6)*.83-hw*18.);
- if(i==10.)d=max(d,max(-q.y-.34*q.x-.24*q.z-7.7,-q.y+.43*q.x-9.)*.86-hw*18.);
+ if(i==10.)d=max(d,max(-q.y-.34*q.x-.24*q.z-7.7,-q.y+.43*q.x-9.)*.86-hw*18.);}
  // each block has lost a corner or two, the loose ones more
- vec3 n=normalize(vec3(h-.5+.01,(g-.5)*1.6,h1(i+7.)-.5));float hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.97-.20*L*g+hw));
- n=normalize(vec3(g-.5,.6*sign(h-.5),(h1(i+3.)-.5)*.9));hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.98-.2*L*h+hw));
+ vec3 m=uBlk[n+1].xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.97-.20*L*g+hw));
+ m=uBlk[n+2].xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.98-.2*L*h+hw));
  return d;}
 float map(vec3 p){float a=atan(p.y,p.x),id=floor(a/ST),r=length(p.xy);float D=max(11.,abs(r-GR)*.7);gI=-1.;gL=0.;gE=1.;gQ=p;float side=fract(a/ST)<.5?-1.:1.;
- for(int j=0;j<2;j++){float k=j==0?0.:side;vec3 q;float L,E,d=vou(p,id+k,q,L,E);if(d<D){D=d;gE=E;gQ=q;gI=mod(id+k,SEG);gL=L;}}
+ // the neighbour only counts where it could be nearer than what we have; the loose ones stray out of their own sector
+ float nb=GR*ST*min(fract(a/ST),1.-fract(a/ST))+.15;
+ for(int j=0;j<2;j++){float i=mod(id+(j==0?0.:side),SEG);if(j==1&&nb>D&&(i<6.5||i>9.5))break;vec3 q;float L,E,d=vou(p,i,q,L,E);if(d<D){D=d;gE=E;gQ=q;gI=i;gL=L;}}
  // a solid core behind the joints, so seams read as dark lines and never as slits of sky
  float da=abs(a-(a<-1.?-6.2831853:0.)-BR),core=max(abs(r-GR)-7.9,abs(p.z)-5.5);
  core=max(core,(.49-.6*gW-da)*GR)+1.6*(1.-gW)*(1.-smoothstep(.60,.75,da)); // inset at the fractured ends
@@ -168,10 +167,12 @@ vec4 membrane(vec2 p,float ndv,float px){vec2 u=p/RI;float r=length(u);if(r>1.05
  return vec4(c*a*(.94+.12*uBreath+.28*uPulse)*1.15+film,max(a,rimf*.05));}
 vec3 glowTint(){vec3 T,H;hour(floor(uTime/95.)+1.,T,H);float f=fract(uTime/95.);vec3 T2,H2;hour(floor(uTime/95.)+2.,T2,H2);return mix(mix(H,H2,f*f*(3.-2.*f)),vec3(.42,.27,.17),.55);}
 float gSh=-1.,gAo=1.;// sun shadow and occlusion, traced once per pixel and shared by its sub-samples
+float gT=0.;// where the march begins
 // One ray against the stone: premultiplied colour, and the distance it was found at. sc: footprint of the ray in pixels.
 uniform vec3 uR,uU;
-vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){bool lo=uFlip<0.;float cov=0.,mc=1e9,tc=t0;int N=lo?24:56;gPx=uPx*t0*sc;t=t0;
- for(int i=0;i<N;i++){float d=mapN(p0+r*t),c=d/(uPx*t*sc);if(c<mc){mc=c;tc=t;}if(c<.05){cov=1.;break;}t+=d*.82;if(t>e)break;}
+vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){bool lo=uFlip<0.;float cov=0.,mc=1e9,tc=t0;int N=lo?24:56;gPx=uPx*t0*sc;t=tc=gT;
+ for(int i=0;i<N;i++){float d=mapN(p0+r*t),c=d/(uPx*t*sc);if(c<mc){mc=c;tc=t;}if(c<.05){if(d<0.)t+=d*.8;cov=1.;break;}
+  t+=lo?d*.82:max(d*.82,.1*float(i-8));if(t>e)break;}// rays that skim an edge crept along it for dozens of steps: after the eighth the stride grows
  if(cov<.5){cov=smoothstep(1.75,.05,mc);t=tc;}if(cov<=0.)return vec4(0);
  vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float px=uPx*t;gPx=px*(lo?2.:1.);float eps=max(.18,px*.6);vec2 k=vec2(1,-1)*eps;
   vec3 n=k.xyy*mapF(p+k.xyy)+k.yyx*mapF(p+k.yyx)+k.yxy*mapF(p+k.yxy)+k.xxx*mapF(p+k.xxx)+1e-6;float fl=smoothstep(.86,.985,length(n)/(4.*eps*eps));n=normalize(n);
@@ -216,11 +217,14 @@ void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos
  if(e<=t0)discard;
  float tm=-p0.z/rz;vec4 mb=vec4(0);if(tm>0.){vec3 pm=p0+r*tm;gOut=pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),2.5);if(pm.y>-40.)mb=membrane(pm.xy,abs(r.z),uPx*tm*(lo?2.:1.));}
  // the open middle and the sky outside: does the ray's path through the slab stay clear of the annulus the stone lives in?
- vec2 pa=p0.xy+r.xy*t0,pb=p0.xy+r.xy*e,ab=pb-pa;float far2=max(dot(pa,pa),dot(pb,pb)),h=clamp(-dot(pa,ab)/max(dot(ab,ab),1e-6),0.,1.);pa+=ab*h;
+ // Away from the three loose stones the ring keeps to a closer box than the bounds above, which leave them room to drift.
+ vec2 pc=p0.xy+r.xy*tm;float t1=t0,e1=e,R0=79.,R1=109.;if(!lo&&abs(atan(pc.y,pc.x)-BR)>.75){R0=81.6;R1=102.2;
+  float u=8.2/abs(rz);t1=max(t0,tm-u);e1=min(e,tm+u);q=B*B-A*(dot(p0.xy,p0.xy)-R1*R1);if(q<0.)e1=-1.;else{q=sqrt(q);t1=max(t1,(-B-q)/A);e1=min(e1,(-B+q)/A);}}
+ vec2 pa=p0.xy+r.xy*t1,pb=p0.xy+r.xy*e1,ab=pb-pa;float far2=max(dot(pa,pa),dot(pb,pb)),h=clamp(-dot(pa,ab)/max(dot(ab,ab),1e-6),0.,1.);pa+=ab*h;
  float z=FARZ;o=vec4(0);
- if(far2>79.*79.&&dot(pa,pa)<109.*109.){int NS=lo?1:uEco>.5?2:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
+ if(e1>t1&&far2>R0*R0&&dot(pa,pa)<R1*R1){gT=t1;int NS=lo?1:uEco>.5?2:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
   for(int i=0;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);
-   vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;float t;vec4 st=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e,sc,t);
+   vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;float t;vec4 st=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e1,sc,t);
    vec4 k=tm<t?mb+st*(1.-mb.a):st+mb*(1.-st.a);o+=k;ns+=1.;if(st.a>.01){zs+=t*st.a;w+=st.a;}
    // two samples that agree are enough: only edges and carving pay for four
    if(i==0)o1=k;else if(i==1){vec4 d=abs(k-o1);if(max(d.x,max(d.y,d.z))<(st.a>.99?.45:.12)*(o1.x+o1.y+o1.z)/3.+.002&&d.a<.01&&(st.a>.99||w<.01))break;}}
@@ -230,6 +234,30 @@ void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos
  // the sea is multisampled, and its horizon would otherwise show through as a thin dash)
  if(z==FARZ&&!lo&&mb.a>.5&&rd.y<max(.004,uPx*1.5))z=zAt(ro+rd*tm);
  if(o.a<.002)discard;gl_FragDepth=z;}`;
+
+// The gate's blocks. Their dice are thrown on the graphics card by the shader's own h1, once, so they fall exactly as they would in every pixel.
+const GATE = {
+  bake(gl) {
+    const p = GLX.program("blocks", SH.full, `out vec4 o;float h1(float n){return fract(sin(n*91.17+4.1)*4375.85);}
+void main(){float i=floor(gl_FragCoord.x),h=h1(i),g=h1(i+40.),A=(i+.5)*(6.2831853/24.);int k=int(gl_FragCoord.y);
+ o=k==0?vec4(cos(A),sin(A),h,g):vec4(normalize(k==1?vec3(h-.5+.01,(g-.5)*1.6,h1(i+7.)-.5):vec3(g-.5,.6*sign(h-.5),(h1(i+3.)-.5)*.9)),0.);}`);
+    const t = GLX.target(GLX.tex(24, 3, { fmt: gl.RGBA32F, nearest: true })), a = new Float32Array(24 * 3 * 4); GLX.bind(t); GLX.use(p); GLX.tri();
+    gl.readPixels(0, 0, 24, 3, gl.RGBA, gl.FLOAT, a); GLX.free(t); gl.deleteProgram(p.p);
+    this.blk = new Float32Array(a.length); for (let i = 0; i < 24; i++) for (let k = 0; k < 3; k++) this.blk.set(a.subarray((k * 24 + i) * 4, (k * 24 + i) * 4 + 4), (i * 3 + k) * 4);
+  },
+  // Where the three loose stones are now; in the mirror they may be on their way home, one after another.
+  env(time, whole) {
+    const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, w = sm(0, 1, whole), free = [], home = [];
+    for (let i = 7; i < 10; i++) {
+      const hw = sm((9 - i) * .2, (9 - i) * .2 + .6, w), hm = 1 - hw, g = this.blk[i * 12 + 3], b = Math.sin(time * (.021 + g * .013) + i * 2.3), t = Math.sin(time * .018 + i * 4);
+      const [x, y] = [[2, 3.8], [.8, 1.6], [.5, -2.3]][i - 7], tilt = [[-.035, -.22, -.11], [-.31, -.52, .31], [.12, -.19, -.11]][i - 7].map((v, k) => (v + [t * .074, b * .10, t * .11][k]) * hm);
+      const off = [(x + b * 1.2) * hm, (y + t * .55) * hm, t * .8 * hm], M = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]; // rows
+      [[0, 1], [1, 2], [0, 2]].forEach(([p, q], k) => { const c = Math.cos(tilt[k]), s = Math.sin(tilt[k]), P = M[p], Q = M[q]; M[p] = P.map((v, n) => c * v - s * Q[n]); M[q] = P.map((v, n) => s * v + c * Q[n]); });
+      M.forEach((m, k) => free.push(...m, off[k])); home.push(hw);
+    }
+    return { uBlk: this.blk, uFree: free, uHome: home };
+  },
+};
 
 // ---- Relics: other works of the same builders, far off in the directions you only find by turning round ----
 // body supplies: const float MOT (0 smooth carved stone .. 1 rough and stained), const vec3 HB (half extents, y = height), float map(vec3), float detail(vec3),
