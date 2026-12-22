@@ -66,6 +66,7 @@ class World {
     // Index buffers for the ocean fan and the creature bells
     this.gridO = this.grid(360, 300); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
     this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(260, 72);
+    this.lanM = [this.lanternMesh(14, 30, 48, 10, 4, 6, 44), this.lanternMesh(22, 50, 80, 16, 6, 10, 90), this.lanternMesh(28, 64, 128, 26, 6, 12, 110)];
   }
   grid(nx, ny) {
     const gl = this.gl, a = new Uint32Array(nx * ny * 6); let k = 0;
@@ -231,14 +232,50 @@ class World {
   // Their clock starts with the call and runs in seconds, so nobody hurries; leaving that hour by hand lets them fade. evLock shows them at their fullest.
   bloomStep(dt) {
     const D = 80, wide = Math.min(1, Math.max(.42, Math.tan(this.vfov0 / 2) * this.w / this.h / .84)), ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .010;
-    if (lock !== undefined) { this.bloomers = lock > 0 ? { uBl: [(this.bloomAt ?? .50) * D, 0, 0, wide], uBk: lock } : null; return; }
-    if (this.bloomT == null && ev > 0) { this.bloomT = 0; this.bloomK = 1; this.bloomAz = Math.abs(Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))) < 1 ? 0 : this.yaw; this.bloomSeed = ((this.bloomSeed ?? 0) + 1.7) % 100; }
+    if (lock !== undefined) { this.bloomers = lock > 0 ? { uBod: this.lanternBodies((this.bloomAt ?? .50) * D, 0, World.LANTERN_NIGHTS[0], wide, lock) } : null; return; }
+    if (this.bloomT == null && ev > 0) { this.bloomT = 0; this.bloomK = 1; this.bloomAz = Math.abs(Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))) < 1 ? 0 : this.yaw; this.bloomSeed = World.LANTERN_NIGHTS[this.bloomN = ((this.bloomN ?? -1) + 1) % World.LANTERN_NIGHTS.length]; }
     if (this.bloomT == null) return this.bloomers = null;
     this.bloomT += dt; this.bloomK = Math.max(0, Math.min(1, this.bloomK + (here ? dt : -dt) / 4));
     if (this.bloomK <= 0 || (this.bloomT > D && ev <= 0)) return this.bloomers = this.bloomT = null;
-    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, wide], uBk: this.bloomK * Math.min(1, ev * 1.6 + Math.min(1, Math.max(0, (24 - this.bloomT) / 4))) };
+    this.bloomers = { uBod: this.lanternBodies(this.bloomT, this.bloomAz, this.bloomSeed, wide, this.bloomK * Math.min(1, ev * 1.6 + Math.min(1, Math.max(0, (24 - this.bloomT) / 4)))) };
   }
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
+  // The lanterns, far to near, as pure functions of the seconds since their call: nothing is stored, so they move alike at every frame rate.
+  static LANTERNS = 18;
+  static LANTERN_NIGHTS = [79.09, 59.42, 28.21, 42.37, 82.95, 87.67]; // seeds picked, out of six thousand, for drifts in which no two bodies knot, on wide and on tall frames; one a night
+  lanternBodies(T0, az0, seed, wide, k) {
+    const N = World.LANTERNS, out = new Float32Array(N * 16), fr = x => x - Math.floor(x), mix = (a, b, x) => a + (b - a) * x, st = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const h = n => fr(Math.sin(n * 12.9898 + seed * 7.31) * 4375.5453), tall = st(.68, .56, wide), sin = Math.sin;
+    for (let i = 0; i < N; i++) {
+      const a = h(i + .13), b = h(i + 37.7), c = h(i + 71.3), d = h(i + 113.9), e = h(i + 151.1), f = h(i + 197.7), gi = (i + .5) / N, big = st(.66, .97, gi), D = 1500 - 1230 * gi ** 1.5 + 90 * (d - .5);
+      // They surface one by one: first one, then another, then many. Each keeps its own lane (neighbours in time are far apart in place), so the drift never knots.
+      const rk = (i * 5 + 3) % N, ln = fr(rk * .382 + .70) + .05 * (a - .5), start = 6 + 31 * (rk / (N - 1)) ** .70 + 1.5 * b, life = mix(50 + 7 * c, 60, big), t = T0 - start, l = Math.max(0, t / life);
+      if (t <= -6 || l >= 1 || (tall && rk % 3 === 2)) continue;
+      const H = D * Math.tan(mix(mix(.46 + .34 * h(i + 233.3), .40 + .22 * c, big), .27 + .14 * c, tall)), size = (10 + 6 * c * c + 4 * b) * (.70 + D / 1500) * mix(1, 1.05, big) * (1 + .3 * tall), rate = mix(.072 + .034 * b, .066 + .012 * b, big);
+      const from = mix(mix(-.215, .17, ln), mix(.05, .22, ln), tall), to = mix(wide * mix(-.74, -.40, ln), mix(-.35, -.08, ln), tall);
+      const at = (T, pulse) => { // from the open water right of the gate the lanes climb left, over the arch, into the dark beside the rings; tall screens have their own lanes, clear of the gate
+        const t = T - start, l = Math.max(0, t / life), ph = t * rate + a * 7, q = fr(ph), lift = q < .42 ? .5 - .5 * Math.cos(Math.PI * q / .42) : .5 + .5 * Math.cos(Math.PI * (q - .42) / .58);
+        const y = -1.3 * size + (H + 1.3 * size) * (.45 * l + .55 * l * l * (3 - 2 * l)) + pulse * lift * size * .30, up = Math.max(0, y / D), go = mix(st(0, mix(.48, .64, big), up), st(.09, .34, up), tall);
+        const az = az0 + mix(from, to, go) + .012 * sin(T * .055 + e * 6) * (.3 + up * 2);
+        return [sin(az) * D, y, -Math.cos(az) * D, ph, l];
+      };
+      // They lean into their way, and each also carries a slow turn of its own: some show the crown, some the open bell.
+      const lean = T => { const p = at(T + 3, 0), m = at(T - 3, 0), vy = Math.hypot(p[1] - m[1], size * .6) / st(-1, 9, T - start + .01), w = f * 6.283 + T * (e > .5 ? .055 : -.045), r = .26 + .42 * d; return [Math.max(-.5, Math.min(.5, (p[0] - m[0]) / vy * .5)) + r * sin(w), Math.max(-.4, Math.min(.4, (p[2] - m[2]) / vy * .4)) + r * Math.cos(w)]; };
+      const p = at(T0, 1), n0 = lean(T0), n1 = lean(T0 - 5), px = 2 * Math.tan(this.vfov0 / 2) / 900 * D / size, seen = st(0, .05, l) * (1 - st(.72, .97, l)) * k;
+      let wave = fr((T0 + f * 45) / 45) * 45 * .36 - 1.4; if (wave > 5) wave = 9;
+      out.set([p[0], p[1], p[2], size, p[3], fr(.13 + i * .377 + seed * .31), wave, .2, n0[0], n0[1], (n0[0] - n1[0]) * .9, (n0[1] - n1[1]) * .9, (i * 5 + Math.floor(seed * 3)) % 6 === 0 ? 1 : 0, seen, st(-6, 0, t) * (1 - st(.03, .12, l)) * k, 1 + Math.min(5, px * 60)], i * 16);
+    }
+    return out;
+  }
+  // One whole small medusa as a single index list, back to front: air, water glow, far tentacles, inside of the bell, stomach, arms, outside, near tentacles.
+  lanternMesh(nt, joints, nx, ny, na, ax, ay) {
+    const gl = this.gl, ix = [], sx = nx >> 1, sy = ny >> 1, grid = (o, nx, ny) => { for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = o + y * (nx + 1) + x; ix.push(i, i + 1, i + nx + 1, i + 1, i + nx + 2, i + nx + 1); } };
+    const strip = (o, n) => { for (let i = 0; i < n - 2; i++) ix.push(o + i, o + i + 1, o + i + 2); }, tent = (a, b) => { for (let k = a; k < b; k++) strip(8 + k * joints * 2, joints * 2); };
+    const inner = 8 + nt * joints * 2, bellN = (nx + 1) * (ny + 1), organ = inner + bellN, arms = organ + (sx + 1) * (sy + 1), armN = (ax + 1) * (ay + 1), outer = arms + na * armN;
+    strip(0, 4); strip(4, 4); tent(0, nt >> 1); grid(inner, nx, ny); grid(organ, sx, sy); for (let i = 0; i < na; i++) grid(arms + i * armN, ax, ay); grid(outer, nx, ny); tent(nt >> 1, nt);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(ix), gl.STATIC_DRAW);
+    return { b, n: ix.length, u: { uLm: [inner, organ, arms, outer], uLt: [nt, joints, na, ax], uLg: [nx, ny, sx, sy] } };
+  }
   medusaLight() {
     const C = [[1, .46, .36], [.16, .66, .78], [.52, .46, .92]], P = [], Q = [], off = a => Math.abs(Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)));
     const near = this.medusae.filter(m => m.dist0 < 1100 && m.pos).sort((a, b) => off(a.az) - off(b.az)).slice(0, 4);
@@ -346,6 +383,7 @@ class World {
       const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
       const lean = j === hero ? (tall ? .18 : -.40) : 0, lk = lean ? .4 : 1;
       j.tilt = [lean + lk * lx(t) + (j === hero ? Math.max(-.3, Math.min(.3, this.heroLean)) : 0), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
+      if (j.sp === 2) { j.tilt[0] += .26 * sin(j.az); j.tilt[1] -= .26 * Math.cos(j.az); } // the flat ones lean their crown away from us, so the disc opens and never closes to a line
       const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
       if (j.wave > 4.6) j.wave = 9;
       // Notes ask for light; the body answers softly.
@@ -513,12 +551,17 @@ class World {
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
-    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 32); }
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
     // Distant animals would be smudges in daylight haze: they come out as the light goes.
     const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
     const list = [...this.medusae].sort((a, b) => b.dist - a.dist);
+    let lan = this.bloomers; const lanterns = () => { // far to near; one draw a group, each body complete before the next
+      const G = lo ? [18] : this.eco ? [14, 4] : [12, 4, 2]; let uOff = 0; // meshes no finer than the pixels they cover
+      for (let i = 0; i < G.length; uOff += G[i++]) { const g = this.lanM[i], n = G[i]; GLX.use(pr.bloomers, env, base, g.u, lan, { uOff }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b); gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n); }
+      lan = null;
+    };
     for (const j of list) {
+      if (lan && j.dist < 1450) lanterns(); // after the distant pair, before everything nearer
       const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
       if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700)) continue;
       const vis = (j.vis ?? 1) * (1 - cl((j.dist0 - 700) / 150) * (1 - dark)); if (vis < .004) continue;

@@ -74,12 +74,12 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
  float turn=mix(1.,smoothstep(1.2,.30,fwidth(vQ.y)*8.),smoothstep(.45,.65,u)*uSp.x),w=v+(n1-.5)*.10,eS=.5*nvR*nvR/max(px,1e-4)/(1.+2.2*smoothstep(.55,.85,u)),eH=(1.-u)/(fwidth(vQ.x)+1e-5),soft=mix(smoothstep(.04,.55,nv)*(1.-.85*smoothstep(.955,1.,u)),smoothstep(.2,3.4,eS)*smoothstep(.1,3.2,eH)*turn,uSp.x),thick=mix(.85,.30,smoothstep(0.,.9,u));
  // Fibres: broad pigment rays, fine canals, faint muscle rings. Each fades out before it gets thinner than a pixel.
  float fine=smoothstep(.10,.03,px),rays=.5+.5*cos(w*dot(uSp,vec3(8.,16.,24.))),can=pow(.5+.5*cos(w*dot(uSp,vec3(48.,48.,24.))),6.);
- float pig=mix(smoothstep(.25,.85,rays*.55+n1*.75),smoothstep(0.,1.,rays)*.55+.20*n1,uSp.x)*smoothstep(.08,.45,u);pig*=mix(1.,.34,uSp.z*(1.-dk)); // by day the flat one's rays stay pale, or it looks like an umbrella
+ float pig=mix(smoothstep(.25,.85,rays*.55+n1*.75),smoothstep(0.,1.,rays)*.55+.20*n1,uSp.x)*smoothstep(.08,.45,u);pig*=mix(1.,.34,(uSp.z+uSp.y*.75)*(1.-dk)); // by day the flat one's rays stay pale, or it looks like an umbrella
  // The mane's canals: sixteen fine clean lines, drawn at their true width or fainter, never blurred.
  // Rim, hem and canals are measured in screen pixels, so none of them can get thinner than the grid, however the lappets curl.
  float fw=fwidth(vQ.y)*8.+1e-5,rw=max(.0085/px,1.25),rq=abs(sin(v*8.))/fw/rw,rib=uSp.x*exp(-rq*rq)*min(.0085/px/rw,1.)*smoothstep(.10,.26,u)*smoothstep(1.,.90,u)*(1.-smoothstep(.02,.05,pr))*(1.-smoothstep(.16,.42,fw))*smoothstep(1.,5.,eS);
  rib*=mix(.50,1.,dk)*(gl_FrontFacing==(uFlip>0.)?1.:.35)*(uPart>.5?1.:.35);
- float limb=uSp.x*(1.-smoothstep(.012,.026,pr))*(smoothstep(.8,3.6,eS)*smoothstep(8.,3.8,eS)*mix(1.,.35,smoothstep(.80,.95,u))+.7*smoothstep(.8,3.4,eH)*smoothstep(7.,3.6,eH)*smoothstep(1.,5.,eS));n2=mix(n2,.5,.6*uSp.x);
+ float limb=uSp.x*(1.-smoothstep(.012,.026,pr))*(smoothstep(.8,3.6,eS)*smoothstep(8.,3.8,eS)*mix(1.,.35,smoothstep(.80,.95,u))+.7*smoothstep(.8,3.4,eH)*smoothstep(7.,3.6,eH)*smoothstep(1.,5.,eS));limb+=uSp.x*smoothstep(.012,.026,pr)*(1.-nv)*(1.-nv)*.85;n2=mix(n2,.5,.6*uSp.x);
  float tau=(uPart>.5?.32:.26)*(thick+.55*pig+can*.30*fine*smoothstep(.15,.6,u)+smoothstep(.86,1.,u)*.7)/(nv+.16)*(.65+.7*n2);
  tau*=1.+.80*SETG()*uSp.x;if(uPart>.5)tau+=rib*.35+limb*.25;
  float a=(1.-exp(-tau))*soft*(uPart>.5?1.:mix(1.,smoothstep(.92,.40,u),uSp.x));
@@ -214,47 +214,48 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
  c=mix(c,mist*vec3(.26,.36,.40)+vec3(.002,.012,.016),melt);c=mix(c,mist*1.06+vec3(.004,.010,.011),hz*.93);c+=cold*(1.-.85*hz);
  float a=min(uLvB.y*smoothstep(0.,mix(.30,.05,fm),nv)*1.10*(1.-.30*smoothstep(.70,1.,l)),.96);c=mix(day,c,nt);a=mix(ad,a,nt);o=vec4(c*a,a);}`;
 
-// ---- The bloom: small medusae that leave the sea like lanterns and go out among the stars ----
-// uBl: seconds since it began, azimuth of its middle, seed, how widely the drift spreads (narrow frames draw it in). Each body is one quad; uFlip -1 draws the mirror image.
-SH.bloomV = ENV + `uniform mat4 uVP;uniform float uFlip;uniform vec4 uBl;uniform float uBk;out vec2 vP;out vec4 vI;out vec3 vC;out vec2 vK;
-float h(float n){return fract(sin(n*12.9898+uBl.z*7.31)*4375.5453);}
-void main(){float i=float(gl_InstanceID),a=h(i+.13),b=h(i+37.7),c=h(i+71.3),d=h(i+113.9),e=h(i+151.1),f=h(i+197.7);
- // One loose drift, drawn far to near: most small and far, a few large, close and slow.
- float gi=(i+.5)/32.,big=smoothstep(.66,.97,gi),D=1650.-1380.*pow(gi,1.6)+90.*(d-.5);
- // They surface one by one: first one, then another, then many. Each keeps its own lane (neighbours in time are far apart in place), so the drift never knots.
- float rk=mod(i*23.+5.,32.),ln=fract(rk*.618+.70)+.05*(a-.5),tall=smoothstep(.68,.56,uBl.w);
- float t=uBl.x-6.-31.*pow(rk/31.,.70)-1.5*b,T=mix(50.+7.*c,60.,big),l=max(t/T,0.);vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
- if(t<=-6.||l>=1.||tall*mod(rk,3.)>1.5){gl_Position=vec4(2.,2.,2.,1.);vP=vec2(0.);vI=vec4(0.);vC=vec3(0.);vK=vec2(0.);return;}
- float el=mix(mix(.46+.34*h(i+233.3),.40+.22*c,big),.27+.14*c,tall),H=D*tan(el),size=(6.4+4.5*c*c+3.*b)*(.84+D/2300.)*mix(1.,1.2,big);
- float ph=t*mix(.070+.040*b,.062+.012*b,big)+a*7.,st=fract(ph),bt=smoothstep(0.,.38,st)*(1.-smoothstep(.38,1.,st)); // each in its own slow time
- float y=-1.3*size+(H+1.3*size)*(.45*l+.55*l*l*(3.-2.*l))+bt*size*.5,up=max(y/D,0.);
- // From the open water right of the gate the lanes climb left, over the arch, into the dark beside the rings. Tall screens: their own lanes, clear of the gate.
- float from=mix(mix(-.215,.09,ln),mix(.05,.22,ln),tall),to=mix(uBl.w*mix(-.74,-.40,ln),mix(-.35,-.08,ln),tall),go=mix(smoothstep(0.,mix(.48,.64,big),up),smoothstep(.09,.34,up),tall);
- float az=uBl.y+mix(from,to,go)+.012*sin(uBl.x*.055+e*6.)*(.3+up*2.);
- vec3 p=vec3(sin(az)*D,y,-cos(az)*D);
- vec3 view=p-uCam;float dist=length(view);vec3 R=normalize(cross(view,vec3(0.,1.,0.)));float px=dist*uPx/size;
- float lean=.22*sin(uBl.x*.045+az*4.+y*.004)+.12*sin(t*.09+c*6.),cs=cos(lean),sn=sin(lean);
- vP=vec2(q.x*2.1,q.y*3.9-.6);vec2 g=vec2(vP.x*cs+vP.y*sn,-vP.x*sn+vP.y*cs);vec3 w=p+(R*g.x+vec3(0.,1.,0.)*g.y)*size;
- vI=vec4(t/T,bt,px,a*6.2831853+t*.10);vK=vec2(w.y/size,1./(1.+pow(dist/1500.,1.8)));
- vC=h(i+353.9)<.86?mix(vec3(1.,.50,.33),vec3(1.,.66,.40),b):vec3(.28,.78,.82);gl_Position=uVP*vec4(w.x,w.y*uFlip,w.z,1.);}`;
-SH.bloomF = ENV + `in vec2 vP;in vec4 vI;in vec3 vC;in vec2 vK;out vec4 o;uniform vec4 uBl;uniform float uBk,uFlip;
-void main(){float l=vI.x,b=vI.y,px=vI.z,ph=vI.w,near=smoothstep(.075,.026,px),aa=max(px*1.2,mix(.05,.022,near));vec2 p=vP;float w=1.-.20*b,h=.92+.18*b;
- // Bell: a domed shell, bright at its limb, open and gently scalloped below.
- float X=p.x/w,hem=-.16-.07*cos(X*9.+ph)*smoothstep(.12,.04,px)+.10*X*X,E=length(vec2(X,(p.y+.16)/(h+.16)));
- float in0=smoothstep(1.+aa,1.-aa,E)*smoothstep(hem-aa,hem+aa,p.y),shell=in0*mix(.26+.60*E*E*E*E,.13+.16*E*E+.62*pow(E,14.)+.42*exp(-pow((p.y-hem)/.045,2.)),near),ribs=.85+mix(.15,.30,near)*cos(asin(clamp(X/max(sqrt(max(1.-p.y*p.y,.05)),.2),-1.,1.))*10.)*smoothstep(.10,.04,px);
- vec2 k=p-vec2(0.,.26);float core=exp(-dot(k,k)*7.)*in0;
- // Trailing veil and threads, one current through all of them.
- float s=clamp((hem-p.y)/3.6,0.,1.),below=smoothstep(hem+aa,hem-aa,p.y),sw=s*(.55*sin(s*4.2-ph*2.2)+.35*sin(s*2.+ph)),veil=below*exp(-pow(abs(p.x-sw)/(.30*(1.-.5*s)+aa*.5),2.))*pow(1.-s,3.)*.55,th=0.;
- for(int i=0;i<7;i++){float j=(float(i)-3.)*.72,x=j*.36*w*(1.-.45*s)+sw*(1.+.12*j)+s*.22*sin(s*(7.+j)+j*2.4-ph*3.),W=max(mix(.045,.026,near),px*1.1);float q=(p.x-x)/W;th+=exp(-q*q)*.045/W*pow(1.-s,1.5+.5*abs(j));}
- th*=below*.75;
- float born=smoothstep(0.,.07,l)*smoothstep(-.15,1.1,vK.x),gone=1.-smoothstep(.72,.97,l),r2=dot(p-vec2(0.,.2),p-vec2(0.,.2));
- vec3 warm=vec3(1.,.72,.42),vv=mix(vC,vC*vC,.6),c=vv*(shell*ribs*.46+veil*mix(.34,.22,near)+th*.40)+mix(vv,warm,.75)*core*mix(1.,.62,near)*(.34+.10*uBreath+.34*b)+mix(vv,warm,.3)*exp(-r2*1.5)*.050;
- float a=clamp(shell*mix(.55,.95,near)+veil*.35+th*.35+core*.35,0.,.85);
- float edge=smoothstep(2.1,1.5,abs(p.x))*smoothstep(-4.5,-3.6,p.y);
+// ---- The lanterns: a drift of small medusae that surfaces in the night ----
+// The same animals as above, drawn from the same code: bell, stomach, arms and tentacles of one body are one mesh, ordered back to front,
+// and every body is one instance, so each is finished before a nearer one covers it. World.lanternBodies places them, lanternMesh orders them.
+// uBod, four a body: centre and size; stroke, seed, light wave, note glow; lean; teal, presence, glow in the water, tentacle width.
+// Widths in pixels come from the size of the body here, not from fwidth: on triangles this small the driver's 2x2 differences would speckle.
+{
+  const N = 18, un = (s, head) => s.slice(head.length).replace(/^(\/\/.*\n|(?:centroid )?(?:in|out|uniform) [^;]+;)+/, ""), part = (s, head, name, q) => un(s, head).replace("void main()", `void ${name}()`).replace(/^[^\n]*?uniform float uPart;/, "")
+    .replace(/\bvQ\b/g, q).replace(/gl_InstanceID/g, "iI").replace(/gl_VertexID/g, "iV"), sharp = s => s.replace(/uPxR\/uMed\.w/g, "uPxR*mix(.42,1.1,uSp.y)/uMed.w"), Vh = ENV + MED, Fh = ENV + MEDF;
+  SH.bloomV = ENV + MED.replace("uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;", "vec4 uMed,uMedB,uTilt;vec3 uSp;").replace("uniform vec2 uGridN;", "vec2 uGridN;") + `
+uniform vec4 uBod[${N * 4}],uLm,uLt;uniform float uOff;uniform vec4 uLg;
+centroid out vec3 oN,oW,oQ;centroid out vec3 oC;flat out vec4 oA,oB,oK;flat out int oP;
+int iV,iI;float uPart,uCnt,uFirst,uSeg,thk;vec3 vN,vW,vP,aQ;vec3 tW;vec2 bQ,hQ,tQ;float vA,vD,vL;
+${part(SH.bellV, Vh, "bellM", "bQ")}
+${sharp(part(SH.armV, Vh, "armM", "aQ"))}
+${part(SH.tentV, Vh, "tentM", "tQ").replace("*uMed.w,mn=", "*uMed.w*thk,mn=").replace("gl_Position=place(W)","tW=W;gl_Position=place(W)")}
+${part(SH.haloV, Vh, "haloM", "hQ")}
+// uLm: where bell, stomach, arms and outer bell begin. uLt: tentacles, joints of each; arms, their width. uLg: grids of bell and stomach.
+void main(){int b=(gl_InstanceID+int(uOff+.5))*4,id=gl_VertexID;uMed=uBod[b];uMedB=uBod[b+1];uTilt=uBod[b+2];vec4 K=uBod[b+3];uSp=vec3(1.-K.x,K.x,0.);thk=K.w;
+ oA=uMed;oB=uMedB;oK=K;oN=vec3(0.,1.,0.);oW=oQ=oC=vec3(0.);oP=0;iI=0;uFirst=0.;
+ if(K.y<.002&&(id<4||id>7)||K.z<.002&&id>3&&id<8){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(id<4){iV=id;haloM();oW=vP;oQ.xy=hQ;}
+ else if(id<8){vec2 q=vec2(id&1,(id-4)>>1)*2.-1.;q*=vec2(2.1,1.9);vec3 c=vec3(uMed.x,0.,uMed.z),R=normalize(cross(c-uCam,vec3(0.,1.,0.)));vW=c+(R*q.x+vec3(0.,1.,0.)*q.y)*uMed.w;oP=1;oQ.xy=q;oW=vW;gl_Position=place(vW);}
+ else if(id<int(uLm.x)){int n=int(uLt.y)*2;iV=(id-8)%n;iI=(id-8)/n;uCnt=uLt.x;uSeg=uLt.y-1.;tentM();oP=2;oQ.xy=tQ;oW=vec3(vA,vD,vL);oC.y=tW.y;}
+ else if(id<int(uLm.y)){iV=id-int(uLm.x);uGridN=uLg.xy;uPart=1.;bellM();oP=3;oN=vN;oW=vW;oQ.xy=bQ;}
+ else if(id<int(uLm.z)){iV=id-int(uLm.y);uGridN=uLg.zw;uPart=2.;bellM();oP=4;oN=vN;oW=vW;oQ.xy=bQ;}
+ else if(id<int(uLm.w)){uGridN=vec2(uLt.w,floor((uLm.w-uLm.z)/uLt.z/(uLt.w+1.)+.5)-1.);int n=int((uGridN.x+1.)*(uGridN.y+1.));iV=(id-int(uLm.z))%n;iI=(id-int(uLm.z))/n;uCnt=uLt.z;armM();oP=5;oN=vN;oW=vW;oC=aQ;}
+ else{iV=id-int(uLm.w);uGridN=uLg.xy;uPart=1.;bellM();oP=6;oN=vN;oW=vW;oQ.xy=bQ;}}`;
+  SH.bloomF = ENV + MEDF.replace("uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,", "vec4 uMed,uMedB;vec3 uSp,uAns;float uVis;uniform float uFlip,uLT,") + `
+centroid in vec3 oN,oW,oQ;centroid in vec3 oC;flat in vec4 oA,oB,oK;flat in int oP;out vec4 o;
+float uPart;vec3 vN,vW,vP,aQ;vec2 bQ,hQ,tQ;float vA,vD,vL;
+${sharp(part(SH.bellF, Fh, "bellM", "bQ")).replace(/fwidth\(bQ\.y\)\*8\./g, "(8.*px/(max(u,.12)*(nv+.08)))").replace("fwidth(bQ.x)", "px/(1.4*(nv+.08))").replace("smoothstep(.10,.03,px)", "smoothstep(.034,.012,px)").replace("mix(1.,.72,smoothstep(.009,.020,pr))", "mix(1.12,1.34,smoothstep(.009,.024,pr))").replace("tame(c*1.25,.80)*a,a*", "tame(c*mix(vec3(.80,.68,.60),vec3(1.),uSp.y),.80)*a,a*")}
+${sharp(part(SH.armF, Fh, "armM", "aQ")).replace("float a=(1.-exp(-tau))*", "float a=(1.-exp(-tau))*smoothstep(.3,2.6,dot(uSp,vec3(.40,.25,.14))*pow(1.001-s,.75)*uMed.w/(dist*uPx)*nv)*")}
+${part(SH.tentF, Fh, "tentM", "tQ")}
+${part(SH.haloF, Fh, "haloM", "hQ").replace("float a=m*", "float a=.45*m*")}
+void main(){uMed=oA;uMedB=oB;uSp=vec3(1.-oK.x,oK.x,0.);uAns=vec3(9.,0.,0.);uVis=oK.y;vN=oN;vW=vP=oW;bQ=hQ=tQ=oQ.xy;aQ=oC;vA=oW.x;vD=oW.y;vL=oW.z;o=vec4(0.);
  // Before it surfaces, a glow gathers in the water: mostly in the mirror image, so the waves carry it, and a breath of it above the waterline.
- float sf=smoothstep(-.11,0.,l)*(1.-smoothstep(.03,.12,l)),lowf=uFlip<0.?exp(-p.x*p.x*1.6-vK.x*vK.x*1.1)*.55:exp(-p.x*p.x*1.6-vK.x*vK.x*9.)*.16;
- a=max(a*gone*born*mix(.6,1.,vK.y),.20*exp(-r2*1.1)*born*gone); // a little darker air behind each, so it reads against the bright rings
- o=vec4(c*gone*vK.y*born+mix(vv,warm,.35)*sf*lowf*vK.y,a)*edge*uBk;}`;
+ if(oP==1){vec2 q=oQ.xy;float f=uFlip<0.?exp(-dot(q,q*vec2(1.6,1.1)))*.55:exp(-dot(q,q*vec2(1.6,9.)))*.16;f*=smoothstep(2.1,1.5,abs(q.x))*smoothstep(1.9,1.3,abs(q.y));o=vec4(mix(glowC(),warmC(),.5)*.8*f*oK.z*hazeT(distance(oW,uCam)),0.);return;}
+ bool toward=gl_FrontFacing==(uFlip>0.);if(oP==3&&toward||oP==6&&!toward)discard;
+ if(oP==0)haloM();else if(oP==2)tentM();else if(oP==5)armM();else{uPart=oP==4?2.:1.;bellM();}
+ // What is still in the water stays there: the body comes up out of it softly.
+ o*=smoothstep(-.05,.55,(oP==2?oC.y:oW.y)/uMed.w);}`;
+}
 
 // ---- Glowing spores drifting up from the water ----
 SH.moteV = ENV + `uniform mat4 uVP;uniform float uPxH,uLT;out float vB,vH,vS;
