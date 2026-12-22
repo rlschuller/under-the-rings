@@ -412,7 +412,7 @@ void main(){float az=vUv.x*4.-2.1,sc=uFair>0.?1.8:1.,y=vUv.y*.55*sc,x=az*10.*sc;
   c+=v*a*T;T*=1.-a;z+=dz;if(T<.02)break;}
  o=vec4(c,1.-T)*.97;}`;   // sunlit, shadowed from below, shadowed from above, cover: the colours are laid on in the sky, so they always match the moment
 
-SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform float uOwn;uniform vec2 uArch;uniform sampler2D uN2,uGiant,uRing,uVeil,uGreat,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uFair,uAtm,uMoment;uniform vec2 uNt;uniform float uDayl;uniform vec4 uClr[2];` + DISC + `
+SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform float uOwn;uniform vec2 uArch;uniform sampler2D uN2,uGiant,uRing,uVeil,uGreat,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uFair,uAtm,uMoment;uniform vec2 uNt;uniform float uDayl,uLit;uniform vec3 uKey;uniform vec4 uClr[2];` + DISC + `
 const float PR=2.36,PD=10.,PA=.238266;
 float sq(float x){return x*x;}float t0(float r){return uTime*r;}
 vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
@@ -425,7 +425,12 @@ vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
  // opposite the sun at twilight: the planet's own shadow rising, with a rose belt above it
  float an=sq(1.-toSun)*uTwi;c*=1.-an*.35*exp(-sq(y/.07));c+=vec3(.30,.105,.135)*an*exp(-sq((y-.17)/.085))*.55+vec3(.02,.15,.16)*an*exp(-sq((y-.36)/.13))*.55;
  c+=uGlow*(pow(f,10.)*.34*exp(-y*(3.4+3.*uTwi))+pow(f,80.)*.62*exp(-y*1.1));
- c+=uSunCol*uSunVis*(pow(max(s,0.),60.)*.035+pow(max(s,0.),420.)*.12+pow(max(s,0.),3200.)*.6);return c;}
+ c+=uSunCol*uSunVis*(pow(max(s,0.),60.)*.035+pow(max(s,0.),420.)*.12+pow(max(s,0.),3200.)*.6);
+ // Morning and day: a soft glow on the side of the light (uKey), strongest low over the sea and above the planet's lit limb; behind the great medusa the sky keeps its depth.
+ if(uLit>0.){float k=dot(normalize(d.xz+1e-5),normalize(uKey.xz))*.5+.5,a=1.-dot(d,uKey);vec3 e=d-normalize(uPl+vec3(.07,.27,0.)),m=d-uClr[0].xyz;
+  c*=1.-uLit*.16*exp(-dot(m,m)*16.);
+  c+=uLit*(vec3(.115,.048,.030)*pow(k,5.)*exp(-y*8.)+vec3(.036,.018,.021)*exp(-dot(e,e)*22.)+vec3(.050,.024,.026)*exp(-a*5.));}
+ return c;}
 const vec3 CL[6]=vec3[](vec3(-0.424,0.829,-0.364),vec3(0.972,0.188,-0.143),vec3(0.059,-0.505,-0.861),vec3(-0.057,0.865,-0.499),vec3(0.941,0.135,-0.312),vec3(0.074,-0.544,-0.836));   // loose clusters of young stars: three among the middling ones, three among the faint
 // One star per cell of a cube map; pw sets how rare the bright ones are.
 vec3 turn(vec3 v,vec3 p,vec2 a){return v*a.x+cross(p,v)*a.y+p*dot(p,v)*(1.-a.x);}
@@ -542,23 +547,24 @@ float cloudPx(vec3 d){float y=d.y+.14;return uPx*(1./y+length(d.xz)/(y*y));}
 vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime*1.5-75.,s=max(dot(d,uSun),0.);vec4 r=vec4(0);
  vec2 sx=normalize(uSun.xz+1e-4);float az=dot(normalize(d.xz+1e-5),sx)*.5+.5;
  // mid-level veil: its density is found first, because the mother-of-pearl film only lives on its thin edges
- vec2 vq=d.xz/(d.y+.085),va=vq*vec2(.070,.058)+vec2(t*.00072,t*.00029),vw=texture(uN2,va*.55).rg-.5;
+ vec2 vq=d.xz/(d.y+.085+.075*uLit),va=vq*vec2(.070,.058)+vec2(t*.00072,t*.00029),vw=texture(uN2,va*.55).rg-.5;
  float vn=texture(uN2,va+vw*.20).r*.58+texture(uN2,va*2.7+vw*.45-t*.0003).g*.28+texture(uN2,va*7.3+vw*.9+t*.0002).r*.14,cov=.545+.035*sin(t*.011)-uCloud*.058+.035*uNight*(1.-uNt.x-uNt.y)-.030*uNt.y;
  float clr=1.;for(int i=0;i<2;i++)clr*=1.-uClr[i].w*exp(-dot(d-uClr[i].xyz,d-uClr[i].xyz)*32.); // thinner round the whale and the great medusa
+ clr*=1.-uLit*.60*exp(-dot(d-uClr[0].xyz,d-uClr[0].xyz)*18.);   // and by day it hangs in clear air
  float film=smoothstep(cov-.15,cov+.05,vn);film*=film*clr;
  // nacreous
  {vec2 q=d.xz/(d.y+.14);vec2 a=q*.050+vec2(t*.00022,-t*.00013);vec2 w=texture(uN2,a*.7+.2).rg-.5;float m=texture(uN2,a*.8+w*.25+vec2(.05,.90)).r;m=smoothstep(.38,.74,m)*film*mix(.22,1.,1.-smoothstep(.925,.972,dot(d,uPl)));
   if(m>0.){float ph=dot(q,vec2(.80,.60))*8.5+w.x*26.+w.y*12.;float wv=.5+.5*sin(ph);wv=mix(wv,.5,smoothstep(.6,2.5,cloudPx(d)*8.5));
-   float rip=.5+.5*sin(dot(q,vec2(.80,.60))*46.+w.x*95.+w.y*60.);rip=mix(rip,.5,smoothstep(.5,2.2,cloudPx(d)*46.));float fine=texture(uN2,vec2(ph*.045,dot(q,vec2(-.60,.80))*.040)+w*.1).g;float th=m*(.30+.70*wv)*(.40+1.2*fine)*(.72+.42*rip);
+   float rip=.5+.5*sin(dot(q,vec2(.80,.60))*46.+w.x*95.+w.y*60.);rip=mix(rip,.5,smoothstep(.5,2.2,cloudPx(d)*46.));float fine=texture(uN2,vec2(ph*.045,dot(q,vec2(-.60,.80))*.040)+w*.1).g;float th=m*(.30+.28*uLit+(.70-.42*uLit)*wv)*(.40+1.2*fine)*(.72+.21*uLit+(.42-.42*uLit)*rip);
    float ed=th*(1.-.35*th);vec3 ir=iri(th*1.15+s*.9+w.y*.8);ir=mix(vec3(.66),ir,.32*smoothstep(.10,.45,th)*(.22+.78*s)); // colour only toward the sun, and never in the faint rim
    vec3 L=(uSunCol*uSunVis*(.075+.30*pow(s,5.))+uGlow*(.24+.35*az)+uHor*.18*uTwi)*(1.-.9*uEcl)+vec3(.55,.24,.13)*uEcl*.10+uShine*.55+vec3(.004,.010,.013)*uNight;L=mix(L,vec3(dot(L,vec3(.4,.45,.15))),.65);L/=1.+1.1*max(L.r,L.b);
    float al=ed*smoothstep(.03,.24,d.y);r=vec4(ir*L*.80*al,al*.32);}}
  // mid-level veil
- {vec2 a=va,w=vw;float n=vn;if(uDayl>0.&&vn>cov-.05){vec2 f=va+vw*.34;n+=uDayl*((texture(uN2,vec2(f.x*5.+f.y*3.,f.y*17.-f.x*10.)+vw*.7+t*.0002).r-.5)*.105-.004);} // by day finer feathers, combed one way
+ {vec2 a=va,w=vw;float n=vn;if(uDayl>0.&&vn>cov-.05){vec2 f=va+vw*(.34+.42*uLit);n+=uDayl*((texture(uN2,vec2(f.x*5.+f.y*3.,f.y*17.-f.x*10.)+vw*.7+t*.0002).r-.5)*(.105-.022*uLit)-.004);} // by day finer feathers, combed one way
   float D=smoothstep(cov,cov+.20,n);
-  if(D>0.){vec2 b=a+sx*.030;float n2=texture(uN2,b+w*.20).r*.66+texture(uN2,b*2.7+w*.45-t*.0003).g*.34;float lit=clamp(.45+(n-n2)*4.2,0.,1.);float thin=exp(-D*1.6);
+  if(D>0.){vec2 b=a+mix(sx,normalize(uKey.xz+1e-4),uLit)*.030;float n2=texture(uN2,b+w*.20).r*.66+texture(uN2,b*2.7+w*.45-t*.0003).g*.34;float lit=clamp(.45+(n-n2)*(4.2+2.*uLit),0.,1.);float thin=exp(-D*1.6);
    vec3 c=mix(uAmb*.62,uMid*.7,.35)+(uGlow*(.30+.7*az)*.62+uSunCol*uSunVis*(.055+(.75-.60*uAft)*pow(s,18.)))*lit*(.35+.9*thin)+uShine*vec3(.55,.8,1.)*(.3+lit)*.55;
-   c*=mix(vec3(1),mix(vec3(.90,.92,1.22),vec3(1.12,.955,1.02),smoothstep(.15,.75,lit)*(.45+.55*az)),uDayl); // lilac in the shade, rose and pearl on the side of the sun
+   c*=mix(vec3(1),mix(vec3(.90,.92,1.22),vec3(1.12,.955,1.02),smoothstep(.15,.75,lit)*(.45+.55*az)),uDayl);if(uLit>0.){float k=dot(d,uKey)*.5+.5;c=mix(c,max(mix(vec3(dot(c,vec3(.33))),c,1.25),0.)*mix(vec3(.88,.92,1.06),vec3(1.18,.93,.95),lit*(.4+.6*k)),uLit);} // lilac in the shade, rose and pearl on the side of the sun
    float al=clr*D*(.72-.36*uNight)*mix(.45-.27*uCloud,1.,1.-smoothstep(.925,.972,dot(d,uPl)))*smoothstep(.004,.12,d.y);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  // far banks
  if(uDayl<1.&&d.y<.26){float A=atan(d.x,-d.z)/6.2831853,e=d.y;vec2 w=textureLod(uN2,vec2(A*3.+t*.00027,e*1.1),2.).rg-.5;float lb=clamp(log2(uPx*12000.),0.,6.),n=textureLod(uN2,vec2(A*4.+t*.00038,e*4.6+.3)+w*vec2(.10,.16),max(lb-1.9,0.)).r*.7+textureLod(uN2,vec2(A*13.-t*.0002,e*17.)+w*.3,lb).g*.3;
@@ -568,9 +574,12 @@ vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime*1.5-75.,
    c=mix(c,mix(mix(h,uMid,.55)*.86,vec3(.78,.72,.63),under*under),dayl*.70);float al=D*mix(.55,.60,dayl)*(1.-uDayl);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  // by day, low over the sea: long clean sheets, lit along the top and dissolving downward
  if(uDayl>0.&&d.y<.30){float A=atan(d.x,-d.z)/6.2831853,e=d.y,ox=t*.00012;float w=textureLod(uN2,vec2(A*2.+ox,e*.7+.6),2.).r-.5,lb=clamp(log2(uPx*12000.),0.,6.);
-  float n=textureLod(uN2,vec2(A*2.+ox*2.+.13,e*5.2+w*.22),max(lb-1.7,0.)).r*.72+textureLod(uN2,vec2(A*7.+ox*3.,e*17.+w*.5),lb).g*.28;
-  float D=smoothstep(.50,.66,n)*smoothstep(.004,.05,e)*(1.-smoothstep(.08,.27,e));if(D>0.){float up=clamp(.40+(n-.14-textureLod(uN2,vec2(A*2.+ox*2.+.13,(e+.014)*5.2+w*.22),max(lb-1.7,0.)).r*.72)*5.,0.,1.);
-   vec3 c=mix(mix(uMid,mix(uAnti,uHor,az),.45)*vec3(1.02,.86,1.18),mix(vec3(dot(uGlow,vec3(.40,.42,.18))),uGlow,.4)*vec3(1.22,.94,.96),up*up);float al=D*.50*uDayl;r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
+  float n=textureLod(uN2,vec2(A*2.+ox*2.+.13,e*5.2+w*.22),max(lb-1.7,0.)).r*.72+mix(textureLod(uN2,vec2(A*7.+ox*3.,e*17.+w*.5),lb).g,.5,.62*uLit)*.28;
+  float D=smoothstep(.50-.05*uLit,.66+.10*uLit,n)*(1.-uLit*(1.-clr))*smoothstep(.004,.05,e)*(1.-smoothstep(.08,.27,e));if(D>0.){float up=clamp(.40+(n-.14-textureLod(uN2,vec2(A*2.+ox*2.+.13,(e+.014)*5.2+w*.22),max(lb-1.7,0.)).r*.72)*5.,0.,1.);
+   vec3 c=mix(mix(uMid,mix(uAnti,uHor,az),.45)*vec3(1.02,.86,1.18),mix(vec3(dot(uGlow,vec3(.40,.42,.18))),uGlow,.4)*vec3(1.22,.94,.96)*mix(vec3(1.),vec3(.88,.75,.78),uLit),up*up);float al=D*.50*uDayl*(1.-.55*uLit*smoothstep(.5,.1,uSun.y));r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
+ // two layers of mist with uneven tops in front of them, so horizon, arch and planet stand one behind the other
+ if(uLit>0.&&d.y<.26){float A=atan(d.x,-d.z)/6.2831853,y=d.y;vec3 h=mix(uAnti,uHor,az);for(int i=0;i<2;i++){float f=float(i),m=textureLod(uN2,vec2(A*(3.-f)+t*(.00016+.00012*f)+.37*f,.21+.33*f+y*(.9+.5*f)),1.5).r-.5,e=y/max(mix(.105,.045,f)*(1.+2.6*m),.015),D=exp(-e*e*1.3)*mix(.20,.30,f)*uLit;
+  vec3 c=mix(mix(h,uMid,.45)*vec3(1.10,.94,1.12),h*vec3(1.08,1.,1.02),f)*(.92+.16*az+.5*m);r=vec4(r.rgb*(1.-D)+c*D,1.-(1.-r.a)*(1.-D));}}
  return r;}
 // Two great banks of cloud at either side of the low sun; they are marched into their own map (SH.bank) and only looked up here.
 vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1+.028*sin(uTime*.0628))/4.;if(x<0.||x>1.)return vec4(0);vec4 b=textureLod(uBankT,vec2(x,d.y/.55),0.);if(b.a<.001)return vec4(0);

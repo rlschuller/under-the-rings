@@ -563,6 +563,8 @@ class World {
     const noon = sm(.030, .115, this.phase) * (1 - sm(.365, .412, this.phase));
     const pm = day * sm(.16, .36, this.phase), pass = day * (1 - pen) * (.5 + .5 * Math.sin(this.time * .056 + 1.6 * Math.sin(this.time * .021)));
     zen = mix(zen, [.018, .085, .180], pm); mid = mix(mid, [.125, .215, .315], pm); hor = mix(hor, [.760, .350, .150], pm); anti = mix(anti, [.370, .350, .350], pm); glow = mix(glow, [1.08, .54, .22], pm);
+    // Morning and day have light from one side ("key"): low on the right at dawn, climbing out of the picture, and by the afternoon it is the sun itself. From .398 on there is nothing of it left.
+    const lit1 = sm(0, .024, this.phase) * (1 - sm(.340, .398, this.phase)), up1 = sm(0, .15, this.phase), key1 = V3.norm(mix(V3.dir(.95 - .10 * up1, .16 + .62 * up1), sun, sm(.24, .37, this.phase)));
     zen = mix(zen, [.013, .070, .130], pen); mid = mix(mid, [.050, .170, .245], pen); hor = mix(hor, [.580, .240, .130], pen); anti = mix(anti, [.300, .285, .300], pen); glow = mix(glow, [1.25, .64, .27], pen);
     // Three nights in one: indigo and nearly starless at first, then black and deep, then a green paleness and mist before morning.
     const nEarly = night * (1 - sm(.55, .66, this.phase)), nLate = night * sm(.76, .94, this.phase), moment = night * this.nightEv("aurora");
@@ -578,7 +580,7 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: Math.min(1, night * 5) * (.56 + .10 * moment - .12 * nLate + this.auroraSurge), // the curtains come, go and stir by themselves, part by part (SH.aurLine)
     };
