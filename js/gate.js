@@ -24,6 +24,13 @@ vec3 stoneLight(vec3 al,vec3 N,float flat_,vec3 e,float ao,float sh,float wet){
  c+=(uGlow*.30+uSunCol*uSunVis*.16+vec3(1.,.46,.24)*uEcl*.22)*fr*back*smoothstep(-.35,.6,dot(N,uSun))*ao;
  vec3 R=reflect(e,N);R.y=abs(R.y);c+=pano(normalize(R+vec3(0.,1e-4,0.)),3.)*(fr*.8+.04)*mix(.12,.75,wet)*ao;
  return c;}
+// Where stone meets the sea: a soaked dark band whose edge the swell keeps moving, a thin gleam of water at that edge, and at the very foot
+// the stone takes the colour of the sea it stands in. D: distance, so that far monuments get a band as wide on screen as near ones.
+vec3 shore(vec3 c,vec3 w,vec3 rd,float D){float k=clamp(D/480.,1.,2.4),y=w.y+.6;if(y>13.*k)return c;
+ float n=textureLod(uN2,w.xz*.0045/k+vec2(uTime*.0014,-uTime*.0010),4.).g,h=k*(2.+3.6*smoothstep(.36,.64,n)+.8*sin(uTime*.31+(w.x*.045+w.z*.03)/k));
+ vec3 s=pano(normalize(vec3(rd.x,abs(rd.y)+.10,rd.z)),4.);
+ c*=mix(vec3(1.),vec3(.36,.42,.45),smoothstep(h+3.4*k,h-.8*k,y));
+ float e=(y-h)/(.8*k);c+=s*.13*exp(-e*e);return mix(c,s*.42,.78*smoothstep(h*.62,0.,y));}
 vec3 airOver(vec3 c,vec3 w,vec3 ro,vec3 rd,float reach){float d=length(w-ro),y=max(w.y,0.);
  return mix(c,hazeAt(rd),1.-exp(-d/reach*(1.+1.6*exp(-y/16.))));}
 `;
@@ -82,12 +89,12 @@ float carve(float a,float x,float px,out float moon){float f=max(px*.8,.12),w=.3
  float g=smoothstep(w+f,max(w-f,-.1),D)*min(1.,1.6*w/f);moon=smoothstep(f,-f,moon)*smoothstep(1.9,.8,px);return max(g,moon*.8);}
 float gPx;
 float mapN(vec3 p){float d=map(p);if(d>2.8)return d-1.4;vec3 q=gQ+gI*13.7;
- float a=n3(q,.0085,gPx),b=n3(q*vec3(1.6,1.,1.),.031,gPx),c=n3(q,.115,gPx);
- float st=n3(vec3(q.x*.5,q.y*.5,q.z*1.6),.055,gPx);
+ float b=n3(q*vec3(1.6,1.,1.),.031,gPx);
  // the sea has worked on the ring as a whole: long hollows that ignore the joints
  d+=max(n3(p,.0125,gPx)-.02,0.)*3.2*(1.-gL);
- return d+a*1.0+max(b+.05,0.)*mix(.25,2.2,gE)+st*.3+c*mix(.22,.5,gE);}
-float mapF(vec3 p){float d=mapN(p);if(uFlip>0.&&gI<50.&&gI>-.5&&d<3.){float mo;d+=carve(gQ.y+(gI+.5)*ST*GR,gQ.x,gPx,mo)*.6*smoothstep(4.8,5.4,abs(gQ.z));}return d;}
+ return d+max(b+.05,0.)*mix(.25,2.2,gE);}
+// the finest grain only bends the light: it is left out of the march
+float mapF(vec3 p){float d=mapN(p);if(uFlip>0.&&d<2.8){vec3 q=gQ+gI*13.7;d+=n3(vec3(q.x*.5,q.y*.5,q.z*1.6),.055,gPx)*.3+n3(q,.115,gPx)*mix(.22,.5,gE);}if(uFlip>0.&&gI<50.&&gI>-.5&&d<3.){float mo;d+=carve(gQ.y+(gI+.5)*ST*GR,gQ.x,gPx,mo)*.6*smoothstep(4.8,5.4,abs(gQ.z));}return d;}
 
 // --- what the membrane shows: the same arch on another sea, and through it another, for ever. One shared horizon; the way in
 // drifts off to one side, and it is deep dusk near us and light only at the far end ---
@@ -133,7 +140,7 @@ vec4 membrane(vec2 p,float ndv,float px){vec2 u=p/RI;float r=length(u);if(r>1.05
   if(q.y<wl){float dy=wl-q.y;q.y=wl+dy;q.x+=(texture(uN2,vec2(q.x*.8,dy*3./s-t*.004)).r-.5)*.5*min(dy,s*.4);m=.34*exp(-dy/s*2.6);}
   q=(q-VP*(1.-s))/s;float rr=length(q);if(rr>1.4)break;float f=max(px*1.2/s,.005),an,ga,w,nr=smoothstep(.90,.68,s),ri=1.-.085*nr*max(-q.x/max(rr,.01),0.);if(rr<ri-f&&m>=1.){nn=n+float(k)+1.;ss=s;due=true;continue;}
   if(due){c=place(nn,x,px,ss);due=false;}an=atan(q.y,q.x+1e-5);ga=loose(an);w=mix(1.19,1.13,ga);
-  float ring=smoothstep(ri-f,ri+f,rr)*smoothstep(w+f,w-f,rr)*smoothstep(.62+f*3.,.62-f*3.,ga+.07*sin(rr*29.+an)+.035*sin(rr*71.+2.)+(an>BR?.9:-.6)*(rr-1.09))*nr,sof=smoothstep(1.+f,1.-f,rr);
+  float ring=smoothstep(ri-f,ri+f,rr)*smoothstep(w+f,w-f,rr)*smoothstep(.22+f*3.,.22-f*3.,ga+.07*sin(rr*29.+an)+.035*sin(rr*71.+2.)+(an>BR?.9:-.6)*(rr-1.09))*nr,sof=smoothstep(1.+f,1.-f,rr);
   if(ring*m>.004){vec3 T,H,T1,H1;hour(n+float(k),T,H);hour(n+float(k)+1.,T1,H1);
    // the same carved ring, further off: blocks, moons and channels, its inner face lit by the place beyond, sinking into that place's haze
    float mo=0.,cv=0.,pu=px/s*RI,jt=an/ST;jt=abs(fract(jt)-.5)*ST*GR;if(k<2)cv=carve(an*GR,rr*RI-GR,pu,mo);
@@ -164,8 +171,8 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float px=uPx*t;gPx=px*(lo?2.:1.);float eps=max(.18,px*.6);vec2 k=vec2(1,-1)*eps;
   vec3 n=k.xyy*mapF(p+k.xyy)+k.yyx*mapF(p+k.yyx)+k.yxy*mapF(p+k.yxy)+k.xxx*mapF(p+k.xxx)+1e-6;float fl=smoothstep(.86,.985,length(n)/(4.*eps*eps));n=normalize(n);
   mapN(p);vec3 lq=gQ;float id=gI,L=gL;
-  if(gSh<0.){gAo=lo?.8:clamp(.25+.3*mapN(p+n*2.5)/2.5+.45*mapN(p+n*8.)/8.,.12,1.);
-  vec3 Ls=transpose(M)*uSun;float sh=1.;if(uSunVis>.01&&!lo){float s=1.5;for(int i=0;i<11;i++){float d=mapN(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,1.8,18.);if(sh<.01||s>150.)break;}sh=clamp(sh,0.,1.);}gSh=sh;}float ao=gAo,sh=gSh;
+  if(gSh<0.){gAo=lo?.8:clamp(.25+.3*map(p+n*2.5)/2.5+.45*map(p+n*8.)/8.,.12,1.);
+  vec3 Ls=transpose(M)*uSun;float sh=1.;if(uSunVis>.01&&!lo){float s=1.5;for(int i=0;i<11;i++){float d=map(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,1.8,18.);if(sh<.01||s>150.)break;}sh=clamp(sh,0.,1.);}gSh=sh;}float ao=gAo,sh=gSh;
   vec3 Nw=M*n;vec3 fq=lq+id*13.7;
   // stone: dark basalt, paler where weather has bleached the skin, bedding planes, hairline fractures, drip stains
   float w1=n3(fq,.011,gPx),w2=n3(fq,.06,gPx),bed=n3(vec3(fq.x*.7+fq.y*.25,fq.y*.35,fq.z*.5),.045,gPx);vec2 fc=abs(n.z)>.6?fq.yx:fq.yz;
@@ -193,7 +200,7 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
   float seam=exp(-pow(lq.z/1.6,2.))*step(lq.x,-6.)*step(id,50.);
   c+=mix(lc,vec3(.80,.50,.24),.62*gW)*((mz-mo*.8)*.45+mo*.32+seam*.10)*(run*(1.-.4*gW)+.05+1.1*gW)*(1.+.35*uPulse)*(.03+.62*dk)*(1.-.5*L);
   c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.008+.11*dk)*(.7+.3*sin(uTime*.21+p.x*.05+w1*6.)+uBass*.4);
-  c*=mix(vec3(1.),vec3(1.9,1.5,1.12)*MIRROR_RING_LIGHT,gW);c=airOver(c,wp,ro,rd,3800.);return vec4(c,1.)*cov;}
+  c*=mix(vec3(1.),vec3(1.9,1.5,1.12)*MIRROR_RING_LIGHT,gW);c=shore(c,wp,rd,t);c=airOver(c,wp,ro,rd,3800.);return vec4(c,1.)*cov;}
 
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
  vec3 r=W*rd,p0=W*(ro-uGate);bool lo=uFlip<0.;gW=lo?smoothstep(0.,1.,uWhole):0.;VP.y=clamp((uCam.y-uGate.y)/RI,.03,.09);
@@ -240,7 +247,7 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  if(gSoft)c=mix(c,dot(c,vec3(.3,.55,.15))*mix(vec3(1.07,.97,1.),vec3(.66,1.,1.22),uNight),mix(.72,.62,uNight));// pale stone: pearl and rose under a low sun, starlight blue at night
  if(gSoft)c/=1.+.75*dot(c,vec3(.3,.55,.15))*(1.-uNight);// and never burns out at noon
  c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.006+.08*dk)*(.7+.3*sin(uTime*.21+p.x*.05));c+=extra(p,n,al,dk,r);
- return vec4(airOver(c,wp,ro,rd,${reach.toFixed(1)}),1.)*cov;}
+ c=shore(c,wp,rd,t);return vec4(airOver(c,wp,ro,rd,${reach.toFixed(1)}),1.)*cov;}
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
  vec3 r=W*rd,p0=W*(ro-uGate),iv=1./(sign(r+1e-9)*max(abs(r),vec3(1e-5)));vec3 a=(vec3(-HB.x,-2.,-HB.z)-p0)*iv,b=(HB-p0)*iv,mn=min(a,b),mx=max(a,b);
  float t0=max(max(mn.x,max(mn.y,mn.z)),0.),e=min(mx.x,min(mx.y,mx.z));if(e<=t0)discard;
@@ -319,7 +326,7 @@ vec4 mist(vec3 p0,vec3 r){float dk=clamp(uNight+uEcl*.65,0.,1.);vec3 g=vec3(0);
 // 3D texture, so the modelling costs nothing per frame. Units are head lengths. x: from the chin (0) to the crown (1), and down the body
 // for x < 0; y: the way the face looks (0 is the plane of the ears); z: towards the shore we stand on.
 const SLEEPER = {
-  U: 255, lo: [-1.60, -.21, -.76], hi: [1.05, .65, .76], n: [340, 110, 194],
+  U: 255, lo: [-3.70, -.21, -.84], hi: [1.27, .60, 1.12], n: [420, 104, 250], // x is stored half as finely below the shoulders, see bodyX
   bake(gl) {
     const t = gl.createTexture(), T = gl.TEXTURE_3D, f = gl.createFramebuffer(), p = GLX.program("sculpt", SH.full, SH.sculpt), [x, y, z] = this.n;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, t); gl.texStorage3D(T, 1, gl.R16F, x, y, z);
@@ -331,12 +338,15 @@ const SLEEPER = {
   },
 };
 // body space to head space: the head has rolled a little towards us
-const SLEEPH = `vec3 headOf(vec3 u){float a=.21*smoothstep(-.30,.02,u.x),c=cos(a),s=sin(a);u.y+=.03;return vec3(u.x,c*u.y+s*u.z-.03,c*u.z-s*u.y);}
+const SLEEPH = `// texture coordinate along the body and back: the head gets twice the detail of the blanket
+float bodyX(float x){return (x>-.35?1.675+(x+.35):(x+3.70)*.5)/3.295;}
+float bodyU(float t){t*=3.295;return t>1.675?t-2.025:t*2.-3.70;}
+vec3 headOf(vec3 u){float a=.29*smoothstep(-.36,.04,u.x),c=cos(a),s=sin(a);u.y+=.03;return vec3(u.x,c*u.y+s*u.z-.03,c*u.z-s*u.y);}
 float hairline(vec3 h){return h.x-.435-1.12*h.y+.05*sin(h.y*16.);}// > 0 where there is hair, in head space
 // hair is combed back from the brow: strands run along the axis brow-to-nape, so they only meet under water
 float strand(vec3 h){vec3 q=h-vec3(.60,-.04,0.);float s=.65*q.x-.76*q.y;float a=atan(abs(q.z)+1e-4,.76*q.x+.65*q.y);
  return (.5+.5*sin(a*50.+1.3*sin(a*7.+s*3.)+.9*sin(s*13.+1.)+.4*sin(s*29.+a*5.)))*(.62+.38*sin(a*11.+s*8.));}
-float hem(vec3 u){return u.x+.90+.05*sin(u.z*5.+1.)+.09*u.y;}// < 0 where the cloth covers the body
+float hem(vec3 u){return u.x+.48+.34*max(u.z,-.2)+.10*u.y+.050*sin(u.z*4.6+.8+u.y*3.)+.024*sin(u.z*11.+u.y*13.);}// < 0 where the sheet covers the body
 `;
 SH.sculpt = SLEEPH + `in vec2 vUv;out vec4 o;uniform float uK;uniform vec3 uLo,uHi;
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*h*k/6.;}
@@ -345,11 +355,12 @@ float ell(vec3 p,vec3 r){float a=length(p/r),b=length(p/(r*r));return a<1e-3?-mi
 float cap(vec3 p,vec3 a,vec3 b,float ra,float rb){vec3 e=b-a,q=p-a;float h=clamp(dot(q,e)/dot(e,e),0.,1.);return length(q-e*h)-mix(ra,rb,h);}
 // g: a soft dent or swelling, for adding to a distance
 float g(vec3 p,vec3 c,vec3 r){p=(p-c)/r;return exp(-dot(p,p));}
-float ear(vec3 p){p-=vec3(.415,-.015,.322);float c=cos(.30),s=sin(.30);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);p.z-=max(-p.y,0.)*.45;// leaning back, standing off the skull behind
- vec2 q=p.xy/vec2(1.55,1.);float r=length(q),R=.056-.010*smoothstep(0.,-.09,p.x);
- float rim=length(vec2(r-R,p.z-.020))-.0125,bowl=max(length(vec3(q,p.z*1.6))-R,abs(p.z-.004)-.012);
- float an=length(vec2(length(q-vec2(-.008,-.004))-.030,p.z-.014))-.0085,lobe=ell(p-vec3(-.088,.012,.008),vec3(.030,.026,.017));
- float tr=ell(p-vec3(-.022,.050,.010),vec3(.020,.010,.012));return smin(smin(smin(rim,bowl,.012),smin(an,lobe,.02),.010),tr,.012);}
+float ear(vec3 p){p-=vec3(.412,-.020,.300);float c=cos(.26),s=sin(.26);p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y);p.z-=max(-p.y,0.)*.30;// leaning back, close against the skull
+ vec2 q=p.xy/vec2(1.62,1.)+vec2(0.,.10*p.x);float r=length(q),R=.056-.018*smoothstep(.02,-.08,p.x),an=atan(q.y,q.x);// a closed shell that narrows toward the lobe
+ float open=smoothstep(-.35,.45,cos(an-1.25)-.55*smoothstep(0.,-.06,p.x));// the rim runs out in front, above the cheek
+ float rim=length(vec2(r-R,p.z-.012))-mix(.0115,.004,open),bowl=max(length(vec3(q,p.z*1.7))-R,abs(p.z+.002)-.011);
+ float fold=length(vec2(length(q-vec2(-.006,-.006))-.031,p.z-.008))-mix(.0075,.003,open),lobe=ell(p-vec3(-.078,.014,.004),vec3(.034,.024,.013));
+ float tr=ell(p-vec3(-.026,.046,.004),vec3(.024,.013,.009));return smin(smin(smin(rim,bowl,.018),smin(fold,lobe,.024),.014),tr,.022);}
 float head(vec3 p){float z0=p.z;p.z=abs(p.z);
  float d=ell(p-vec3(.640,-.045,0.),vec3(.362,.425,.330));                              // cranium
  d=smin(d,ell(p-vec3(.590,.110,0.),vec3(.290,.285,.265)),.10);                          // forehead
@@ -378,41 +389,45 @@ float head(vec3 p){float z0=p.z;p.z=abs(p.z);
  d+=.0065*g(vec3(p.x-ml,p.y,0.),vec3(0.,.385,0.),vec3(.0065,.07,1.))*smoothstep(.100,.080,lz);
  d+=.010*g(p,vec3(.132,.360,0.),vec3(.022,.05,.060))+.008*g(p,vec3(.222,.310,.105),vec3(.022,.05,.018));// under the lip, and the corners
  d+=.016*g(p,vec3(.560,.120,.290),vec3(.080,.10,.06));                                  // temple
- // hair, combed back from the brow in slow waves
+ // hair, combed back from the brow in slow waves, and loosening where it reaches the water
+ d=smin(d,ell(p-vec3(.80,-.300,0.),vec3(.42,.225,.44)),.16);
  float hl=hairline(p);if(hl>-.05){float r1=strand(p),m=smoothstep(-.03,.085,hl);d-=m*(.006+.0085*r1+.018*smoothstep(.0,.16,hl));}
  d=smin(d,ear(p),.010);return d;}
 float body(vec3 u,float hd){vec3 p=u;float s=abs(p.z);vec3 q=vec3(p.xy,s);
- float n=cap(p,vec3(.17,-.10,.02),vec3(-.36,-.13,0.),.165,.180);                        // neck
- vec3 h=headOf(u);n=smin(n,cap(h.z>0.?h:vec3(h.xy,-h.z),vec3(.25,-.13,.195),vec3(-.31,.055,.050),.034,.030),.05);// the long muscle from ear to collarbone
+ float n=cap(p,vec3(.17,-.10,.02),vec3(-.42,-.11,0.),.165,.195);                        // neck
+ vec3 h=headOf(u);n=smin(n,cap(h.z>0.?h:vec3(h.xy,-h.z),vec3(.25,-.13,.195),vec3(-.33,.070,.050),.034,.030),.05);// the long muscle from ear to collarbone
  n-=.018*g(p,vec3(-.06,.055,0.),vec3(.05,.05,.05));
- float t=ell(p-vec3(-.80,-.150,0.),vec3(.58,.375,.500));                                // ribcage
- t=smin(t,ell(p-vec3(-1.08,-.310,0.),vec3(.54,.395,.46)),.20);                           // belly, sinking under the water
- t=smin(t,cap(q,vec3(-.38,-.10,.18),vec3(-.44,-.09,.52),.130,.130),.14);                // shoulders
- t=smin(t,cap(q,vec3(-.12,-.10,.09),vec3(-.42,-.05,.44),.085,.110),.14);                // the slope from neck to shoulder
- t=smin(t,ell(q-vec3(-.66,.055,.235),vec3(.215,.125,.215)),.09);                        // breast
- t+=.018*g(p,vec3(-.62,.24,0.),vec3(.28,.12,.045));
- float cl=cap(q,vec3(-.335,.070,.045),vec3(-.365,.075,.235),.026,.021);cl=min(cl,cap(q,vec3(-.365,.075,.235),vec3(-.375,.035,.470),.021,.026));// clavicles
- t=smin(t,cl,.045);t+=.030*g(q,vec3(-.275,.060,.200),vec3(.050,.07,.11))+.022*g(p,vec3(-.300,.080,0.),vec3(.034,.06,.036));
- float d=smin(t,n,.11);
- // cloth drawn over the body from the breast down, in long folds that fall to the water
- float hm=hem(u);if(hm<.10){float w=atan(u.z,u.y+.42)*2.6+u.x*1.5+.30*sin(u.x*5.+u.z*3.)+.16*sin(u.x*11.+1.),// lengthwise, gathered under the hand and trailing away into the sea
-   f=.5+.5*sin(w*6.2831853),f2=.5+.5*sin(w*6.2831853*1.62+1.7+u.y*5.);
-  float c=t-.022-.030*f*f*(.45+.55*smoothstep(.22,-.05,u.y))-.010*f2*f2-.012*exp(-pow((hm+.015)/.016,2.));d=min(d,smax(c,hm,.022));}
- // the near arm: along the side to the elbow, then across, the hand asleep on the breast
- vec3 S=vec3(-.440,-.055,.535),E=vec3(-1.060,-.050,.635),W=vec3(-.800,.216,.225);
- float a=smin(cap(p,S,E,.128,.076),cap(p,mix(S,E,.35),mix(S,E,.60),.104,.092),.06);d=smin(d,a,mix(.018,.20,smoothstep(-.80,-.46,p.x)));
- float f=smin(cap(p,E,W,.076,.046),cap(p,mix(E,W,.18),mix(E,W,.42),.080,.068),.05);
- vec3 H=vec3(-.700,.250,.095);f=smin(f,cap(p,W,H,.044,.040),.03);f=smin(f,cap(p,W+vec3(.03,.010,-.01),H+vec3(.055,-.002,.030),.034,.032),.03);f=smin(f,cap(p,W+vec3(-.02,.004,-.03),H+vec3(-.055,-.004,-.020),.034,.030),.03);
- for(int i=0;i<4;i++){float k=float(i)-1.5;vec3 a0=H+vec3(-k*.036,.004-.002*k*k,k*-.014),a1=a0+vec3(.052,-.016,-.074)*(1.-.05*abs(k)),a2=a1+vec3(.026,-.072,-.050)*(1.-.10*abs(k-.3));
-  f=smin(f,smin(cap(p,a0,a1,.0215,.0185),cap(p,a1,a2,.0185,.0145),.006),.010);}
- f=smin(f,smin(cap(p,W+vec3(.040,.010,-.020),W+vec3(.118,.012,-.050),.026,.021),cap(p,W+vec3(.118,.012,-.050),W+vec3(.165,.000,-.108),.020,.015),.01),.018);// thumb
- d=smin(d,f,mix(.050,.014,smoothstep(-.98,-.88,p.x)));
+ float t=ell(p-vec3(-.98,-.170,0.),vec3(.76,.470,.660));                               // ribcage
+ t=smin(t,cap(q,vec3(-.36,-.10,.30),vec3(-.44,-.125,.66),.160,.155),.18);               // shoulders, let go
+ t=smin(t,cap(q,vec3(-.06,-.11,.09),vec3(-.40,-.07,.52),.090,.130),.18);                // the slope from neck to shoulder
+ t=smin(t,ell(q-vec3(-.86,.080,.260),vec3(.30,.165,.27)),.20);                          // breast
+ float cl=cap(q,vec3(-.300,.080,.050),vec3(-.335,.090,.300),.024,.019);cl=min(cl,cap(q,vec3(-.335,.090,.300),vec3(-.360,.040,.560),.019,.024));// clavicles
+ t=smin(t,cl,.055);t+=.026*g(q,vec3(-.245,.070,.230),vec3(.055,.07,.13))+.020*g(p,vec3(-.265,.090,0.),vec3(.034,.06,.036));
+ // the near arm: loose along the side, then folded across under the sheet
+ vec3 S=vec3(-.460,-.105,.690),E=vec3(-1.400,-.150,.830),W=vec3(-1.500,.060,.330);float a=cap(p,S,E,.142,.098);
+ float d=smin(smin(t,n,.12),a,mix(.10,.22,smoothstep(-.95,-.55,p.x)));
+ // the sheet: one soft shape over ribs, arm, belly and hip, that spreads as it nears the water and goes under without an end
+ float hm=hem(u);if(hm<.16){
+  float c=smin(t,ell(p-vec3(-1.72,-.225,0.),vec3(.78,.400,.60)),.34);c=smin(c,ell(p-vec3(-2.20,-.285,.04),vec3(.52,.410,.62)),.30);// belly and hips
+  c=smin(c,smin(a,cap(p,E,W,.095,.075),.14),.27);// it hangs from chest to arm, and half hides the hollow between them
+  // one knee drawn up a little, the other leg let go: the sheet hangs from the knee like a tent
+  vec3 K=vec3(-2.93,.300,.20);float lg=smin(cap(p,vec3(-2.16,-.10,.28),K,.200,.115),cap(p,K,vec3(-3.30,-.34,.24),.115,.100),.06);
+  lg=smin(lg,ell(p-vec3(-2.86,-.180,.20),vec3(.50,.440,.185)),.13);// the cloth between thigh and shin
+  c=smin(c,smin(lg,smin(cap(p,vec3(-2.20,-.14,-.24),vec3(-3.24,.075,-.20),.190,.115),cap(p,vec3(-3.24,.075,-.20),vec3(-3.52,-.30,-.18),.115,.09),.06),.16),.22);
+  c=smin(c,ell(p-vec3(-2.10,-.335,.14),vec3(1.50,.206,.97)),.36);// and lies down on the water, thin, long before it ends
+  // folds: they start fine at the shoulder, cross the body on a slant, and grow long and slack toward the sea
+  float A=atan(u.z,u.y+.62),x=u.x,w=A*1.62+1.12*x+.22*sin(x*2.3+A*2.2)+.09*sin(x*5.1+1.3+A*3.),fo=.5+.5*sin(w*6.2831853),f2=.5+.5*sin((w*1.83+.13*sin(x*4.+A*5.))*6.2831853+1.9),lo2=smoothstep(.36,.02,u.y);
+  float am=mix(.62,1.,smoothstep(-.7,-1.6,x))*(.40+.60*lo2)*(.65+.35*sin(x*3.1+A*4.+.6))*mix(.25,1.,smoothstep(-2.75,-2.05,x));
+  c-=(.060*fo*fo*(1.4-.4*fo)+.020*f2*f2*f2)*am-.022;
+  float kr=length(p-K),ka=atan(p.y-K.y+.02,p.x-K.x),kf=.5+.5*sin(ka*7.+1.2*sin(ka*3.)+p.z*4.);c-=.040*kf*kf*smoothstep(.10,.34,kr)*smoothstep(.90,.45,kr)*smoothstep(.02,-.14,p.y-K.y);// creases falling from the knee
+  c-=.012+.008*exp(-pow((hm+.020)/.026,2.));
+  d=smin(d,smax(c,hm,.034),.014);}
  return smin(d,hd,.075);}
-void main(){vec3 u=mix(uLo,uHi,vec3(vUv,uK));o=vec4(clamp(body(u,head(headOf(u))),-.2,.5),0.,0.,1.);}`;
+void main(){vec3 u=mix(uLo,uHi,vec3(vUv,uK));u.x=bodyU(vUv.x);o=vec4(clamp(body(u,head(headOf(u))),-.2,.5),0.,0.,1.);}`;
 
-SH.sleeper = RELIC(3400, SLEEPH + `uniform sampler3D uBody;const float MOT=.25;const vec3 HB=vec3(345.,188.,190.);const float U=255.,OX=70.,WY=.150;
-vec3 bodyOf(vec3 p){vec3 u=vec3((p.x-OX)/U,p.y/U-WY,p.z/U);u.y-=(uBreath-.5)*.010*exp(-pow((u.x+.80)/.42,2.))*smoothstep(-.12,.2,u.y);return u;}
-float map(vec3 p){vec3 u=bodyOf(p),lo=vec3(${SLEEPER.lo.map(x => x.toFixed(3))}),hi=vec3(${SLEEPER.hi.map(x => x.toFixed(3))}),c=clamp(u,lo+.004,hi-.004);return (textureLod(uBody,(c-lo)/(hi-lo),0.).x+length(u-c))*U*.92;}
+SH.sleeper = RELIC(3400, SLEEPH + `uniform sampler3D uBody;const float MOT=.25;const vec3 HB=vec3(874.,190.,284.);const float U=255.,OX=70.,WY=.150;
+vec3 bodyOf(vec3 p){vec3 u=vec3((p.x-OX)/U,p.y/U-WY,p.z/U);u.y-=(uBreath-.5)*.013*exp(-pow((u.x+1.05)/.55,2.))*smoothstep(-.12,.2,u.y);return u;}
+float map(vec3 p){vec3 u=bodyOf(p),lo=vec3(${SLEEPER.lo.map(x => x.toFixed(3))}),hi=vec3(${SLEEPER.hi.map(x => x.toFixed(3))}),c=clamp(u,lo+.004,hi-.004);vec3 tc=(c-lo)/(hi-lo);tc.x=bodyX(c.x);return (textureLod(uBody,tc,0.).x+length(u-c))*U*.92;}
 float detail(vec3 p){return n3(p,.0085,gPx)*.35+max(n3(p,.026,gPx)+.02,0.)*.35;}
 // alabaster: pale, faintly veined, a few hairline cracks, stained where the tide reaches
 vec3 skin(vec3 p,vec3 n,vec3 al){vec3 u=bodyOf(p),h=headOf(u);float z=abs(h.z),on=step(.12,h.y);
@@ -425,12 +440,13 @@ vec3 skin(vec3 p,vec3 n,vec3 al){vec3 u=bodyOf(p),h=headOf(u);float z=abs(h.z),o
  c*=mix(vec3(1.),vec3(1.06,.86,.84),ro*.8);c*=1.-max(.74*e,.42*m);
 
  c*=1.-smoothstep(-.012,.05,hairline(h))*step(0.,h.x)*(.17+.27*(1.-strand(h)));
+ float cloth=smoothstep(.012,-.012,hem(u))*step(h.x,-.3);c*=mix(vec3(1.),vec3(.86,.89,.93),cloth);
  // rain has run down it for an age: grey streaks from every edge, fading on the face
  float st=n2(vec2(p.x+p.z*.25,p.y*.10),.0105,gPx).g;c*=mix(vec3(1.),vec3(.60,.63,.66),smoothstep(.50,.72,st)*smoothstep(1.02,.25,max(n.y,0.))*mix(.75,.30,smoothstep(.0,.15,h.x)*smoothstep(.02,-.03,hairline(h))));
  // hairline cracks across temple and shoulder
  float ck=n2(p.xy*.8+p.z*.3,.0034,gPx).b;c*=1.-.40*smoothstep(.84,.95,ck)*smoothstep(1.8,.6,gPx)*smoothstep(.05,.22,n3(p+17.,.0052,gPx));
  // the sea's mark: soaked and dark at the water, a pale line of salt above
- float y=p.y+n3(p,.006,gPx)*9.+n3(p,.05,gPx)*2.;c=mix(c,c*1.15+.01,exp(-pow((y-19.)/3.,2.))*.5);c*=mix(vec3(1.),vec3(.20,.26,.29),smoothstep(17.,10.,y));
+ float y=p.y+n3(p,.006,gPx)*9.+n3(p,.05,gPx)*2.;c=mix(c,c*1.15+.01,exp(-pow((y-19.)/3.,2.))*.5);c*=mix(vec3(1.),vec3(.60,.64,.66),smoothstep(19.,9.,y));
  return c;}
 vec3 extra(vec3 p,vec3 n,vec3 al,float dk,vec3 r){float x=(p.x-OX)/U,hd=smoothstep(-.25,.10,x);
  vec3 L=normalize(vec3(-.62,.50,.60));float g=max(dot(n,L)*.85+.15,0.),up=clamp(n.y*.5+.5,0.,1.);

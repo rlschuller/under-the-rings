@@ -556,5 +556,5 @@ World.NIGHT = {
 World.MONUMENTS = [
   { prog: "gate", pos: [-205, -1, -430], yaw: -.08, half: [121, 17], top: 121 },
   { prog: "stair", pos: [748, 0, 135], yaw: -1.1, half: [192, 37], top: 250 },
-  { prog: "sleeper", pos: [-718, 0, 961], yaw: 2.55, half: [345, 190], top: 188 },
+  { prog: "sleeper", pos: [-718, 0, 961], yaw: 2.55, half: [874, 284], top: 190 },
 ];
