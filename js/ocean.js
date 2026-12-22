@@ -106,7 +106,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vec3 d1=textureLod(uD1,R1*p/uLen.y,max(log2(l*256./uLen.y),0.)).xyz*smoothstep(500.,80.,r),d2=textureLod(uD2,R2*p/uLen.z,max(log2(l*256./uLen.z),0.)).xyz*smoothstep(70.,12.,r);
  d.xz+=d1.xz*R1+d2.xz*R2;d.y+=d1.y+d2.y;d*=seaAt(p);d.y+=swell(p).x;float n=near(p);if(n>0.)d.y+=textureLod(uW,p/WL+.5,0.).x*n;
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
-SH.oceanF = ENV + OCS + `centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing,uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole;
+SH.oceanF = ENV + OCS + `centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing,uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
@@ -119,8 +119,9 @@ vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.
 // The one beneath: something immense and asleep passes far below while the mirror is whole. k: azimuth from the giant and depth below the horizon, radians.
 // uBen: where the closed eye is, presence, how far it has sunk, seconds. Light in rgb, how much deep water it hides in a.
 vec3 hsB(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)+.13);q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
-vec4 beneath(vec2 k,float px){vec2 p=vec2(k.x-uBen.x,k.y-uBen.z);float t=uBen.w,s=(p.x+.250)/2.10;if(s<=0.||s>=1.)return vec4(0);
- float n0=textureLod(uN2,vec2(p.x*.9,p.y*.9)+.21,3.).r-.5,h=1.-min(s/.27,1.),w=.142*sqrt(max(1.-h*h,0.))*mix(1.,.10,smoothstep(.20,1.,s)),yc=.200-.012*h*h+.034*sin(s*3.4-t*.16)*s;
+vec4 beneath(vec2 k,float px){const float K=.84;px/=K;vec2 p=vec2(k.x-uBen.x,k.y-.012-uBen.z)/K;float t=uBen.w,   // K: how far off it is
+ s=(p.x+.250)/2.10;if(s<=0.||s>=1.)return vec4(0);
+ float n0=textureLod(uN2,vec2(p.x*.9,p.y*.9)+.21,3.).r-.5,h=1.-min(s/.27,1.),w=.102*sqrt(max(1.-h*h,0.))*mix(1.,.10,smoothstep(.20,1.,s)),yc=.160-.008*h*h+.034*sin(s*3.4-t*.16)*s;
  float r=(p.y-yc)/max(w,.006),sf=.19+.12*smoothstep(.12,.5,s)+px/max(w,.006),in_=smoothstep(1.+.3*sf,1.-sf,abs(r)+n0*.10)*smoothstep(0.,.075,s);if(in_<.002)return vec4(0);
  vec2 q=vec2(p.x,p.y-.166);   // from the eye
  float m=textureLod(uN2,vec2(p.x*.65,r*.16)+.21,3.).r,m2=textureLod(uN2,vec2(p.x*1.5,r*.35)+.57,2.).g,up=smoothstep(.95,-.95,r);
@@ -128,12 +129,12 @@ vec4 beneath(vec2 k,float px){vec2 p=vec2(k.x-uBen.x,k.y-uBen.z);float t=uBen.w,
  vec3 c=vec3(.014,.060,.076)*(.25+.75*up)*(.5+m)+vec3(.19,.25,.26)*exp(-pow((r+.80+n0*.12)/.17,2.))*(.55+.65*smoothstep(.35,.65,m2))*.62;
  // pleats along the throat, and the long quiet line of the mouth
  float pl=.5+.5*cos(r*24.+m*4.),pz=smoothstep(.34,.60,r)*smoothstep(.60,.20,s)*smoothstep(.03,.12,s);c+=vec3(.026,.085,.095)*pl*pl*pz*.7;
- float jw=(p.y-(.224-.030*smoothstep(-.20,.02,p.x)+.55*p.x*p.x))/.0050;c+=vec3(.08,.20,.21)*exp(-min(jw*jw,40.))*smoothstep(-.22,-.10,p.x)*smoothstep(.13,-.02,p.x)*.42;
+ float jw=(p.y-(.215-.026*smoothstep(-.20,.02,p.x)+.55*p.x*p.x))/.0050;c+=vec3(.08,.20,.21)*exp(-min(jw*jw,40.))*smoothstep(-.22,-.10,p.x)*smoothstep(.13,-.02,p.x)*.42;
  // stars along its flank, in long rows that follow the body: many faint, a few near
  float clr=smoothstep(.060,.125,length(q*vec2(1.,1.25)))*smoothstep(.88,.5,abs(r))*smoothstep(.045,.12,s);
  if(clr>.002)for(int i=0;i<2;i++){float n=i==0?31.:13.,R=i==0?6.5:3.1;vec2 g=vec2(p.x*n+float(i)*.37,r*R+.5+.45*sin(p.x*4.+float(i))),id=floor(g),d=fract(g)-.5;vec3 u=hsB(id+float(i)*17.);
-  d=(d-(u.xy-.5)*.5)*vec2(1./n,w/R);float rad=(i==0?.0011:.0017)*(.75+.5*u.z)+px*.8,dd=dot(d,d)/(rad*rad),v=exp(-min(dd,40.))+.09*exp(-min(dd/16.,40.));
-  c+=mix(vec3(.34,.74,.76),vec3(1.,.80,.58),step(.60,u.z))*v*smoothstep(.40,.85,u.x*.75+m*.5)*(.8+.2*sin(t*.35+u.y*6.28))*clr*(i==0?.42:.80);}
+  d=(d-(u.xy-.5)*vec2(.78,.62))*vec2(1./n,w/R);float rad=(i==0?.0011:.0017)*(.75+.5*u.z)+px*.8,dd=dot(d,d)/(rad*rad),v=exp(-min(dd,40.))+.09*exp(-min(dd/16.,40.));
+  c+=mix(vec3(.34,.74,.76),vec3(1.,.80,.58),step(.60,u.z))*v*smoothstep(.50,.92,hsB(id+7.3+float(i)*5.).x*.75+m*.5)*(.8+.2*sin(t*.35+u.y*6.28))*clr*(i==0?.42:.80);}
  // the closed eye: a full, resting lid, the line where it meets its fellow, two folds above
  float X=q.x/.056,lx=max(1.-X*X,0.),y0=q.y-.016*lx+.002*X,lid=y0/(.0010+.0008*lx+px*.6),lw=smoothstep(1.,.35,abs(X)),dome=lx*smoothstep(-.036*lx-.003,-.018*lx,y0)*smoothstep(.004,-.004,y0);
  c=mix(c,vec3(.016,.050,.062),exp(-dot(q,q)/.0034)*.5);
@@ -141,7 +142,7 @@ vec4 beneath(vec2 k,float px){vec2 p=vec2(k.x-uBen.x,k.y-uBen.z);float t=uBen.w,
  float f1=(q.y+.026*max(1.-X*X*.72,0.)-.001)/.0026,f2=(q.y+.037*max(1.-X*X*.50,0.)-.002)/.0034;
  c+=vec3(.30,.40,.38)*(exp(-min(f1*f1,40.))*smoothstep(1.15,.4,abs(X))*.30+exp(-min(f2*f2,40.))*smoothstep(1.35,.4,abs(X))*.16);
  float gl=.75+.5*uBreath;c+=vec3(1.,.82,.62)*exp(-min(lid*lid,40.))*lw*lw*.50*gl+vec3(.95,.60,.40)*exp(-min(abs(y0)/.013,40.))*exp(-min(X*X*1.6,40.))*.105*gl;
- return vec4(c*(.35+.65*exp(-s*1.1))*in_,in_);}
+ return vec4(c*1.18*(.35+.65*exp(-s*1.1))*in_,in_);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 vec3 skyR(vec2 az,float el,float sg){float u=atan(az.x,-az.y)/6.2831853+.5;el=abs(el);float t=log2(max(sg,.0001)/.022)/1.1375;
  float y=clamp(el/1.3,.004,.996)*.25;float b=clamp(t,0.,2.999),i=floor(b);
@@ -234,6 +235,9 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   float ld=exp(-pow(max(-lg,0.)/.16,2.))*exp(-max(lg,0.)*3.4),tl=smoothstep(-.12,.25,lg)*exp(-max(lg,0.)*.95),wk=smoothstep(.10,.80,aa)*uPlk.y;
   if(wk>.002){float pt=texture(uN2,(vP+tr*1.6+wp*5.)*vec2(.045,.075)+uTime*.0012).r,th=smoothstep(.40,.66,pt)*(.55+.9*A.g),lf=.55+.75*smoothstep(-.35,.45,vH);
    em+=(mix(vec3(.05,.55,.55),vec3(.16,.72,.58),smoothstep(.35,.65,tag))*(ld*(.03+.25*th)+tl*th*.10)+mix(vec3(.02,.17,.22),vec3(.10,.12,.30),smoothstep(.4,.65,b2))*(ld*.26+tl*.17))*lf*wk*(.22+1.05*smoothstep(.34,.62,b1*.55+pt*.25+b2*.2))*(1.+.3*uPulse);}}
+ // The far water answers a held or a bright note: one wide soft glow that wanders sideways and dies away. uFlo: azimuth, log distance, strength, tint.
+ if(uFlo.z>0.){float lr=log(max(length(vP),1.))-uFlo.y+(b1-.5)*1.1,az=atan(vP.x,-vP.y)-uFlo.x;az=az-6.2831853*floor(az/6.2831853+.5)+(b2-.5)*.10;
+  em+=mix(vec3(.07,.42,.45),vec3(.22,.30,.50),uFlo.w)*exp(-min(az*az/.034+lr*lr/.26,40.))*(.45+.75*smoothstep(.36,.64,b1*.5+b2*.5))*(.65+.5*smoothstep(-.35,.45,vH))*uFlo.z;}
  // touch: bright young rings, then a drifting afterglow that lights the pattern up
  vec3 g1=mix(vec3(.05,.72,.72),vec3(.32,.95,.74),smoothstep(.1,.9,gl.r));vec3 ir=iri(rw.x*2.2+gl.g*.5+.15);
  float amp=.010+.035*gl.r,cr=smoothstep(-.1,1.,rw.x/amp)*smoothstep(2.8,1.,rw.x/amp)*smoothstep(.3,2.6,length(rw.yz)/amp)*(1.-.92*clamp(gl.a,0.,1.));float pl=texture(uN2,vP*.16+wp).a;pl=smoothstep(.50,.72,pl);
@@ -251,7 +255,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  if(uLev.w>0.){vec2 c=vP+tr*5.5+S*4.-uLev.xy;float ch=cos(uLev.z),sh=sin(uLev.z);vec2 e=vec2(c.x*ch+c.y*sh,-c.x*sh+c.y*ch);float s=e.x/17.;
   e.y+=sin(e.x*.13-uTime*.22)*1.6*smoothstep(.4,-1.2,s);float wd=3.4*sqrt(max(1.-s*s,0.))*mix(.35,1.,smoothstep(-1.,.35,s))+.05;float r=abs(e.y)/wd;
   float bd=exp(-min(r*r*.9,40.))*smoothstep(1.,.45,abs(s)),sp=pow(.5+.5*cos(e.x*1.5-uTime*.12),6.)*exp(-min(pow(abs(r-.62)*5.,2.),40.))*smoothstep(1.,.75,abs(s));
-  float halo=exp(-min((s*s*1.5+e.y*e.y*.018)*1.4,40.));em+=(vec3(.03,.25,.30)*bd*.095+vec3(.16,.62,.56)*sp*.085+vec3(.02,.12,.16)*halo*.14)*uLev.w*(.25+.75*dk);}
+  float halo=exp(-min((s*s*1.5+e.y*e.y*.018)*1.4,40.));em+=(vec3(.03,.25,.30)*bd*.125+vec3(.16,.62,.56)*sp*.115+vec3(.02,.12,.16)*halo*.13)*uLev.w*(.25+.75*dk);}
  em*=1.-.75*hu;vec3 c=mix(body+em,re,F)+spec+em*F*.35;
  if(uDrm.w>0.){   // the mirror opens: no sky, no figure, only depth, and what hangs in it
   vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.50);float dep=asin(clamp(-e.y,0.,1.)),az=atan(e.x*-uDrm.y+e.z*uDrm.x,e.x*uDrm.x+e.z*uDrm.y);const float RD=.067;
@@ -267,5 +271,5 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
    float veil=.16+.34*smoothstep(-.12,.24,wn+wv*.6);dw=mix(dw*(1.-g.a*.35)+lt+vec3(.006,.026,.038)*g.a,dw,veil);
    dw*=1.+(wn+wv)*.35;c=mix(c,dw+re*.10+em*.35,win*.93);}}
  if(uBen.y>0.){vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.30);vec2 g=normalize(uPl.xz);vec2 k=vec2(atan(e.z*g.x-e.x*g.y,dot(e.xz,g)),asin(clamp(-e.y,0.,1.)));
-  vec4 b=beneath(k,uPx);b*=uBen.y*smoothstep(-.47,-.33,k.x)*smoothstep(.012,.06,k.y);float lr=dot(re,vec3(.3,.5,.2));c=c*(1.-b.a*.42)+b.rgb*(1.-.45*F)/(1.+lr*2.2);}
+  vec4 b=beneath(k,uPx);b*=uBen.y*smoothstep(-.47,-.33,k.x)*smoothstep(.012,.045,k.y);float lr=dot(re,vec3(.3,.5,.2));c=c*(1.-b.a*.42)+b.rgb*(1.-.45*F)/(1.+lr*2.2);}
  float fog=1.-exp(-pow(dist/1500.,1.25));c=mix(c,hazeAt(eye),fog);o=vec4(min(max(c,0.),vec3(40.)),1.);}`;

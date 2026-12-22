@@ -227,7 +227,7 @@ class World {
     if (this.bloomT == null) return this.bloomers = null;
     this.bloomT += dt; this.bloomK = Math.max(0, Math.min(1, this.bloomK + (here ? dt : -dt) / 4));
     if (this.bloomK <= 0 || (this.bloomT > D && ev <= 0)) return this.bloomers = this.bloomT = null;
-    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, wide], uBk: this.bloomK * Math.min(1, ev * 1.6 + (this.bloomT < 20 ? 1 : 0)) };
+    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, wide], uBk: this.bloomK * Math.min(1, ev * 1.6 + Math.min(1, Math.max(0, (24 - this.bloomT) / 4))) };
   }
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   medusaLight() {
@@ -237,11 +237,25 @@ class World {
     return { uGlwP: P, uGlwC: Q };
   }
   // Every few minutes something vast crosses beneath the surface. Returns x, z, heading, presence.
+  // In the quiet minutes of the night a held or a bright note is sometimes answered by a wide glow, far out on the water: about ten seconds long, slow to rise,
+  // never twice within 22 s, and never while one of the night's own events is on. note() asks; floLock (0..1) shows it at that point of its life.
+  floStep(dt) {
+    const ev = n => this.nightEv(n), ask = this.floAsk, D = 11; this.floRest = Math.max(0, (this.floRest ?? 8) - dt); if (ask) ask.age += dt;
+    const calm = this.state.night > .6 && this.state.eclipse < .05 && Math.max(ev("aurora"), ev("lanterns"), ev("plankton"), ev("portalDawn")) < .35;
+    if (this.floLock !== undefined) this.flo = { t: this.floLock * D, az: this.yaw - .04, l: 4.45, dir: 1, k: 1, tint: .3 };
+    else if (!this.flo && ask && ask.age < 1 && calm && !this.floRest) {
+      const side = ask.pan >= 0 ? 1 : -1; this.floRest = 22 + Math.random() * 9;
+      this.flo = { t: 0, az: this.yaw + side * (.06 + Math.random() * .22), l: 4.25 + Math.random() * .4, dir: -side, k: .75 + .25 * ask.vel, tint: Math.min(1, Math.max(0, (ask.midi - 52) / 34)) };
+    }
+    if (ask && ask.age >= 1) this.floAsk = null;
+    const f = this.flo; if (!f) return [0, 0, 0, 0]; f.t += dt; if (f.t >= D) { this.flo = null; return [0, 0, 0, 0]; }
+    const u = f.t / D, e = Math.sin(Math.PI * Math.pow(u, .8)) ** 2; return [f.az + f.dir * .20 * (u - .5), f.l + .25 * u, e * f.k * .36, f.tint];
+  }
   deepOne(dt) {
     const l = this.deep, T = 75; l.t += dt;
     if (l.t > T) { l.t = -210 - Math.random() * 90; l.side = -l.side; }
     if (l.t < 0) { l.yaw = this.yaw; return [0, 0, 0, 0]; }
-    const u = l.t / T, x = (u * 2 - 1) * 46 * l.side, z = -(23 + 6 * Math.cos(u * 5)), c = Math.cos(l.yaw), s = Math.sin(l.yaw), dx = 92 * l.side, dz = 30 * Math.sin(u * 5);
+    const u = l.t / T, x = (u * 2 - 1) * 46 * l.side, z = -(33 + 6 * Math.cos(u * 5)), c = Math.cos(l.yaw), s = Math.sin(l.yaw), dx = 92 * l.side, dz = 30 * Math.sin(u * 5);
     return [x * c - z * s, x * s + z * c, Math.atan2(dx * s + dz * c, dx * c - dz * s), Math.max(0, Math.sin(Math.PI * u)) ** .6];
   }
   // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
@@ -360,6 +374,7 @@ class World {
   }
   note(n) {
     this.pulse = Math.min(1, this.pulse + (n.vel || .5) * .55);
+    if (/strings|choir|ghost|bass/.test(n.kind) || (n.kind !== "touch" && n.kind !== "star" && n.midi >= 76 && n.vel >= .5)) this.floAsk = { midi: n.midi || 60, vel: n.vel || .5, pan: n.pan || 0, age: 0 };   // see floStep
     // Notes light whichever creatures are in view.
     let see = this.medusae; if (this.cam) { const F = this.cam.F, v = see.filter(m => m.pos && (m.pos[0] * F[0] + m.pos[1] * F[1] + m.pos[2] * F[2]) / Math.hypot(...m.pos) > .72); if (v.length) see = v; }
     const j = see[Math.floor(((n.midi || 60) * 7) % see.length)]; j.want = Math.min(.95, j.want + (n.vel || .5) * .8);
@@ -531,7 +546,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep() });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
