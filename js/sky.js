@@ -426,20 +426,21 @@ vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
  float an=sq(1.-toSun)*uTwi;c*=1.-an*.35*exp(-sq(y/.07));c+=vec3(.30,.105,.135)*an*exp(-sq((y-.17)/.085))*.55+vec3(.02,.15,.16)*an*exp(-sq((y-.36)/.13))*.55;
  c+=uGlow*(pow(f,10.)*.34*exp(-y*(3.4+3.*uTwi))+pow(f,80.)*.62*exp(-y*1.1));
  c+=uSunCol*uSunVis*(pow(max(s,0.),60.)*.035+pow(max(s,0.),420.)*.12+pow(max(s,0.),3200.)*.6);return c;}
+const vec3 CL[6]=vec3[](vec3(-0.424,0.829,-0.364),vec3(0.972,0.188,-0.143),vec3(0.059,-0.505,-0.861),vec3(-0.057,0.865,-0.499),vec3(0.941,0.135,-0.312),vec3(0.074,-0.544,-0.836));   // loose clusters of young stars: three among the middling ones, three among the faint
 // One star per cell of a cube map; pw sets how rare the bright ones are.
 vec3 turn(vec3 v,vec3 p,vec2 a){return v*a.x+cross(p,v)*a.y+p*dot(p,v)*(1.-a.x);}
-// Its light falls off as a point's does: a small round core, and only the bright ones grow a soft halo.
+// Its light falls off as a point's does: a core as small as the pixels allow, tinted, and only the few bright ones have a soft glow of their own colour round it.
 vec3 star(vec3 d,vec2 id,int f,int sd,float n,float dens,float pw,float jit,float px){vec3 h=h3(ivec3(ivec2(id),sd));if(h.x>dens)return vec3(0);
  vec3 q=h3(ivec3(ivec2(id),sd+4001));vec2 g=(id+.5+(q.yz-.5)*jit)/n;if(max(abs(g.x),abs(g.y))>.996)return vec3(0);    // none across the seams of the cube
- vec3 e=d-normalize(f==0?vec3(sign(d.x),g):f==1?vec3(g.y,sign(d.y),g.x):vec3(g,sign(d.z)));float r2=dot(e,e)/(px*px);if(r2>40.)return vec3(0);
+ float lim=clamp(sq(.15/(n*px)),16.,40.);vec3 e=d-normalize(f==0?vec3(sign(d.x),g):f==1?vec3(g.y,sign(d.y),g.x):vec3(g,sign(d.z)));float r2=dot(e,e)/(px*px);if(r2>lim)return vec3(0);
  // As in a real sky, each step fainter holds many more stars: most are fine points at the edge of sight, a few are bright, and only those glow.
- float m=min(pw/(1.-q.x*.985),9.),big=smoothstep(1.2,5.,m),r1=sqrt(r2),tw=1.+(.05+.13*big)*sin(uTime*(.32+.38*h.z)+h.y*90.); // each bright one breathes in its own time, 9 to 20 seconds
- vec3 tint=mix(vec3(1.,.80,.66),vec3(.76,.87,1.),smoothstep(.15,.8,h.z));tint=mix(tint,h.z<.30?vec3(1.,.66,.46):h.z<.48?vec3(1.,.62,.72):h.z<.70?vec3(.52,.90,.96):vec3(.60,.74,1.),big*.75);    // the bright ones show their own colour: gold, rose, teal or blue
- // Their light is spread, not piled up: the core stops growing, and the rest of it goes into the glow round it.
- return (mix(tint,vec3(1),.15*big)*min(m,1.6+.16*m)*1.75*exp(-r2*mix(1.55,1.75,big))+tint*m*big*(.075*exp(-r1*.90)+.020*exp(-r1*.42))*smoothstep(40.,8.,r2))*(tw*smoothstep(0.,.3,1.-h.x/dens));} // fades in and out as the density around it drifts, never pops
+ float m=min(pw*pow(1.-q.x*.996,-.8),8.),big=smoothstep(.75,3.6,m),tw=1.+(.03+.08*big)*sin(uTime*(.32+.38*h.z)+h.y*90.);   // each breathes in its own time, 9 to 20 seconds
+ vec3 tint=h.z<.5?mix(vec3(1.,.58,.58),vec3(1.,.78,.48),smoothstep(.08,.40,h.z)):mix(vec3(1.,.93,.84),vec3(.55,.76,1.),smoothstep(.50,.80,h.z));                                         // rose, gold, white, blue
+ vec3 c=mix(tint,vec3(1),.10+.55*big)*(1.0*m/(1.+.46*m))*exp(-r2*1.7);if(big>0.){float r1=sqrt(r2);c+=mix(tint*tint,tint,.6)*big*(.9+.35*m)*(.13*exp(-r1*.95)+.030*exp(-r1*.45))*smoothstep(lim,lim*.15,r2);}
+ return c*(tw*smoothstep(0.,.3,1.-h.x/dens));} // fades in and out as the density around it drifts, never pops
 // wide: a star may lie anywhere in its cell, so that crowded ones show no rows or columns; hence the look into the three nearest neighbours.
 vec3 stars(vec3 d,float n,float dens,float k,float pw,bool wide){vec3 a=abs(d);int f=a.x>a.y&&a.x>a.z?0:a.y>a.z?1:2;vec2 p=(f==0?d.yz/a.x:f==1?d.zx/a.y:d.xy/a.z)*n,ip=floor(p),c=p-ip,o=vec2(c.x<.5?-1.:1.,c.y<.5?-1.:1.);
- int sd=int(n)*8+f*2+(d[f]>0.?1:0);float px=max(uPx,.0006);if(!wide){c=min(c,1.-c);return star(d,ip,f,sd,n,dens,pw,.70,px)*k*smoothstep(0.,.35*px*n,min(c.x,c.y));}
+ int sd=int(n)*8+f*2+(d[f]>0.?1:0);float px=max(uPx,.0006);if(!wide){c=min(c,1.-c);return star(d,ip,f,sd,n,dens,pw,.60,px)*k*smoothstep(0.,.35*px*n,min(c.x,c.y));}
  return k*(star(d,ip,f,sd,n,dens,pw,1.,px)+star(d,ip+vec2(o.x,0.),f,sd,n,dens,pw,1.,px)+star(d,ip+vec2(0.,o.y),f,sd,n,dens,pw,1.,px)+star(d,ip+o,f,sd,n,dens,pw,1.,px));}
 // A far spiral galaxy, tipped well over. The arms are a density wave turning as one; the stars run through them on their own rigid annuli, so nothing winds up.
 vec3 galaxy(vec3 d,vec3 c,float R,float inc,float pa,float seed,float detail){vec3 e=d-c;float ee=dot(e,e)/(R*R);if(ee>9.)return vec3(0);vec3 X=normalize(cross(vec3(.13,.9,.41),c)),Y=cross(c,X);X=X*cos(pa)+Y*sin(pa);Y=cross(c,X);
@@ -584,14 +585,17 @@ vec3 glow(vec3 d,float s){float x=atan(d.x,-d.z)-uArch.x-(${AUR.X});x-=6.2831853
 vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.028)),dark=clamp(uNight+uEcl*.60,0.,1.),cs=dot(d,uSun);
  vec3 far=vec3(0),st=vec3(0);bool hid=dot(d,uPl)>cos(PA-.006);if(dark>.01&&!hid){ // nothing of this shows through the planet
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
-  // Glowing gas, and in front of it cold dust on its own slower course: the two slide over each other for minutes on end
+  // Glowing gas, and in front of it cold dust on its own slower course: the two slide over each other for minutes on end. The dust is no black hole: it takes a dim, soft light from the gas around it
   vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0024),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0037))).yzw*.075;
   float nl=max(log2(uPx*float(textureSize(uNeb,0).x)*.5)+.05,0.);
   #define NEB(v) textureLod(uNeb,v,nl)
-  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0030))).x;vec3 hide=exp(-du*vec3(2.08,2.12,2.14));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
+  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0030))).x;vec3 hide=exp(-du*vec3(2.45,2.50,2.52));far=(NEB(g).rgb*hide+textureLod(uNeb,g,nl+4.5).rgb*vec3(.34,.30,.33)*(1.-hide))*(.62+.75*smoothstep(-.3,.45,sw))*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
   far*=(1.-.38*uMoment)*mix(.52,1.,smoothstep(.02,.52,acos(clamp(dot(d,uPl),-1.,1.))-PA));   // it makes room for the great curtain, and keeps a quiet dark around the planet and its rings
-  if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.-du*2.55)*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
-   st=(stars(turn(s,uStP,uStA.xy),20.,.05+.07*k,.62,0.6,false)+stars(turn(s,uStP,uStA.zw),57.,.014+.12*k,.62,0.04,false)+stars(turn(s,uStP,uStB),141.,0.85*k*k,.62,0.012,true))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);}
+  if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.-du*2.9)*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
+   float clr=exp(-du*1.5)*(.25+.75*smoothstep(.04,.30,d.y))*mix(.30,1.,smoothstep(.0,.42,acos(clamp(dot(d,uPl),-1.,1.))-PA))*(1.-.85*exp(-dot(d-uClr[0].xyz,d-uClr[0].xyz)*45.));   // and leave room before dust, round the planet and the great medusa and over the horizon
+   vec3 s1=turn(s,uStP,uStA.xy),s2=turn(s,uStP,uStA.zw),s3=turn(s,uStP,uStB);
+   float c2=0.,c3=0.;{vec3 a=s2*mat3(CL[0],CL[1],CL[2]),b=s3*mat3(CL[3],CL[4],CL[5]);c2=exp((max(a.x,max(a.y,a.z))-1.)*900.);c3=exp((max(b.x,max(b.y,b.z))-1.)*700.);}                  // a few young clusters that travel with their own stars
+   st=(stars(s1,20.,(.10+.05*k)*clr,.80,.34+.10*k,false)+stars(s2,57.,(.030+.32*k)*clr+.62*c2*clr,.80,.032+.06*c2,false)+stars(s3,141.,min(.10*clr+.85*k*k+.5*c3*clr,.9),.80,.022+.014*c3,true))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);far+=vec3(.0125,.0120,.0170)*k*clr;}
   far+=galaxy(s,vec3(.4422,.4176,-.7938),.074,.36,.95,.13,detail)*.52*mix(vec3(1),hide,.55)+galaxy(s,vec3(.5723,.5312,.6248),.034,.24,2.1,.57,detail)*.22;far*=dark*dark*ext;}
  float off=acos(clamp(dot(d,uPl),-1.,1.))-PA;vec3 X=normalize(cross(vec3(0,1,0),uPl)),Y=cross(uPl,X);
  float open=uSunVis,ec=uEcl;
