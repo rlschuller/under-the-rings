@@ -407,25 +407,41 @@ class World {
   // Creatures. Species: 0 mane, 1 lantern, 2 comb. Everything except glow is a function of time, so the
   // composition holds for hours: each medusa wanders slowly around its own anchor.
   spawn() {
-    const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
+    // Course bounds in radians: azimuth bias, lateral reach, vertical reach. Neighbours favour opposite sides.
+    const m = (sp, az, dist, y, size, seed, course) => ({ course, sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
     this.medusae = [
       m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
       m(1, -.165, 1010, 86, 36, .83), m(0, -.092, 1350, 69, 38, .29), // the pair: they keep to the open air between the arch and the outermost ring, low over the sea
-      m(1, .90, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, 1.16, 1500, 330, 60, .55),
-      m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
-      m(0, 2.86, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
+      m(1, .90, 330, 109, 44, .71, [-.002, .024, .040]), m(2, 2.12, 760, 250, 54, .19, [0, .105, .076]), m(0, 1.16, 1500, 330, 60, .55, [.022, .046, .036]),
+      m(2, -1.28, 420, 150, 54, .91, [.045, .112, .102]), m(1, -1.62, 900, 235, 52, .07, [-.021, .052, .047]), m(0, -2.15, 620, 235, 58, .67, [0, .109, .084]),
+      m(0, 2.86, 470, 205, 66, .43, [.094, .115, .118]), m(1, 2.62, 820, 210, 46, .97, [-.054, .060, .049]),
       ...[[1, .205, 2500, 60, 21, .62], [0, .268, 2900, 44, 20, .47], [1, .640, 2700, 74, 22, .22]].map(a => Object.assign(m(...a), { tiny: true })), // three more, so far out that they are little more than lights in the haze; only after dusk
       m(1, 0, 1200, 60, 17, .38), // the passer: crosses behind the arch once a night (placed in stepCreatures)
     ];
   }
   stepCreatures(dt) {
     const t = this.time, TAU = 6.2831853, sin = Math.sin;
-    // A slow wave of light is handed from neighbour to neighbour, one way and then back.
-    // Composition at rest: gate, giant and hero make one falling diagonal. Narrower frames push the hero lower and further off,
-    // so its bell stays clear of the giant's limb; on tall screens it rises above the ring.
-    const hero = this.medusae[0], asp = this.w / this.h, tx = this.halfW(), n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
-    if (!tall) { hero.az0 = Math.atan(.775 * tx) + .075 * n; hero.dist0 = 520 + 200 * n; hero.y0 = hero.dist0 * (.325 - .135 * n); }
-    else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
+    // Keep the bell inside the side of the resting frustum, allowing for sway and the open skirt.
+    const hero = this.medusae[0], asp = this.w / this.h, tx = this.halfW(), tall = asp < 1;
+    const n = Math.min(1.05, Math.max(0, (.80 - tx) / .2));
+    // Leave the original anchors in place for the sunset clouds and the light wave.
+    let center, elevation;
+    if (tall) {
+      hero.az0 = -.21; hero.dist0 = 560;
+      center = -.275 - .08 * Math.max(0, .75 - asp) + Math.min(.063, Math.max(0, .45 - asp));
+      elevation = .333 + Math.max(0, Math.atan(Math.min(1.15, .42 / asp)) - .45);
+      hero.course = [0, .010, .043];
+    } else {
+      hero.az0 = Math.atan(.775 * tx) + .075 * n; hero.dist0 = 520 + 200 * n;
+      hero.y0 = hero.dist0 * (.325 - .135 * n);
+      const edge = Math.min(.807, Math.atan(tx) - .113 + .05 * n - .09 * Math.min(.2, Math.max(0, tx - .95)));
+      const reach = Math.min(.068, .032 + .32 * Math.max(0, edge - .62));
+      center = edge - reach;
+      // At the eclipse, at sunset and under the aurora the view rests low: there is no room above, so it glides sideways, a little higher near the rings and lower away from them.
+      elevation = Math.atan(.325 - .135 * n) - .022;
+      hero.course = [0, reach, .012];
+    }
+    const heroHeight = Math.tan(elevation);
     // The small pair: the tall teal one leads, near and close by the arch; the rosy one is smaller, further out, and answers each of its strokes about two seconds later.
     // Both sway only as far as the open air between the arch and the outermost ring allows, and trail their arms in the sea.
     [-.167, -.092].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .9; j.az0 = a + (tall ? .23 : 0) + [.004, .007][i] * sin(t * TAU / 290 + o) + .0045 * sin(t * TAU / 37 - o); j.y0 = [86, 69][i] * (1 + .035 * sin(t * TAU / 210 - o)); j.rate = .118; j.ph0 = 6.06 - .26 * i; j.bob = [.26, .24][i]; j.swayA = [8.67, .67][i]; });
@@ -433,23 +449,49 @@ class World {
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.06 : .03 - .10 * q3), away * 420, 0], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
     this.heroLean = (goal[0] - go[0]) * 5; goal.forEach((g, i) => go[i] += (g - go[i]) * ek);
-    // Very wide frames: the teal one waits just outside the edge instead of being cut by it, and the small one behind it moves along. Up to 16:9 nothing moves.
-    { const v = Math.min(1, Math.max(0, (asp - 1.80) / .25)), sh = Math.max(v * v * (3 - 2 * v) * Math.max(0, Math.atan(tx) + .32 - .90), Math.atan(tx) - .683); this.medusae[3].az0 = .90 + sh; this.medusae[5].az0 = 1.16 + sh; }
+    // Shift the teal one's course and its distant neighbour together on wide screens, stopping short of the comb.
+    { const v = Math.min(1, Math.max(0, (asp - 1.80) / .25)), sh = Math.min(.61, Math.max(v * v * (3 - 2 * v) * Math.max(0, Math.atan(tx) + .32 - .90), Math.atan(tx) - .683)); this.medusae[3].az0 = .90 + sh; this.medusae[5].az0 = 1.16 + sh; }
     const per = 34, turn = Math.floor(t / per), k = t - turn * per, back = turn % 2 ? -1 : 1;
     for (const j of this.medusae) {
-      const s = j.seed * 40, st = [sin(t * TAU / 1130 + s), sin(t * TAU / 830 + s * 1.7), sin(t * TAU / 1490 + s * 2.3)];
+      const s = j.seed * 40;
       j.ph = (j.ph0 + t * j.rate) % 1024;
       const f = j.ph % 1, lift = f < .42 ? .5 - .5 * Math.cos(Math.PI * f / .42) : .5 + .5 * Math.cos(Math.PI * (f - .42) / .58);
       const cal = j === hero ? .4 : j.bob ? .2 : 1; // the hero keeps closer to its place
-      j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * (j.bob ? 1.5 : 3) / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
-      if (j === hero) { j.az += go[0]; j.dist += go[1]; }
-      const y = (j === hero ? go[2] * j.dist / 440 : 0) + j.y0 * (j === hero ? j.dist / j.dist0 : 1) * (1 + .03 * st[2]) + (lift - .5) * j.size * (j.bob || .16) + sin(t * TAU / 71 + s * 3) * j.size * .06;
-      j.pos = [sin(j.az) * j.dist, y, -Math.cos(j.az) * j.dist];
+      if (!j.course) j.az = j.az0 + sin(t * TAU / 1130 + s) * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * (j.bob ? 1.5 : 3) / j.dist0;
+      j.dist = j.dist0 * (1 + .05 * cal * sin(t * TAU / 830 + s * 1.7));
+      if (j === hero) j.dist += go[1];
+      let y = (j === hero ? heroHeight * j.dist : j.y0) * (1 + (j === hero ? .01 : .03) * sin(t * TAU / 1490 + s * 2.3)) + (lift - .5) * j.size * (j.bob || .16) + sin(t * TAU / 71 + s * 3) * j.size * .06;
+      let bank = 0;
+      if (j.course) {
+        // A little extra travel through the squeeze, then coast. The clock never resets at dawn.
+        const [bias, width, height] = j.course, clock = t + .28 * sin(2 * Math.PI * (j.ph - .32));
+        const wideHero = j === hero && !tall;
+        const a = wideHero ? .022 : j === hero ? .0187 : .015 + .004 * j.seed;
+        const b = wideHero ? .0167 : .024 - .005 * j.seed;
+        // Round the lateral turns with a climb or dive. Vary the phase lag so successive arcs differ.
+        const x = a * clock + s, z = b * clock + 2.3 * s;
+        const v = x + (j.seed < .5 ? 1.57 : -1.57) + .56 * sin(.0067 * clock + s);
+        const dx = .74 * sin(x) + .26 * sin(z), dy = .76 * sin(v) + .24 * sin(.0113 * clock + s);
+        // Keep swimming through the nightly retreat, with a shorter apparent stroke at depth.
+        const home = j === hero ? 1 - .32 * go[1] / 420 : 1;
+        j.az = (j === hero ? center + .42 * go[0] : j.az0) + home * (bias + width * dx);
+        const rise = (height * dy - (wideHero ? .8 * width * dx : 0)) * home;
+        const base = j === hero ? elevation : Math.atan(j.y0 / j.dist0);
+        y += j.dist * (Math.tan(base + rise) - (j === hero ? heroHeight : j.y0 / j.dist0));
+        bank = home * width * (.74 * a * Math.cos(x) + .26 * b * Math.cos(z)) * 20;
+      }
+      const sa = sin(j.az), ca = Math.cos(j.az);
+      j.pos = [sa * j.dist, y, -ca * j.dist];
       const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
       const lean = j === hero ? (tall ? .18 : -.26) : 0, lk = lean ? .4 : 1;
       j.tilt = [lean + lk * lx(t) + (j === hero ? Math.max(-.3, Math.min(.3, this.heroLean)) : 0), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
+      if (j.course) {
+        j.tilt[0] += bank * ca; j.tilt[1] += bank * sa;
+        j.tilt[2] -= .42 * bank * ca; j.tilt[3] -= .42 * bank * sa;
+      }
       if (j.bob) j.tilt[0] += .10 * sin(t * TAU / 37 + j.swayA); // they lean into their sway
       if (j.sp === 2) { j.tilt[0] += .26 * sin(j.az); j.tilt[1] -= .26 * Math.cos(j.az); } // the flat ones lean their crown away from us, so the disc opens and never closes to a line
+      // Hand the slow wave of light from neighbour to neighbour, then back.
       const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
       if (j.wave > 4.6) j.wave = 9;
       // Notes ask for light; the body answers softly.
