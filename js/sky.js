@@ -274,11 +274,11 @@ void main(){vec2 q=vUv*2.-1.;vec3 d=normalize(uZ+uX*q.x+uY*q.y);
   float warm=clamp(band*1.25-.30,0.,1.)*(.30+.60*lit)*(.40+.60*near);
   vec3 col=mix(mix(ind,pet,smoothstep(0.,.6,near)),mix(lav,rose,smoothstep(-.12,.22,N(d*.55+k+4.4))),min(warm,1.));
  float env=.12+1.04*band;col=mix(col*env,hc*(.55+.45*env),hs*(.42+.11*k));col=mix(col,mix(vec3(dot(col,vec3(.42)))*vec3(1.10,1.,1.08),col*1.25,.45),.38*hs*smoothstep(.75,1.35,lit));float g=.20+.98*lit*lit+.50*edge*lit;c*=1.-.50*a;c+=col*(1.+.30*hs)*a*g*(.80-.10*k);gas+=a*(.4+lit)*.4;
-  if(i==1||i==2){float w=N(q*(1.5+.5*k)+k*1.9)+.34*N(R*q*5.3+k)+.15*N(R*q*14.1),v=1.-min(abs(w)*(8.+2.*k),1.);                                                              // faint threads, where two folds of gas meet
-   c+=mix(vec3(.17,.25,.36),hc*1.5,hs*.8)*v*v*v*(.10+.90*band)*(.12+.88*smoothstep(-.10,.35,N(q*.9+6.1+k)))*.42;}}
+ }
  c+=vec3(.95,.60,.42)*pow(core,1.8)*.08;
  c+=mix(vec3(.95,.80,.74),vec3(.70,.86,1.),smoothstep(-.3,.3,w0))*(powder(vUv,512.,7+int(dot(uZ,vec3(1,2,3))*9.))+.55*powder(vUv+.37,331.,57+int(dot(uZ,vec3(1,2,3))*9.)))*band*band*min(gas,1.6)*.33;
  vec3 p=fold(d,9.1,.17,.042);float t=dust(d,p,0.);
+ {float Y=dot(max(c,0.),vec3(.30,.50,.20));c=mix(vec3(Y)*vec3(.92,1.,1.14),c,.78)*mix(1.,.60,smoothstep(.015,.20,Y));}   // quiet gas: less colour, and the bright hearts held back, so that planet and medusae lead
  o=vec4(max(c,0.)*1.16,t);o.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.0085*sqrt(o.rgb);}`;
 
 // ---- Veil: aurora curtains and the dream mandala, in the same panorama mapping as uPano ----
