@@ -159,7 +159,7 @@ class World {
   // The night's score: one quiet event at a time in the main view, as phases [begins, full, wanes, over]. Returns 0..1.
   nightEv(name) {
     const lock = this.evLock && this.evLock[name]; if (lock !== undefined) return lock;
-    const [a, b, c, d] = World.NIGHT[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
+    const [a, b, c, d] = World.NIGHT[name] || World.DAY[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
     return sm(a, b, p) * (1 - sm(c, d, p));
   }
   // The swell breathes over five minutes; for a while in each round the sea lies almost still and becomes a mirror; it also hushes for the eclipse.
@@ -203,22 +203,36 @@ class World {
     this.dreamSea = ss(.3, 1);   // the calm comes first, the planet after it
     return { uDrm: [X / D, Z / D, ss(0, .6), this.dreamSea], uDrmS: Math.sin(.24 + .30 * Math.sin((this.weather.t || 0) * .0041 - .9)) };
   }
-  // Lanterns: when the night's score calls them, a couple of hundred small medusae leave the water ahead of us and rise into the stars.
+  // The leviathan passes once a day, in the long midday: out of the mist, by, and away, dwindling into the mist above the horizon.
+  // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0..1 is how far along it is.
+  levStep(dt) {
+    const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, w = World.DAY.whale, lock = this.evLock && this.evLock.whale;
+    const u = lock ?? (this.phase - w[0]) / (w[3] - w[0]), on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow;
+    if (!L && on) L = this.levNow = { u, k: u < .03 || lock !== undefined ? 1 : 0, dir: -1, c: .10 };
+    if (L) { const far = Math.abs(u - L.u) > .02 + dt * .02; if (on && !far) { L.u = u; L.k = Math.min(1, L.k + dt / 4); } else if ((L.k -= dt / 3) <= 0) L = this.levNow = null; }
+    this.lev = null; if (!L) return;
+    const at = u => { const a = L.c + L.dir * (-.34 + .56 * S(-.12, .82, u) + .09 * u), D = 2650 + 5200 * (1 - S(-.1, .42, u)) + 13500 * Math.max(0, (u - .46) / .54) ** 2; return [Math.sin(a) * D, D * (.150 - .010 * Math.cos(u * 6) - .118 * S(.50, 1, u)), -Math.cos(a) * D]; };
+    const q = at(L.u), a = at(L.u - .004), b = at(L.u + .004), th = Math.atan2(q[0], -q[2]), vx = b[0] - a[0], vz = b[2] - a[2];
+    // It never shows itself straight from behind or in front: the heading keeps to a three-quarter view.
+    const side = Math.max(1e-3, L.dir * (vx * Math.cos(th) + vz * Math.sin(th))), ang = .85 * Math.tanh(Math.atan2(vx * Math.sin(th) - vz * Math.cos(th), side) / .95), turn = S(.42, .62, L.u) * (1 - S(.72, .95, L.u)); L.ang = L.ang === undefined ? ang : L.ang + (ang - L.ang) * (1 - Math.exp(-dt / 5));
+    this.lev = { uLvA: [...q, 1150], uLvB: [th + (L.dir > 0 ? -L.ang : Math.PI + L.ang), Math.min(1, L.k) * S(0, .10, L.u) * (1 - S(.93, 1, L.u)) * (.88 + .10 * (this.state?.night || 0)), -L.dir * (.36 + .10 * turn) * (1 - .85 * S(.54, .78, L.u))] };
+  }
+  // Lanterns: when the night's score calls them, three dozen small medusae leave the water between the gate and the giant and rise in one loose drift.
   // Their clock starts with the call and runs in seconds, so nobody hurries; leaving that hour by hand lets them fade. evLock shows them at their fullest.
   bloomStep(dt) {
-    const D = 92, ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .035;
-    if (lock !== undefined) { this.bloomers = lock > 0 ? { uBl: [(this.bloomAt ?? .50) * D, 0, 0, 27], uBk: lock } : null; return; }
-    if (this.bloomT == null && ev > 0) { this.bloomT = 0; this.bloomK = 1; this.bloomAz = this.yaw; this.bloomSeed = ((this.bloomSeed ?? 0) + 1.7) % 100; }
+    const D = 80, wide = Math.min(1, Math.max(.42, Math.tan(this.vfov0 / 2) * this.w / this.h / .84)), ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .010;
+    if (lock !== undefined) { this.bloomers = lock > 0 ? { uBl: [(this.bloomAt ?? .50) * D, 0, 0, wide], uBk: lock } : null; return; }
+    if (this.bloomT == null && ev > 0) { this.bloomT = 0; this.bloomK = 1; this.bloomAz = Math.abs(Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw))) < 1 ? 0 : this.yaw; this.bloomSeed = ((this.bloomSeed ?? 0) + 1.7) % 100; }
     if (this.bloomT == null) return this.bloomers = null;
     this.bloomT += dt; this.bloomK = Math.max(0, Math.min(1, this.bloomK + (here ? dt : -dt) / 4));
     if (this.bloomK <= 0 || (this.bloomT > D && ev <= 0)) return this.bloomers = this.bloomT = null;
-    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, 27], uBk: this.bloomK };
+    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, wide], uBk: this.bloomK * Math.min(1, ev * 1.6 + (this.bloomT < 20 ? 1 : 0)) };
   }
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   medusaLight() {
     const C = [[1, .46, .36], [.16, .66, .78], [.52, .46, .92]], P = [], Q = [], off = a => Math.abs(Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)));
     const near = this.medusae.filter(m => m.dist0 < 1100 && m.pos).sort((a, b) => off(a.az) - off(b.az)).slice(0, 4);
-    for (let i = 0; i < 4; i++) { const m = near[i]; if (!m) { P.push(0, 0, 0, 0); Q.push(0, 0, 0, 0); continue; } P.push(m.pos[0], m.pos[2], m.pos[1], m.size * 2.3); Q.push(...C[m.sp], .075 * Math.min(1, 520 / m.dist) * (1 + .9 * m.glow)); }
+    for (let i = 0; i < 4; i++) { const m = near[i]; if (!m) { P.push(0, 0, 0, 0); Q.push(0, 0, 0, 0); continue; } P.push(m.pos[0], m.pos[2], m.pos[1], m.size * 2.3); Q.push(...C[m.sp], .075 * Math.min(1, 520 / m.dist) * (1 + .9 * m.glow + 1.2 * (m.ansU?.[2] || 0))); }
     return { uGlwP: P, uGlwC: Q };
   }
   // Every few minutes something vast crosses beneath the surface. Returns x, z, heading, presence.
@@ -257,10 +271,10 @@ class World {
     const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
     this.medusae = [
       m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
-      m(2, -.155, 1050, 122, 44, .61), m(1, -.075, 1600, 150, 58, .83), m(0, -.005, 2300, 165, 78, .29), // a procession into the haze
-      m(1, 1.18, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, .97, 1500, 330, 60, .55),
+      m(1, -.115, 1600, 150, 58, .83), m(0, -.03, 2300, 165, 78, .29), // a pair in the haze, wandering slowly past each other
+      m(1, .90, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, 1.16, 1500, 330, 60, .55),
       m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
-      m(0, 3.02, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
+      m(0, 2.86, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
       m(1, 0, 1200, 60, 17, .38), // the passer: crosses behind the arch once a night (placed in stepCreatures)
     ];
   }
@@ -272,7 +286,7 @@ class World {
     const hero = this.medusae[0], asp = this.w / this.h, tx = Math.tan(this.vfov0 / 2) * asp, n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
     if (!tall) { hero.az0 = Math.atan(.765 * tx) + .075 * n; hero.dist0 = 440 + 200 * n; hero.y0 = hero.dist0 * (.275 - .115 * n); }
     else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
-    [-.155, -.075, -.005].forEach((a, i) => { this.medusae[1 + i].az0 = a + (tall ? .18 : 0); }); // keep the procession out of the portal
+    [-.122, -.034].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .5; j.az0 = a + (tall ? .16 : 0) + (tall ? .6 : 1) * (.050 * sin(t * TAU / 530 + o) + .020 * sin(t * TAU / 290 + o * 2)); j.y0 = [150, 165][i] * (1 + .22 * sin(t * TAU / 410 + o + 1)); }); // the pair drifts, but stays out of the portal
     // Once a night the hero drifts off past the frame edge, changes depth out there, and comes home from the nearer side. The filter absorbs any scrubbing.
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.36 : .42), away * (330 - 440 * q3), away * 26], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
@@ -295,18 +309,20 @@ class World {
       // Notes ask for light; the body answers softly.
       j.want *= Math.exp(-dt * .55); j.glow += (j.want - j.glow) * (1 - Math.exp(-dt * 1.6));
     }
+    for (const j of this.medusae) { // answers under way: seconds since the touch, and how strong
+      const a = j.ans; if (!a) { j.ansU = [9, 0, 0]; continue; }
+      a.t += dt; const e = (x, y) => { const v = Math.min(1, Math.max(0, (a.t - x) / (y - x))); return v * v * (3 - 2 * v); }, lamp = e(0, 1.5) * (1 - e(2.2, 7.5));
+      j.ansU = [-.7 + 4.9 * (.55 * e(.7, 9) + .45 * Math.min(1, Math.max(0, (a.t - .7) / 8.3))), a.k * e(.5, 1.8) * (1 - e(7, 9.6)), a.k * lamp];
+      const b = .10 * a.k * e(.2, 3) * (1 - e(4, 9.6)), l = Math.hypot(j.pos[0], j.pos[2]); j.tilt[0] -= b * j.pos[0] / l; j.tilt[1] -= b * j.pos[2] / l; // a small bow toward whoever touched it
+      if (a.next && a.t > 3.4) { const n = a.next; a.next = null; if (!n.ans) n.ans = { t: 0, k: .4 }; }
+      if (a.t > 9.6) j.ans = null;
+    }
     {   // The passer follows a level line behind the arch while it is morning on the other side.
       const j = this.medusae[this.medusae.length - 1], g = World.MONUMENTS[0].pos, w = World.NIGHT.portalDawn, lock = this.evLock && this.evLock.portalDawn, s = lock !== undefined ? .5 : Math.min(1, Math.max(0, (this.phase - w[0]) / (w[3] - w[0])));
       const gd = Math.hypot(g[0], g[2]), ga = Math.atan2(g[0], -g[2]), half = 121 / gd; j.dist = gd * 1.32; j.az = ga + half * 2.6 * (s - .5);
       j.vis = Math.min(1, this.nightEv("portalDawn") * 2) * Math.min(1, 5 * s, 5 * (1 - s)); j.pos = [sin(j.az) * j.dist, 74 + 10 * sin(s * 5) + 1.5 * sin(t * TAU / 11), -Math.cos(j.az) * j.dist];
     }
-    const h = n => { const x = sin(n * 91.7 + 3.1) * 4375.85; return x - Math.floor(x); };
-    // The leviathan: once in about thirteen minutes, for under three.
-    const lp = 790, lt = t - 165, lk = Math.floor(lt / lp), lu = (lt - lk * lp) / 170; this.lev = null;
-    if (lt > 0 && lu < 1) {
-      const dir = !lk || h(lk + 21) < .5 ? -1 : 1, c = lk ? (h(lk + 11) - .5) * 5 : .33, az = c + dir * (lu - .5) * .72, D = 2900;
-      this.lev = { uLvA: [sin(az) * D, 430 + 70 * sin(lu * 3), -Math.cos(az) * D, 1150], uLvB: [az + (dir > 0 ? 0 : Math.PI) + dir * .22, Math.min(1, 4 * lu * (1 - lu)) ** 1.5 * (.88 + .10 * (this.state?.night || 0)), -dir * .42] };
-    }
+    this.levStep(dt);
   }
 
   // The dream swells and recedes over minutes; deeper at night and during the eclipse.
@@ -326,6 +342,20 @@ class World {
     const off = V3.add(V3.mul(right, sg * Math.cos(a) * l), [0, -Math.sin(a) * l, 0]);
     let i = this.meteors.findIndex(m => m.k >= 1); if (i < 0) i = 0;
     this.meteors[i] = { a: V3.norm(V3.add(dir, off, -.5)), b: V3.norm(V3.add(dir, off, .5)), k: .001, dur: .9 + Math.random() * .9, s };
+  }
+  // The sky was touched along dir. If a medusa is there it answers with an inner light, and later its neighbour does, faintly. Returns whether one did.
+  touchCreature(dir) {
+    const { R, U, F } = this.cam, on = j => (j.vis ?? 1) > .3 && (j.dist0 < 850 || this.state.night + this.state.eclipse > .3), at = v => { const z = V3.dot(v, F); return z > 1e-3 ? [V3.dot(v, R) / z, V3.dot(v, U) / z] : null; };
+    const q = at(dir); if (!q) return false; let best = null, bd = 1;
+    for (const j of this.medusae) {
+      const rel = V3.add(j.pos, this.cam.pos, -1), c = at(rel); if (!c || !on(j)) continue;
+      const k = j.size / V3.dot(rel, F), len = [2.3, 3.2, .9][j.sp] * k, dy = q[1] - c[1], y = dy > 0 ? dy : Math.min(0, dy + len), d = Math.hypot(q[0] - c[0], y) / (1.25 * k + .035); // a capsule round bell and arms, never smaller than a fingertip
+      if (d < bd) { bd = d; best = j; }
+    }
+    if (!best) return false;
+    if (best.ans) { best.want = Math.min(.95, best.want + .35); return true; } // already answering: it only brightens a little
+    const off = j => Math.abs(Math.atan2(Math.sin(j.az - best.az), Math.cos(j.az - best.az)));
+    best.ans = { t: 0, k: 1, next: this.medusae.filter(j => j !== best && on(j)).sort((a, b) => off(a) - off(b))[0] }; return true;
   }
   note(n) {
     this.pulse = Math.min(1, this.pulse + (n.vel || .5) * .55);
@@ -422,14 +452,14 @@ class World {
 
   // Alpha-blended, far to near; inside one body: far tentacles, far wall, organs, veils, near wall, near tentacles.
   creatures(env, flip) {
-    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx };
+    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx, uPxR: env.uPx * (flip > 0 ? this.h : this.refl.h) / 900 };
     const mesh = (p, g, n, ...u) => {
       GLX.use(p, env, base, { uGridN: g.dim }, ...u); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b);
       n ? gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n) : gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
-    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 220); }
+    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 36); }
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
     // Distant animals would be smudges in daylight haze: they come out as the light goes.
     const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
@@ -438,8 +468,8 @@ class World {
       const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
       if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700)) continue;
       const vis = (j.vis ?? 1) * (1 - cl((j.dist0 - 700) / 150) * (1 - dark)); if (vis < .004) continue;
-      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uVis: vis, uTilt: j.tilt, uSp: [0, 1, 2].map(i => +(i === j.sp)) };
-      const far = j.dist > 1200, nt = [64, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = [8, 4, 4][j.sp], big = !lo && j.size / d > .085, seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
+      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uVis: vis, uTilt: j.tilt, uAns: j.ansU, uSp: [0, 1, 2].map(i => +(i === j.sp)) };
+      const far = j.dist > 1200, nt = [64, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = [8, 4, 4][j.sp], big = !lo && (j === this.medusae[0] || j.size / d > .085), seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
       const tent = (uFirst, n) => { GLX.use(pr.tent, env, base, u, { uCnt: nt, uFirst, uSeg: seg - 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, seg * 2, n); };
       const wall = (g, uPart, face) => { gl.enable(gl.CULL_FACE); gl.cullFace((face > 0) === (flip > 0) ? gl.BACK : gl.FRONT); mesh(pr.bell, g, 0, u, { uPart }); gl.disable(gl.CULL_FACE); };
       { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
@@ -558,6 +588,10 @@ class World {
   }
 }
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.
+// One event for the day, read by nightEv like the others.
+World.DAY = {
+  whale: [.150, .185, .260, .300], // the leviathan crosses the midday haze
+};
 World.NIGHT = {
   aurora: [.560, .590, .605, .635],   // the curtain swells over the arch
   lanterns: [.640, .660, .690, .715], // small medusae rise from the sea

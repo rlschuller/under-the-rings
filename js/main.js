@@ -35,7 +35,7 @@
   function touchAt(x, y, s = 1) {
     const hit = world.waterAt(x, y);
     if (hit) { world.ripple(hit.x, hit.z, s); music?.touch?.(x, Math.min(1, Math.log(hit.dist / 6 + 1) / 4), s); }
-    else { world.meteor(world.rayAt(x, y), 1.1); music?.skyTouch?.(x); }
+    else { const d = world.rayAt(x, y); if (!world.touchCreature(d)) world.meteor(d, 1.1); /* a medusa answers instead of a falling star */ music?.skyTouch?.(x); }
   }
   const respan = () => { if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)); a.moved = b.moved = true; } };
   canvas.addEventListener("pointerdown", e => {
