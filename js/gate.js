@@ -14,14 +14,19 @@ const float FARZ=.9999998;
 // Common light rig. al albedo, N normal, flat_ 1 on faces falling to 0 on arrises (keeps them from sparkling), e view ray, ao occlusion, sh sun shadow, wet 0..1
 float gFl=1.;// how evenly the surface runs here: 1 on smooth stone, less at an edge
 bool gSoft=false;// smooth bodies take the plain horizon colour: the haze beside a low sun would draw hot streaks on them
+// Sunlight at height h of a monument (0 the water .. 1 its top). In the morning it finds the top first and slides down to the sea, for some
+// 25 seconds; before and after that, and for the rest of the day, it is simply the sun. The first morning colour is the one in celestial().
+vec3 gSunL=vec3(0);
+vec3 sunAt(float h){float e=uSun.y;if(uSun.z<0.||abs(e)>.10)return uSunCol*uSunVis;
+ return (e<.02?vec3(3.456,.918,.324):uSunCol/smoothstep(-.055,.055,e))*smoothstep(0.,.050,e-mix(.012,-.085,clamp(h,0.,1.)));}
 vec3 stoneLight(vec3 al,vec3 N,float flat_,vec3 e,float ao,float sh,float wet){
  float up=.5+.5*N.y,nv=dot(N,-e),fr=pow(1.-max(nv,0.),4.)*smoothstep(-.02,.14,nv)*flat_;vec3 sky=mix(gSoft?uHor:hazeAt(N+vec3(0.,0.,1e-4)),uZen,.35+.35*N.y);
  vec3 c=al*(mix(uAmb,sky,.55)*(.35+.9*up)*ao);
- c+=al*uSunCol*uSunVis*max(dot(N,uSun),0.)*sh*1.15*mix(.35,1.,flat_);
+ c+=al*gSunL*max(dot(N,uSun),0.)*sh*1.15*mix(.35,1.,flat_);
  c+=al*uShine*(max(dot(N,uPl)*.8+.2,0.)*(4.6+3.6*uNight)+.45+.5*uNight)*ao*(gSoft?1.-.84*uNight:1.);// the sleeper keeps the dark, and is drawn by its edges
  // grazing light creeping round the silhouette from the sun or the eclipsed limb
  float back=pow(max(dot(e,uSun)*.5+.5,0.),3.);
- c+=(uGlow*.30+uSunCol*uSunVis*.16+vec3(1.,.46,.24)*uEcl*.22)*fr*back*smoothstep(-.35,.6,dot(N,uSun))*ao;
+ c+=(uGlow*.30+gSunL*.16+vec3(1.,.46,.24)*uEcl*.22)*fr*back*smoothstep(-.35,.6,dot(N,uSun))*ao;
  vec3 R=reflect(e,N);R.y=abs(R.y);c+=pano(normalize(R+vec3(0.,1e-4,0.)),3.)*(fr*.8+.04)*mix(.12,.75,wet)*ao;
  return c;}
 // Where stone meets the sea: a soaked dark band whose edge the swell keeps moving, a thin gleam of water at that edge, and at the very foot
@@ -170,9 +175,9 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  if(cov<.5){cov=smoothstep(1.75,.05,mc);t=tc;}if(cov<=0.)return vec4(0);
  vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float px=uPx*t;gPx=px*(lo?2.:1.);float eps=max(.18,px*.6);vec2 k=vec2(1,-1)*eps;
   vec3 n=k.xyy*mapF(p+k.xyy)+k.yyx*mapF(p+k.yyx)+k.yxy*mapF(p+k.yxy)+k.xxx*mapF(p+k.xxx)+1e-6;float fl=smoothstep(.86,.985,length(n)/(4.*eps*eps));n=normalize(n);
-  mapN(p);vec3 lq=gQ;float id=gI,L=gL;
+  gSunL=sunAt(wp.y/112.);mapN(p);vec3 lq=gQ;float id=gI,L=gL;
   if(gSh<0.){gAo=lo?.8:clamp(.25+.3*map(p+n*2.5)/2.5+.45*map(p+n*8.)/8.,.12,1.);
-  vec3 Ls=transpose(M)*uSun;float sh=1.;if(uSunVis>.01&&!lo){float s=1.5;for(int i=0;i<11;i++){float d=map(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,1.8,18.);if(sh<.01||s>150.)break;}sh=clamp(sh,0.,1.);}gSh=sh;}float ao=gAo,sh=gSh;
+  vec3 Ls=transpose(M)*uSun;float sh=1.;if(gSunL.r>.03&&!lo){float s=1.5;for(int i=0;i<11;i++){float d=map(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,1.8,18.);if(sh<.01||s>150.)break;}sh=clamp(sh,0.,1.);}gSh=sh;}float ao=gAo,sh=gSh;
   vec3 Nw=M*n;vec3 fq=lq+id*13.7;
   // stone: dark basalt, paler where weather has bleached the skin, bedding planes, hairline fractures, drip stains
   float w1=n3(fq,.011,gPx),w2=n3(fq,.06,gPx),bed=n3(vec3(fq.x*.7+fq.y*.25,fq.y*.35,fq.z*.5),.045,gPx);vec2 fc=abs(n.z)>.6?fq.yx:fq.yz;
@@ -238,7 +243,7 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float eps=max(MOT<.5?2.6:.2,uPx*t*.7);vec2 k=vec2(1,-1)*eps;
  vec3 n=k.xyy*mapN(p+k.xyy)+k.yyx*mapN(p+k.yyx)+k.yxy*mapN(p+k.yxy)+k.xxx*mapN(p+k.xxx)+1e-6;float fl=smoothstep(.6,.95,length(n)/(4.*eps*eps));n=normalize(n);
  float ao=lo?.8:MOT<.5?clamp(.3+.3*map(p+n*4.)/4.+.4*map(p+n*14.)/14.,.15,1.):clamp(.3+.3*mapN(p+n*4.)/4.+.4*mapN(p+n*14.)/14.,.15,1.);
- vec3 Ls=transpose(M)*uSun;float sh=1.;if(uSunVis>.01&&!lo){float s=2.;for(int i=0;i<9;i++){float d=MOT<.5?map(p+Ls*s):mapN(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,4.,34.);if(sh<.01||s>220.)break;}sh=clamp(sh,0.,1.);if(MOT<.5)sh=mix(.22,1.,sh);}
+ gSunL=MOT<.5?uSunCol*uSunVis:sunAt(wp.y/HB.y);vec3 Ls=transpose(M)*uSun;float sh=1.;if(gSunL.r>.03&&!lo){float s=2.;for(int i=0;i<9;i++){float d=MOT<.5?map(p+Ls*s):mapN(p+Ls*s);sh=min(sh,d*8./s);s+=clamp(d,4.,34.);if(sh<.01||s>220.)break;}sh=clamp(sh,0.,1.);if(MOT<.5)sh=mix(.22,1.,sh);}
  float w1=n3(p,.0045,gPx),w2=n3(p,.024,gPx),bed=0.,drip=.5;if(MOT>.5){bed=n3(p*vec3(.2,1.,.2),.03,gPx);drip=n2(vec2(p.x+p.z*.7,p.y*.07),.007,gPx).g;}
  vec3 al=mix(vec3(.050,.053,.062),vec3(.180,.168,.162),smoothstep(-.55,.60,(w1+w2*.6+bed*.4)*MOT))*mix(1.-.35*MOT,1.+.1*MOT,smoothstep(.35,.6,drip));
  float y=wp.y+w2*6.+w1*4.,wet=smoothstep(10.,3.,y);al*=mix(1.,.36,wet);float moss=MOT<.5?0.:smoothstep(20.,5.,y)*smoothstep(0.,.3,n3(p+5.,.03,gPx)+.12*n.y);al=mix(al,vec3(.045,.085,.060),moss*.7);
@@ -246,6 +251,8 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  vec3 c=stoneLight(al,M*n,fl,rd,ao,sh,wet);float dk=clamp(uNight+uEcl*.6,0.,1.);
  if(gSoft)c=mix(c,dot(c,vec3(.3,.55,.15))*mix(vec3(1.07,.97,1.),vec3(.66,1.,1.22),uNight),mix(.72,.62,uNight));// pale stone: pearl and rose under a low sun, starlight blue at night
  if(gSoft)c/=1.+.75*dot(c,vec3(.3,.55,.15))*(1.-uNight);// and never burns out at noon
+ if(gSoft&&uSun.y>.30){vec3 N=M*n;float hi=smoothstep(.30,.60,uSun.y)*(1.-uNight),cv=lo?.9:smoothstep(.50,1.02,map(p+n*24.)/24.),s=(.08+.92*cv)*smoothstep(-.45,.70,N.y);// under a high sun it stays quiet, and the folds keep a cool shade
+  c*=mix(vec3(1.),mix(vec3(.30,.41,.53),vec3(1.),s)/(1.+2.*max(dot(c,vec3(.3,.55,.15))-.12,0.)),hi);}
  c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.006+.08*dk)*(.7+.3*sin(uTime*.21+p.x*.05));c+=extra(p,n,al,dk,r);
  c=shore(c,wp,rd,t);return vec4(airOver(c,wp,ro,rd,${reach.toFixed(1)}),1.)*cov;}
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
