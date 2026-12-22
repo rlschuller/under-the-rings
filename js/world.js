@@ -208,7 +208,7 @@ class World {
   // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0...84 is how far along it is (its window ends where the haze has taken it).
   levStep(dt) {
     const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, w = World.DAY.whale, lock = this.evLock && this.evLock.whale;
-    const u = lock ?? (this.phase - w[0]) / .150, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow;
+    const u = lock ?? (this.phase - w[0]) / .1905, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow;
     if (!L && on) L = this.levNow = { u, k: u < .03 || lock !== undefined ? 1 : 0, dir: -1, c: .10 };
     if (L) { const far = Math.abs(u - L.u) > .02 + dt * .02; if (on && !far) { L.u = u; L.k = Math.min(1, L.k + dt / 4); } else if ((L.k -= dt / 3) <= 0) L = this.levNow = null; }
     this.lev = null; if (!L) return;
@@ -306,6 +306,8 @@ class World {
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.36 : .42), away * (330 - 440 * q3), away * 26], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
     this.heroLean = (goal[0] - go[0]) * 5; goal.forEach((g, i) => go[i] += (g - go[i]) * ek);
+    // Very wide frames: the teal one waits just outside the edge instead of being cut by it, and the small one behind it moves along. Up to 16:9 nothing moves.
+    { const v = Math.min(1, Math.max(0, (asp - 1.80) / .25)), sh = v * v * (3 - 2 * v) * Math.max(0, Math.atan(tx) + .32 - .90); this.medusae[3].az0 = .90 + sh; this.medusae[5].az0 = 1.16 + sh; }
     const per = 34, turn = Math.floor(t / per), k = t - turn * per, back = turn % 2 ? -1 : 1;
     for (const j of this.medusae) {
       const s = j.seed * 40, st = [sin(t * TAU / 1130 + s), sin(t * TAU / 830 + s * 1.7), sin(t * TAU / 1490 + s * 2.3)];
@@ -627,7 +629,7 @@ class World {
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.
 // One event for the day, read by nightEv like the others.
 World.DAY = {
-  whale: [.150, .185, .250, .276], // the leviathan crosses the midday haze
+  whale: [.150, .190, .280, .310], // the leviathan crosses the midday haze and leaves in the first warm light
 };
 World.NIGHT = {
   aurora: [.560, .590, .605, .635],   // the curtain swells over the arch

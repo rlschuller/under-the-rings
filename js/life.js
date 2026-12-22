@@ -173,7 +173,7 @@ vec3 f(float l,float a){float c=cos(a),s=sin(a),ac=abs(c),L=clamp(l,0.,1.),q=1.-
  float z=c*w+sign(c)*e*sp,y=(s>0.?hu:hl)*s*(1.-.75*e*max(fp,fl)),x=.42-L;
  // Flippers narrow to a point, trail back along the flank and row in slow time; flukes taper to swept tips round a notch.
  x+=fp*e*(L-.29)*.72+fl*e*(L-.945)*.62;
- y-=fp*e*(.035+.060*e+.030*sin(t*1.5+e*1.4));x-=fp*e*(.060+.175*e)+fl*(.070*e*e-.016*(1.-e));
+ y-=fp*e*(.030+.040*e+.030*sin(t*1.5+e*1.4));x-=fp*e*(.085+.225*e)+fl*(.070*e*e-.016*(1.-e));
  // One slow wave runs through the whole body and grows toward the tail.
  float am=.10+.90*L*L;y+=.052*am*sin(L*3.4-t*1.5)-.13*(L-.36)*(L-.36)+fl*e*(.022*sin(t*1.5-2.4)+.018*e);z+=.028*L*L*sin(L*2.4-t*.7);
  return vec3(x,y,z);}
@@ -199,17 +199,18 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
  vec3 hide=mix(vec3(.10,.38,.45),vec3(.36,.58,.60),clamp(scar*.55+limb*.45,0.,1.))*(.50+.90*skn)*(1.-.30*pleat);
  c=mix(c*(1.-.25*pleat),c*mix(.18,1.,up)+(hide*vec3(.030,.052,.060)+(hide*.55+vec3(.16,.10,.06))*uShine*vec3(3.0,1.9,1.15)*up)*up+vec3(.010,.018,.024)*(1.-.5*pleat)*(1.-up)*(.6+.8*skn)+(uShine*vec3(1.5,.9,.55)+vec3(.55,.24,.13)*uEcl)*pow(1.-nv,2.5)*up*up,nt);
  float melt=clamp((1.-up)*.62+.35*smoothstep(.55,1.,l)+.45*smoothstep(.55,.05,nv)*(1.-up*.6)*(1.-fm),0.,.88);
- vec3 mist=pano(normalize(vec3(d.x,max(d.y*mix(.92,.6,nt),.03),d.z)),5.);float hz=smoothstep(4500.,15000.,length(vW-uCam)),fd=fm*(1.-smoothstep(0.,.3,cos(vI.y)*dot(vec2(sin(uLvB.x),-cos(uLvB.x)),normalize(uLvA.xz-uCam.xz+vec2(1e-3))))),ny=mix(N.y,-.12-.25*smoothstep(.90,1.,ac),.75*fd);
+ vec3 mist=pano(normalize(vec3(d.x,max(d.y*mix(.92,.6,nt),.03),d.z)),5.);float hz=smoothstep(4500.,15000.,length(vW-uCam)),fd=fm*(1.-smoothstep(0.,.3,cos(vI.y)*dot(vec2(sin(uLvB.x),-cos(uLvB.x)),normalize(uLvA.xz-uCam.xz+vec2(1e-3))))),ny=mix(N.y,mix(.05,-.38,smoothstep(.86,.98,ac)),.90*fd*smoothstep(.76,.90,ac));
  // By day it is modelled by light alone, every tone taken from the bright air behind it: a sunlit back that all but matches the sky, blue-green shade below, and a belly the haze has already taken.
  float fk=smoothstep(.90,.95,l),lit=smoothstep(-.80,1.15,ny+.25*dot(N,uSun)*(1.-.75*fd))*(1.-.80*fk),deep=smoothstep(-.95,-.30,ny)*smoothstep(.80,-.25,ny),tail=smoothstep(.50,1.,l);
- float wp=texture(uN2,vec2(l*1.3-uLT*.005,s*.22+.3)).r,q1=sin(l*13.+s*5.2+wp*6.-uLT*.21),q2=sin(l*8.-s*6.4+wp*5.+uLT*.16),rip=pow(max(1.-abs(q1+q2)*.5,0.),3.)*smoothstep(.06,.24,l)*(1.-tail)*(1.-fd*.6);
+ float wp=texture(uN2,vec2(l*1.3-uLT*.0015915494,s*.22+.3)).r,q1=sin(l*12.5+s*.6+wp*4.-uLT*.18),q2=sin(l*1.5+s*6.2+wp*3.+uLT*.13),rip=pow(max(1.-abs(q1+q2)*.5,0.),3.)*smoothstep(.06,.24,l)*(1.-tail)*(1.-fd*.6);
  float ms=-.10-1.5*l+5.*max(l-.13,0.)*max(l-.13,0.),mouth=exp(-pow(abs(s-ms)/.075,2.))*smoothstep(.0,.03,l)*smoothstep(.215,.15,l),eye=exp(-(pow(abs(l-.198)/.0065,2.)+pow(abs(s+.40)/.060,2.)));
- vec3 day=mist*mix(vec3(.50,.72,.78),vec3(1.07,1.06,1.03),lit);day=mix(day,mist*vec3(.42,.66,.74),deep*.45*(1.-.35*pleat)*(1.-tail));
+ float wm=smoothstep(.80,1.12,mist.r/max(mist.b,1e-3));vec3 sc=uSunCol/max(max(uSunCol.r,uSunCol.g),max(uSunCol.b,1e-3));
+ vec3 day=mist*mix(mix(vec3(.42,.65,.72),vec3(.60,.62,.73),wm),vec3(1.02,1.04,1.03)*mix(vec3(1.),sc,.35),lit);day=mix(day,mist*mix(vec3(.33,.58,.67),vec3(.52,.54,.68),wm),deep*.50*(1.-.35*pleat)*(1.-tail));
  day*=1.+(.92*skn-.44)*.16-.16*mouth-.30*eye-.10*pleat*deep;day+=mist*vec3(1.,1.05,.98)*rip*(.06+.13*lit*(1.-lit)*4.);day=mix(day,day*(.80+.45*iri(l*.7+nv*.5)),.10);
- day=mix(day,mist*1.02,clamp(.10+.24*smoothstep(-.45,-1.,ny)*(1.-fd)+.22*tail*(1.-.8*fk)+.18*fd,0.,.85));day=mix(day,mist*1.01,hz*.93);
- float body=smoothstep(0.,mix(.16,.42,smoothstep(.08,.36,l)),nv),core=mix(body,smoothstep(-.10,.12,nv)*(1.-.62*smoothstep(.90,1.,ac)*fd),max(fd,smoothstep(.88,.93,l)))*mix(.74,1.,max(smoothstep(-1.,-.35,ny),fd))*(1.-.30*tail*(1.-fk));
- day=mix(day,mist*vec3(.62,.86,.92),.55*fk*(1.-hz));
- float ad=uLvB.y*core;ad=1.-pow(1.-min(ad,.96),1.+1.3*core); // dense through the middle of the body, thin at every edge
+ day=mix(day,mist*1.02,clamp(.05+.24*smoothstep(-.45,-1.,ny)*(1.-fd)*(1.-.8*smoothstep(.19,.25,l)*smoothstep(.42,.34,l))+.22*tail*(1.-.8*fk)+.18*fd,0.,.85));day=mix(day,mist*1.01,hz*.93);
+ float body=smoothstep(0.,mix(.14,.30,smoothstep(.08,.36,l))*(1.-.8*smoothstep(.19,.25,l)*smoothstep(.42,.34,l)*smoothstep(.15,-.35,ny)),nv),core=mix(body,smoothstep(-.10,.12,nv)*(1.-.62*smoothstep(.90,1.,ac)*fd),max(fd,smoothstep(.88,.93,l)))*mix(.74,1.,max(smoothstep(-1.,-.35,ny),max(fd,smoothstep(.19,.25,l)*smoothstep(.42,.34,l))))*(1.-.14*tail*(1.-fk));
+ day=mix(day,mist*mix(vec3(.62,.86,.92),vec3(.80,.80,.88),wm),.55*fk*(1.-hz));
+ float ad=uLvB.y*core;ad=1.-pow(1.-min(ad,.96),1.+2.2*core); // hides most of the rings; only the edges let them through
  c=mix(c,mist*vec3(.26,.36,.40)+vec3(.002,.012,.016),melt);c=mix(c,mist*1.06+vec3(.004,.010,.011),hz*.93);c+=cold*(1.-.85*hz);
  float a=min(uLvB.y*smoothstep(0.,mix(.30,.05,fm),nv)*1.10*(1.-.30*smoothstep(.70,1.,l)),.96);c=mix(day,c,nt);a=mix(ad,a,nt);o=vec4(c*a,a);}`;
 
