@@ -648,6 +648,13 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  // Over the rings the curtain thins to a breath, evenly and whatever the ringlet, and the ice answers with a little of its colour: so every line keeps its contrast.
  float ov=0.;if(dot(d,uPl)>.70){float rt=dot(uPl,uRingN)/dot(d,uRingN)*PD,rr=length(d*rt-uPl*PD)/PR;if(rt>0.)ov=smoothstep(.95,1.45,rr)*(1.-smoothstep(2.3,3.1,rr));}ve/=1.+1.3*max(ve.g,ve.b);ve+=gr*(1.-.45*ov);
  col+=ve*(1.-.86*mix(g.a,max(g.a,.80),ov))*ext+col*ve*ov*.9;}
+ // Low night air shared by the view and sea maps. A broad peach tint faces the giant.
+ float mist=smoothstep(.45,1.,uNight);
+ if(mist>0.&&d.y<.25){ // Above this the Gaussian weight is below 2e-8.
+  vec3 indigo=mix(base,vec3(.010,.017,.037),.50);
+  indigo+=vec3(.012,.006,.003)*smoothstep(.68,.96,dot(d,uPl));
+  col=mix(col,indigo,.84*mist*exp(-sq(17.*d.y)));
+ }
  vec4 bn=bank(d);bn*=1.-.85*(1.-uBankL)*g.a;   /* dusk clouds never blot out the rings */ bn.rgb=mix(bn.rgb,base*vec3(1.12,.92,1.)*bn.a,.62*pow(1.-uBankL,3.));/* after sunset they sink into the colour of the dusk behind them */ col=col*(1.-bn.a)+bn.rgb;vec4 c=clouds(d,dark);if(max(uAft,uDayl)>.003){vec3 h=(d*(dot(uPl,uRingN)/dot(d,uRingN))*PD-uPl*PD)/PR;float r=length(h);c*=1.-max(.70*uAft,.40*uDayl)*smoothstep(.9,1.4,r)*(1.-smoothstep(2.5,3.2,r))*step(0.,dot(d,uPl));} /* afternoon streaks thin out before the rings */ col=col*(1.-c.a)+c.rgb;return max(col,0.);}
 `;
 SH.skyView = SH.sky + `in vec3 vDir;out vec4 o;void main(){vec3 d=normalize(vDir);
