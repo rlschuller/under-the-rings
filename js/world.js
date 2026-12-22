@@ -249,6 +249,11 @@ class World {
   }
   // The leviathan passes once a day, in the long midday: out of the mist, by, and away, dwindling into the mist above the horizon.
   // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0...84 is how far along it is (its window ends where the haze has taken it).
+  // By day the high veil keeps thin in front of the whale and the great medusa (SH.sky, clouds). uDayl: 1 while the clouds wear their day colours.
+  clear() {
+    const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, p = this.phase - (this.phase > .7), k = S(-.030, .004, p) * (1 - S(.355, .405, p)), m = this.medusae[0].pos, L = this.lev;
+    return { uDayl: k, uClr: [...V3.norm(m), .55 * k, ...(L ? V3.norm(L.uLvA.slice(0, 3)) : [0, -1, 0]), L ? .65 * k * Math.min(1, L.uLvB[1]) : 0] };
+  }
   levStep(dt) {
     const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, w = World.DAY.whale, lock = this.evLock && this.evLock.whale;
     const u = lock ?? (this.phase - w[0]) / .1905, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow; const wide = Math.min(1, Math.max(.42, Math.tan(this.vfov0 / 2) * this.w / this.h) / .82);
@@ -679,6 +684,7 @@ class World {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
       uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uGreat: this.curtain.own, uOwn: 0, uPano: this.sizePano(),
+      ...this.clear(),
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
