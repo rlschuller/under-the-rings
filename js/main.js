@@ -29,7 +29,7 @@
   }
 
   // ---------- pointer: drag looks, tap touches, hover leaves a wake ----------
-  const ptr = new Map(); let vel = [0, 0], home = { yaw: 0, pitch: .20 }, trail = null, pinch = 0;
+  const ptr = new Map(); let vel = [0, 0], home = { yaw: 0 }, trail = null, pinch = 0;
   const ndc = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; };
   const clampPitch = p => Math.min(1.15, Math.max(-.30, p));
   function touchAt(x, y, s = 1) {
@@ -74,7 +74,7 @@
     const idle = (performance.now() - lastLook) / 1000;
     if (idle > 45) { // after a while, drift back toward the giant
       const k = 1 - Math.exp(-dt * .05 * Math.min(1, (idle - 45) / 20)); world.yaw -= Math.atan2(Math.sin(world.yaw - home.yaw), Math.cos(world.yaw - home.yaw)) * k;
-      world.pitch += (home.pitch - world.pitch) * k; world.vfov += (.86 - world.vfov) * k;
+      world.pitch += (world.pitch0 - world.pitch) * k; world.vfov += (world.vfov0 - world.vfov) * k;
     }
   }
 
