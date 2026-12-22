@@ -363,7 +363,7 @@ class World {
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
     }
     // The part of it the water in view can mirror, laid out like the picture. Its size goes by the angle one pixel covers, about a quarter of what the water softens (eco: half), not by the screen.
-    const px = this.eco ? .0054 : .0018, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
+    const px = this.eco ? .0054 : .0027, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
     if (!this.winT || this.winT.w !== a || this.winT.h !== b) { GLX.free(this.winT); GLX.free(this.winR); [this.winR, this.winT] = (this.eco ? [1, 3] : [2, 4]).map(top => { const t = GLX.tex(a, b, { mips: true }), T = this.gl.TEXTURE_2D; this.gl.texParameteri(T, this.gl.TEXTURE_MAX_LEVEL, top); return GLX.target(t); }); }
     return this.panoT;
   }
@@ -779,7 +779,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: this.eco ? .0125 : .0078, uFine: this.eco ? 0 : 1, uFineO: this.eco ? 0 : Math.log2(this.mirror / .5), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: .0125, uFine: this.eco ? 0 : 1, uFineO: this.eco ? 0 : Math.log2(this.mirror / .36), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase - Math.round(this.phase - this.skyPhase)) > .002; // midnight's end, from 1 to 0, is no jump
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.

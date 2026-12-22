@@ -162,7 +162,7 @@ vec3 skyR(vec3 d,float el,float sg,float shp){el=abs(el);float k=smK(sg,shp);vec
  return mix(panS(d,el,sg),B,k);}
 vec4 objR(vec2 q,float sg,float shp){float k=smK(sg,shp);q=clamp(q,.003,.997);vec4 B=vec4(0);
  if(k>0.){float b=clamp(log2(max(sg,.0001)/.022)/1.1375,0.,2.999),i=floor(b),y=clamp(q.y,.01,.99)*.25+i*.25;b-=i;B=textureLod(uReflB,vec2(q.x,y),0.);if(b>0.)B=mix(B,textureLod(uReflB,vec2(q.x,y+.25),0.),b);if(k>=1.)return B;}
- float l=shp*clamp(log2(sg/.0029),0.,3.);return mix(sof(uRefl,q,max(l-.55+uFineO,0.)),B,k);}
+ float l=shp*clamp(log2(sg/.0029),1.4,3.);return mix(sof(uRefl,q,max(l-.55+uFineO,0.)),B,k);}   // near us never quite sharp, even on glass
 void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  vec2 sc=gl_FragCoord.xy/uRes*2.-1.;vec3 eye=normalize(uF+uR*sc.x*uTan.x+uU*sc.y*uTan.y);if(dot(eye,V)>-.99)V=-eye;   // slivers on the horizon can extrapolate behind us
  vec4 s0=texture(uS0,vP/uLen.x),s1=texture(uS1,R1*vP/uLen.y),s2=texture(uS2,R2*vP/uLen.z);
