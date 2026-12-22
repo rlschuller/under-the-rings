@@ -60,7 +60,7 @@ class World {
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1;
     this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
     this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
-    this.prof = GLX.tex(SLEEPER.N, 1, { data: SLEEPER.data() }); // the sleeper's profile curve
+    this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
     this.buildOcean();
     // Index buffers for the ocean fan and the creature bells
     this.gridO = this.grid(540, 420); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
@@ -155,6 +155,12 @@ class World {
       const [a, b] = this.rd; GLX.bind(b); GLX.use(pr.react, { uA: a, uG: this.stirT[0], uN2: this.n2, uClock: this.rdClock, uSeed }); GLX.tri(); this.rd = [b, a];
     }
     GLX.bind(this.rdOut); GLX.use(pr.reactPack, { uA: this.rd[0] }); GLX.tri(); GLX.mips(this.rdOut.texs[0]);
+  }
+  // The night's score: one quiet event at a time in the main view, as phases [begins, full, wanes, over]. Returns 0..1.
+  nightEv(name) {
+    const lock = this.evLock && this.evLock[name]; if (lock !== undefined) return lock;
+    const [a, b, c, d] = World.NIGHT[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
+    return sm(a, b, p) * (1 - sm(c, d, p));
   }
   // The swell breathes over five minutes; for a while in each round the sea lies almost still and becomes a mirror; it also hushes for the eclipse.
   seaState() { const c = .5 + .5 * Math.cos(this.time * 6.2831853 / 310 - .9); return this.seaLock ?? (.2 + .8 * c * c * (3 - 2 * c)) * (1 - .6 * (this.state?.eclipse || 0)); }
@@ -473,7 +479,7 @@ class World {
     // "The reflection remembers": 15 s into totality the sea's mirror begins to show the arch unbroken; it lets go when the sun returns.
     const met = i => this.meteors.flatMap(m => i ? [...m.b, m.s] : [...m.a, m.k]);
     const env = {
-      ...cel, uProf: this.prof, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole,
+      ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
       uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.giant, uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.panoT,
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
@@ -549,5 +555,5 @@ World.NIGHT = {
 World.MONUMENTS = [
   { prog: "gate", pos: [-205, -1, -430], yaw: -.08, half: [121, 17], top: 121 },
   { prog: "stair", pos: [748, 0, 135], yaw: -1.1, half: [192, 37], top: 250 },
-  { prog: "sleeper", pos: [-718, 0, 961], yaw: 2.55, half: [345, 150], top: 172 },
+  { prog: "sleeper", pos: [-718, 0, 961], yaw: 2.55, half: [345, 190], top: 188 },
 ];
