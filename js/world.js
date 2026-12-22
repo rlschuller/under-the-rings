@@ -46,7 +46,7 @@ class World {
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
     this.giant = GLX.target(GLX.tex(1152, 1152, { mips: true })); // the visible face, see SH.giant
-    this.weather = new Weather(this.n3);
+    this.weather = new Weather(this.n3); this.curtain = new Aurora();
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1;
     this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
     this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
@@ -338,6 +338,10 @@ class World {
     const pm = day * sm(.16, .36, this.phase), pass = day * (1 - pen) * (.5 + .5 * Math.sin(this.time * .056 + 1.6 * Math.sin(this.time * .021)));
     zen = mix(zen, [.050, .118, .170], pm); mid = mix(mid, [.215, .325, .335], pm); hor = mix(hor, [.640, .480, .320], pm); anti = mix(anti, [.450, .480, .420], pm); glow = mix(glow, [.86, .62, .34], pm);
     zen = mix(zen, [.013, .070, .130], pen); mid = mix(mid, [.050, .170, .245], pen); hor = mix(hor, [.580, .240, .130], pen); anti = mix(anti, [.300, .285, .300], pen); glow = mix(glow, [1.25, .64, .27], pen);
+    // Three nights in one: indigo and nearly starless at first, then black and deep, then a green paleness and mist before morning.
+    const nEarly = night * (1 - sm(.55, .66, this.phase)), nLate = night * sm(.76, .94, this.phase), moment = night * this.nightEv("aurora");
+    zen = mix(zen, [.0024, .0046, .0165], nEarly); mid = mix(mid, [.0070, .0115, .0270], nEarly); hor = mix(hor, [.0250, .0190, .0300], nEarly * .8);
+    zen = mix(zen, [.0022, .0080, .0125], nLate); mid = mix(mid, [.0050, .0190, .0250], nLate); hor = mix(hor, [.0110, .0350, .0400], nLate); anti = mix(anti, [.0160, .0380, .0420], nLate);
     const sc = V3.mul(mix([3.2, .85, .30], [3.6, 3.1, 2.4], sm(.02, .5, e)), sm(-.035, .03, e) * (1.08 - .42 * pass));
     zen = mix(zen, [.0030, .0085, .0200], ecl); mid = mix(mid, [.0100, .0270, .0400], ecl); hor = mix(hor, [.190, .066, .046], ecl); anti = mix(anti, [.140, .052, .044], ecl); glow = mix(glow, [.11, .040, .022], ecl);
     const lit = .5 - .5 * V3.dot(sun, pl), shine = V3.mul([.16, .115, .085], lit * lit * (.25 + .75 * night) + .02);
@@ -348,9 +352,9 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uNt: [nEarly, nLate], uBank: +(this.phase > .25 && this.phase < .75) * sm(-.17, -.01, e) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
-      uAur: night * (.35 + .4 * Math.max(0, Math.sin(t * .017)) + this.auroraSurge),
+      uAur: night * (.32 + .4 * Math.max(0, Math.sin(t * .017)) + .25 * moment - .12 * nLate + this.auroraSurge),
     };
   }
   // The stars turn once in about four hours, round a pole beside the far galaxy so that it stays in the picture.
@@ -447,9 +451,11 @@ class World {
     this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
+    if (jump || !this.skyStrip) this.curtain.bend(env);
     gl.enable(gl.SCISSOR_TEST);
     for (const [p, t, n] of [[pr.giant, this.giant, 4], [pr.veil, this.veil, 8]]) {
       const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); GLX.use(p, env, this.weather.env); GLX.tri();
+      if (t === this.veil) this.curtain.draw(env);
     }
     gl.disable(gl.SCISSOR_TEST); if (jump || this.skyStrip % 4 === 3) GLX.mips(this.giant.texs[0]);
     this.renderPano(env);
