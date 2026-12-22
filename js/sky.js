@@ -279,7 +279,7 @@ void main(){vec2 q=vUv*2.-1.;vec3 d=normalize(uZ+uX*q.x+uY*q.y);
  c+=mix(vec3(.95,.80,.74),vec3(.70,.86,1.),smoothstep(-.3,.3,w0))*(powder(vUv,512.,7+int(dot(uZ,vec3(1,2,3))*9.))+.55*powder(vUv+.37,331.,57+int(dot(uZ,vec3(1,2,3))*9.)))*band*band*min(gas,1.6)*.33;
  vec3 p=fold(d,9.1,.17,.042);float t=dust(d,p,0.);
  {float Y=dot(max(c,0.),vec3(.30,.50,.20));c=mix(vec3(Y)*vec3(.92,1.,1.14),c,.92)*mix(1.,.74,smoothstep(.015,.20,Y));}   // quiet gas: a little less colour, and the bright hearts held back, so that planet and medusae lead
- {float O=smoothstep(.34,.98,band*.80+hs*.42+.80*N(d*1.05+3.1)+.22*N(d*2.9+1.3));c=mix(vec3(.0014,.0042,.0076),c,mix(.12,1.,O));t*=mix(.25,1.,O);}   // open sky between the clouds: there the stars have the dark to themselves
+ {float y=x+.16*N(d*1.3+5.2),O=smoothstep(.10,.80,exp(-y*y*7.5)*(1.+.55*N(d*1.05+3.1))+.22*hs);c=mix(vec3(.0014,.0042,.0076),c,mix(.17,1.,O));t*=mix(.30,1.,O);}   // one river of gas, thinning into faint veils; on both sides of it the stars have the dark to themselves
  o=vec4(max(c,0.)*1.16,t);o.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.0085*sqrt(o.rgb);}`;
 
 // ---- Veil: aurora curtains and the dream mandala, in the same panorama mapping as uPano ----
