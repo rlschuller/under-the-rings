@@ -8,7 +8,7 @@
   let world, music, ctx, started = false, paused = false, last = 0, lastInput = performance.now(), lastLook = -1e9, scrub = 0;
 
   const toast = (() => { let h; return (msg, ms = 4200) => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(h); h = setTimeout(() => t.classList.remove("on"), ms); }; })();
-  const fail = msg => { $("lede").textContent = msg; $("lede").setAttribute("role", "alert"); $("enter").hidden = true; document.querySelector(".hint").hidden = true; body.classList.add("intro"); };
+  const fail = msg => { $("lede").textContent = msg; $("enter").hidden = true; body.classList.add("intro", "failed"); };
 
   // ---------- time of day ----------
   const HOURS = [[.03, "Dawn"], [.15, "Morning"], [.33, "Midday"], [.405, "Late day"], [.475, "Eclipse"], [.515, "Sunset"], [.58, "Dusk"], [.70, "Evening"], [.86, "Midnight"], [.96, "Small hours"], [1.01, "Dawn"]];
@@ -232,19 +232,20 @@
     while (s && gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.UNSIGNALED && performance.now() - t < 15000) await new Promise(r => setTimeout(r, 16)); // let the bakes finish without freezing the page
     gl.deleteSync(s); canvas.style.visibility = ""; return w;
   }
+  const woken = p => $("enter").style.setProperty("--woken", p.toFixed(2)); // the button brightens as the place loads
   const boot = async () => {
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // let the title paint first
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // let the button paint first
     const gl = GLX.init(canvas), info = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return fail("This browser is drawing without the graphics card, which is far too slow for this place. Turn on hardware acceleration in its settings, then reload.");
-    try { world = await makeWorld(p => { $("enterText").textContent = `Raising the sky ${Math.round(p * 100)}%`; }); $("enterText").textContent = "Waking the sea"; } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
+    try { world = await makeWorld(p => woken(p * .7)); } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
     world.fade = 0; last = performance.now(); startLevel(last); requestAnimationFrame(frame);
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
       music.onNote = n => world.note(n); music.onChange = drawTracks; music.onError = n => { toast(`Couldn't play ${n}`); drawTracks(); };
-      ready = music.prepare(p => { $("enterText").textContent = p < 1 ? `Waking the sea ${Math.round(p * 100)}%` : "Begin"; });
+      ready = music.prepare(p => woken(.7 + p * .3));
       await ready;
     } catch (e) { console.error(e); music = null; }
-    $("enterText").textContent = "Begin"; $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
+    $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
   };
   $("phase").setAttribute("aria-valuetext", hourName(.385));
   boot();

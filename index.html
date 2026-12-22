@@ -14,11 +14,9 @@
 <body class="intro">
 <canvas id="view" tabindex="0" aria-label="An alien ocean beneath a ringed planet. Drag to look around, click the water to touch it."></canvas>
 
-<main id="intro">
-  <h1>Under the rings</h1>
-  <p id="lede">Put on headphones and let the tide do the thinking.</p>
-  <button id="enter" type="button" disabled><span id="enterText">Waking the sea</span></button>
-  <p class="hint">Drag to look around. Touch the water, or the sky.</p>
+<main id="intro" aria-label="Under the rings">
+  <p id="lede" role="alert"></p> <!-- empty unless the piece cannot run here -->
+  <button id="enter" type="button" disabled>Begin</button>
 </main>
 
 <div id="bar" role="toolbar" aria-label="Controls">

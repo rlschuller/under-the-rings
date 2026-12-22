@@ -12,14 +12,13 @@ button:hover{background:rgba(214,238,232,.12)}
 canvas:focus-visible,body:not(.keys) #enter:focus-visible{outline:0}.keys canvas:focus-visible{outline:1px solid var(--glow);outline-offset:-3px} /* only for people who move with Tab */
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
 
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:24px 24px calc(3vh + env(safe-area-inset-bottom,0px));pointer-events:none;transition:opacity 2.4s ease,visibility 0s 2.4s;opacity:0;visibility:hidden;text-shadow:0 1px 18px rgba(2,16,22,.6);background:linear-gradient(to top,rgba(3,13,19,.80),rgba(3,13,19,.62) 22%,rgba(3,13,19,.34) 40%,rgba(3,13,19,0) 66%)}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:24px 24px calc(max(24px,7vh) + env(safe-area-inset-bottom,0px));pointer-events:none;transition:opacity 2.4s ease,visibility 0s 2.4s;opacity:0;visibility:hidden;text-shadow:0 1px 18px rgba(2,16,22,.6)}
+.failed #intro{background:linear-gradient(to top,rgba(3,13,19,.80),rgba(3,13,19,.62) 22%,rgba(3,13,19,.34) 40%,rgba(3,13,19,0) 66%)}
 .intro #intro{opacity:1;visibility:visible;transition:opacity 1.6s ease}
-h1{font-weight:400;font-size:clamp(32px,min(5.4vw,8.4vh),86px);line-height:1.05;margin:0;text-wrap:balance}
-#lede{margin:min(10px,1.2vh) 0 min(20px,2.4vh);font-size:clamp(17px,1.3vw,26px);text-wrap:balance}
-#enter{pointer-events:auto;min-height:54px;padding:0 34px;border-radius:27px;border:1px solid rgba(238,245,241,.55);background:rgba(6,24,30,.34);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:clamp(18px,1.1vw,22px)}
+#lede{margin:0;max-width:44ch;font-size:clamp(17px,1.3vw,26px);text-wrap:balance}
+#enter{pointer-events:auto;min-height:54px;padding:0 34px;border-radius:27px;border:1px solid rgba(238,245,241,.55);background:rgba(6,24,30,.34);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:clamp(18px,1.1vw,22px);transition:background .5s,color .5s,opacity .6s ease}
 #enter:hover:not(:disabled){background:rgba(238,245,241,.92);color:#0a2027}
-#enter:disabled{cursor:default;border-color:var(--line);color:var(--soft)}
-.hint{margin:min(14px,1.6vh) 0 0;font-size:clamp(14px,.9vw,18px);color:rgba(232,243,240,.86)}
+#enter:disabled{cursor:default;opacity:calc(.35 + .4*var(--woken,0))}
 
 #bar{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:6px 10px;max-width:calc(100vw - 32px);border-radius:30px;background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);transition:opacity 1.2s ease,visibility 0s}
 #bar button{display:flex;align-items:center;gap:9px;padding:0 11px;white-space:nowrap}
@@ -55,6 +54,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 #toast.on{opacity:1}
 @media(max-width:760px){#nowPlaying{display:none}.time input{width:130px}#hour{width:66px}}
 @media(max-width:560px){.vol{display:none!important}#bar{width:calc(100vw - 32px);justify-content:space-between}.time{flex:1}.time input{width:100%;flex:1}}
-@media(max-height:430px){#intro{padding-bottom:24px}#lede{margin:8px 0 14px}.hint{display:none}}
+@media(max-height:430px){#intro{padding-bottom:24px}}
 #music button:disabled{color:rgba(226,240,236,.5);cursor:default;background:none}
 @media(max-width:420px){#hour{display:none}} /* narrow phones: the slider needs the room, and its colours tell the hour */
