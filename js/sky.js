@@ -509,7 +509,7 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   float I=mix(tra*(.5+.5*smoothstep(0.,.3,el)),dif,lit)*.68+tra*phs*.60;I*=.94;
   vec3 rc=mix(T.rgb,T.rgb*iri(r*.9-uTime*.004+side*.25)*1.75,.05+.16*uDream);
   vec3 c=rc*I*shc;c+=rc*A*(vec3(.010,.022,.030)+uShine*.10);
-  ring=vec4(c,clamp(A*1.02,0.,1.));}}
+  float thin=1.-.42*clamp(uNight,0.,1.)*(1.-uEcl)*(1.-.45*A*A);ring=vec4(c,clamp(A*1.02,0.,1.))*thin;}}   // by night the rings are thin ice: gas and stars glimmer through them
  if(q>0.&&b>0.){tp=b-sqrt(q);vec3 n=(d*tp-C)/PR,R,U,F;discBasis(R,U,F);float ab=above(n),rim=mix(smoothstep(-.30,.34,ab),1.,uEcl),low=smoothstep(-.10,-.62,ab)*(1.-uEcl);
   vec2 uv=vec2(dot(n,R),dot(n,U))/1.02*.5+.5;float ts=float(textureSize(uGiant,0).x);vec4 t=textureLod(uGiant,uv,clamp(log2(uPx*2.06*ts)-.25,0.,5.));
   float nl=dot(n,uSun),mu=max(dot(n,-d),0.);float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
@@ -625,7 +625,7 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  vec4 ma=moon(d,uMoonA,.030,vec3(.60,.72,.72)),mb=moon(d,uMoonB,.0125,vec3(.92,.52,.36));float veil=mix(.42,.9,dark);
  far=mix(far,ma.rgb*veil,ma.a);far=mix(far,mb.rgb*veil,mb.a);
  float body;vec4 g=giant(d,dark,body);float hz=exp(-.045/(max(d.y,0.)+.04));
- far+=st*(1.-max(ma.a,mb.a))*(1.-smoothstep(.0,.40,g.a));far*=(1.-g.a)*(1.-.55*g.a);far+=g.rgb*mix(mix(.62+.30*uAft+.42*uDawnL*body/max(g.a,1e-3),mix(.76,1.20,body/max(g.a,1e-3)),uNoon),1.,dark)*ext;
+ far+=st*(1.-max(ma.a,mb.a))*mix(1.-smoothstep(.0,.40,g.a),1.-g.a,clamp(uNight,0.,1.)*(1.-uEcl));far*=(1.-g.a)*(1.-.55*g.a*(1.-.7*clamp(uNight,0.,1.)*(1.-uEcl)));far+=g.rgb*mix(mix(.62+.30*uAft+.42*uDawnL*body/max(g.a,1e-3),mix(.76,1.20,body/max(g.a,1e-3)),uNoon),1.,dark)*ext;
  // refracted light: a hair-thin hot ring with a coloured skirt while the sun is hidden
  if(ec>.0005){float ao=off>0.?off:-off*1.9,rs=pow(max(cs,0.),9.);far+=(mix(vec3(1.,.42,.20),vec3(1.,.86,.70),rs)*exp(-ao*300.)*1.25+vec3(1.,.36,.17)*exp(-ao*60.)*.34+vec3(.30,.22,.30)*exp(-ao*17.)*.16)*rs*ec*ext;}
  // the thin lit air above the day-side limb
