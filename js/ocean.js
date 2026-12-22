@@ -5,7 +5,7 @@
 SH.spectrum = `uniform sampler2D uH0;uniform vec3 uLen;uniform float uTime;layout(location=0)out vec4 A;layout(location=1)out vec4 B;
 vec2 cm(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}vec2 I(vec2 a){return vec2(-a.y,a.x);}
 void main(){ivec2 g=ivec2(gl_FragCoord.xy);int n=textureSize(uH0,0).y;ivec2 c=ivec2(g.x%n,g.y);vec2 m=vec2(c)-vec2(greaterThanEqual(c,ivec2(n/2)))*float(n);
- vec2 k=m*6.2831853/uLen[g.x/n];float l=max(length(k),1e-5),w=sqrt(9.81*l*(1.+l*l*7.5e-5));w=floor(w/.0069813+.5)*.0069813;vec4 h0=texelFetch(uH0,g,0);
+ vec2 k=m*6.2831853/uLen[g.x/n];float l=max(length(k),1e-5),w=sqrt(9.81*l*(1.+l*l*7.5e-5))*(g.x/n==2?.6:g.x/n==1?.85:1.);w=floor(w/.0069813+.5)*.0069813;vec4 h0=texelFetch(uH0,g,0);
  vec2 e=vec2(cos(w*uTime),sin(w*uTime));vec2 h=cm(h0.xy,e)+cm(h0.zw,vec2(e.x,-e.y));vec2 ih=I(h),u=k/l;
  vec2 dx=-ih*u.x,dz=-ih*u.y;vec2 sx=ih*k.x,sz=ih*k.y;vec2 xx=h*k.x*u.x,zz=h*k.y*u.y,xz=h*k.x*u.y;
  A=vec4(dx+I(dz),h+I(xx));B=vec4(sx+I(sz),zz+I(xz));}`;
@@ -156,12 +156,16 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  float dk=clamp(uNight+uEcl*.75,0.,1.);
  // slow patches of still air: the sea is glass inside them
  float ln=texture(uN2,vP*.0017+vec2(uTime*.00031,uTime*.00012)).r*.65+texture(uN2,vP*.0061-uTime*.0004).g*.35;float w2=mix(.80,.55,dk),sea=seaAt(vP),lull=mix(.28,1.45,smoothstep(.36,.64,ln))*mix(.6,1.,sea);
- vec2 S=s0.xy+(s1.xy*R1)*lull+(s2.xy*R2)*lull*lull*w2;S*=sea;if(RARE)S+=SWD*swell(vP).y;
- float var=max(s0.z-dot(s0.xy,s0.xy),0.)+max(s1.z-dot(s1.xy,s1.xy),0.)*lull*lull+max(s2.z-dot(s2.xy,s2.xy),0.)*lull*lull*lull*lull*w2*w2;var*=sea*sea;
+ // Near us the short waves never quite die, however calm the hour: they are what the eye takes for water there. Their share is added as energy, so it
+ // grows out of the middle distance without a seam. nw: how near, in even steps of distance; only the hush and the dream still them.
+ float nw=clamp(log2(58./max(dist,1.))/3.8,0.,1.);nw*=nw*(3.-2.*nw);nw*=min(sea/max(uSea,.05),1.)*(.72+.28*uSea)*mix(.72,1.12,smoothstep(.34,.66,ln));
+ float a1=lull*sea,a2=a1*lull*w2,b1_=1.1*nw,b2_=2.1*nw,hk=0.;a1=sqrt(sqrt(a1*a1*a1*a1+b1_*b1_*b1_*b1_));a2=sqrt(sqrt(a2*a2*a2*a2+b2_*b2_*b2_*b2_));
+ vec2 S=s0.xy*sea+(s1.xy*R1)*a1+(s2.xy*R2)*a2;if(RARE)S+=SWD*swell(vP).y;
+ float var=max(s0.z-dot(s0.xy,s0.xy),0.)*sea*sea+max(s1.z-dot(s1.xy,s1.xy),0.)*a1*a1+max(s2.z-dot(s2.xy,s2.xy),0.)*a2*a2;
  // Capillaries: a breath of wind on the skin of the near water, in drifting patches. A turned, tighter copy of the shortest waves; mipmaps hand whatever is too fine to the spread.
  float cq0=(1.-uEcl)*max(uNight,smoothstep(.16,.42,uSun.y))*smoothstep(44.,15.,dist);
- if(cq0>.002){float br=smoothstep(.40,.66,textureLod(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021),lw-5.01).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea)*(1.-.85*drmAt(vP));
-  vec4 k1=textureLod(uS2,(R1*vP)*(2.3/uLen.z)+.37,lw-4.);ca*=mix(.45,.20,uNight);S+=(k1.xy*R1)*ca;var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
+ if(max(cq0,nw)>.002){float br=smoothstep(.40,.66,textureLod(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021),lw-5.01).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea)*(1.-.85*drmAt(vP));
+  vec4 k1=textureLod(uS2,(R1*vP)*(2.3/uLen.z)+.37,lw-4.);ca=length(vec2(ca*mix(.45,.20,uNight),.7*nw));hk=k1.w*ca;S+=(k1.xy*R1)*ca;var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
  vec4 rw=vec4(0);if(uAwake.x>0.&&nr>0.){rw=bic(uW,vP/WL+.5,512.)*nr;float f=smoothstep(75.,25.,dist);S+=rw.yz*mix(.35,1.,f);var+=dot(rw.yz,rw.yz)*(1.-f)*.5;}
  vec2 fr=vec2(0);for(int i=0;i<4;i++){vec4 D=uFar[i];if(D.w<=0.)continue;vec2 e=vP-D.xy;float k=1.+length(D.xy)*.028,r=length(e)/k,x=r-D.z*.95;if(r>9.)continue;
   float en=exp(-min(x*x*2.2,40.))*exp(-D.z*.55)*smoothstep(0.,.9,D.z)*D.w;fr+=vec2(en*(.35+.65*smoothstep(-.2,.9,cos(x*5.5))),exp(-min(r*r*.35,40.))*smoothstep(0.,1.2,D.z)*exp(-D.z*.22)*D.w);S+=e/max(length(e),.1)*cos(x*5.5)*en*.03;}
@@ -186,6 +190,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  vec3 Rm=vec3(R.x,-abs(R.y),R.z),dm=normalize(mix(-V,Rm,clamp(1.-dist/600.,.12,1.)));vec4 cq=uRVP*vec4(uCam+dm*2000.,1.);vec2 q=cq.xy/max(cq.w,1.)*.5+.5;
  vec4 ob=objR(q,.007-.0050*shp*(1.-hu)-.0040*hu-.0024*hu*smoothstep(60.,260.,dist)+.0035*hu*smoothstep(40.,9.,dist)+sel*clamp(1.-dist/600.,.12,1.),shp);re=re*(1.-min(ob.a,1.))+ob.rgb;
  float rx=max(re.r,max(re.g,re.b)),rs=(rx-min(re.r,min(re.g,re.b)))/max(rx,1e-4);re=mix(re,vec3(dot(re,vec3(.3,.5,.2))),smoothstep(.5,.95,rs)*.42*smoothstep(500.,40.,dist));   // the sea mutes the loudest colours
+ {float rl=max(re.r,max(re.g,re.b));re*=mix(1.,min(1.,(.45+.25*max(rl-.45,0.))/max(rl,1e-3)),shp*uNight*(1.-uEcl));}   // at night a bright light broken by the wavelets stays a soft glint
  // film of oil thinner than light
  float dream=uDream,film=textureLod(uN2,vP*.0043+S*.35+vec2(-uTime*.0006,uTime*.0004),lw-6.86).r+.35*textureLod(uN2,vP*.017+S*.9,lw-4.88).g;
  float fa=smoothstep(.50,.95,film)*(.08+.20*dream)*smoothstep(600.,40.,dist);vec3 fi=iri(film*1.7+nv*1.4);fi=mix(vec3(dot(fi,vec3(.3,.5,.2))),fi,.62);re*=mix(vec3(1.),fi*1.7,fa);
@@ -209,7 +214,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  // Looking down into the day's water: turquoise where the sun comes through the lifted water, petrol in the troughs, and a soft play of sunlight below.
  // It comes in with the angle of the view ray alone, from uDown on, which lies just below the lowest ray of the resting view: there the sea is untouched.
  float sv=NIGHT&&!RARE?0.:uNoon*smoothstep(-.70,-.35,uSun.z)*smoothstep(uDown,uDown+.20,V.y);
- if(sv>0.){float face=clamp(.5-dot(S,vd)*3.2,0.,1.),lf=smoothstep(-.40,.60,vH+(s1.w*lull*2.+s2.w*lull*lull*4.)*sea);
+ if(sv>0.){float face=clamp(.5-dot(S,vd)*(3.2+5.*nw),0.,1.),lf=smoothstep(-.40,.60,vH+s1.w*a1*2.+s2.w*a2*4.);
   sv*=1.-.40*smoothstep(.955,.973,dot(normalize(vec3(R.x,abs(R.y),R.z)),uPl));   // calmer over the mirrored planet, so its disc still reads
   vec3 tq=mix(vec3(.010,.078,.092),vec3(.030,.150,.142),lf*face);
   body=mix(body,body*.72+tq*1.02*(.27+.62*lf*(.35+.65*face)+.55*toL*lf+.22*smoothstep(.34,.66,ln)),sv);
@@ -218,18 +223,21 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   float n=1./(1.+pow((a1.x-a2.x)*9.,2.)),m=1./(1.+pow((a1.y-a2.y)*7.,2.));body+=vec3(.028,.092,.086)*(n*m*1.15-.34)*sv;}
  // ---- plankton ----
  float ns=smoothstep(95.,30.,dist);vec3 em=vec3(0);vec2 wp=vec2(textureLod(uN2,vP*.013+uTime*.0005,lw-6.27).r,textureLod(uN2,vP*.013+vec2(.37,-uTime*.0006),lw-6.27).g)-.5;
- vec4 gl=vec4(0);if(uAwake.y>0.&&nr>0.)gl=textureLod(uG,vP/WL+.5,0.)*nr;
+ // Everything that glows hangs in the water: it is looked up where the ray, bent by the wave it enters through, meets its depth. ls: metres the light is shifted per
+ // unit of slope and metre of depth, more than water would, so that even these low waves visibly bend it. thru: a front that leans toward us lets the light out, a back mirrors the sky.
+ float ls=mix(1.,3.4,ns),fl=dot(S,vd),thru=mix(1.,.50+.95*smoothstep(.050,-.064,fl),ns);
+ vec4 gl=vec4(0);if(uAwake.y>0.&&nr>0.)gl=textureLod(uG,(vP+tr*.9+S*ls*1.6)/WL+.5,0.)*nr;
  // Blooms: a few drifting patches with thick hearts and ragged thin edges; most of the water stays empty.
  vec2 bp=vP+wp*9.;float b1=textureLod(uN2,bp*.0047+vec2(uTime*.0006,-uTime*.0003),lw-7.73).g,b2=textureLod(uN2,bp*.0151-vec2(uTime*.0005,uTime*.0008),lw-6.05).r;
  float field=b1*.72+b2*.28,zone=smoothstep(.455,.655,field+.02*uBreath),zb=smoothstep(.47,.74,textureLod(uN2,bp.yx*.0041+vec2(.5,uTime*.0005),lw-7.93).r*.75+(1.-b2)*.25);
  zone=max(zone,smoothstep(.02,.45,gl.g));
  float nq=NIGHT?smoothstep(.15,.85,uNight)*(1.-smoothstep(0.,.1,uEcl)):0.;   // the softer night treatment; the eclipse and sunset sea are left alone
- vec2 pa=vP+tr*(.35+1.2*nq)+wp*3.2+S*.9,pb=vP+tr*3.1+wp.yx*6.+S*2.5;float far=smoothstep(16.,58.,dist),soft=far*3.+nq*6.8;   // at night the reaction pattern is only a soft unevenness of the glow, never a drawing
+ vec2 pa=vP+tr*(.35+1.2*nq)+wp*3.2+S*ls*mix(.9,1.8,nq),pb=vP+tr*3.1+wp.yx*6.+S*ls*2.8;float far=smoothstep(16.,58.,dist),soft=far*3.+nq*6.8;   // at night the reaction pattern is only a soft unevenness of the glow, never a drawing
  vec2 A=texture(uRD,pa/WL+.5,soft*.6).rg,B=texture(uRD,(R2*pb)/97.+.31,2.1+soft*.5).rg,C=textureLod(uRD,(R1*(vP+tr*6.5+wp*8.))/163.+.63,lw-3.95).rg;
  B.r=mix(B.r,.35,.40);float flat_=max(far*.75,nq*.55);A.g=mix(A.g,.34,flat_);A.r=mix(A.r,.35,flat_);
  if(nq>.003)zone*=mix(1.,smoothstep(.36,.60,textureLod(uN2,bp*.043+uTime*.0009,lw-4.54).r)*.8,nq);
  // Crests: the light gathers where the shorter waves lift the water and thins out in their troughs. Heights come with their own mipmaps, so it calms down by itself far away.
- float cre=1.;if(nq>.003){float h=(s1.w*lull*23.+s2.w*lull*lull*70.)*sea;cre=mix(1.,.42+1.30*smoothstep(-1.25,1.5,h),nq);}
+ float cre=1.;if(nq>.003){float h=s1.w*a1*23.+s2.w*a2*70.+hk*80.;cre=mix(1.,.42+1.30*smoothstep(-1.25,1.5,h),nq);}
  float live=.05*day+dk*(.55+.35*dream+.35*uBass+.25*uPulse);
  float tag=textureLod(uN2,vP*.0061+uTime*.0004,lw-7.36).r;vec3 cA=mix(vec3(.04,.50,.53),vec3(.16,.78,.62),smoothstep(.35,.65,tag)),cB=mix(vec3(.03,.24,.32),vec3(.17,.16,.36),smoothstep(.50,.74,tag));
  // light wanders through the filaments; a wide soft halo sits them in the water instead of on it
@@ -238,11 +246,15 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  em+=pat*live*.42*mix(.25,1.,ns)*cre*(1.-.45*nq)/(1.+dot(re,vec3(.3,.5,.2))*F*12.);
  // Threads: near us a slow current is drawn out into bundles of fine strands, lines of one smooth stream function, so they flow side by side and never cross.
  // Where they would be finer than a pixel they melt into their mean. thr: strands, cur: the currents that carry them.
- float thr=0.,cur=0.;if(nq>.003&&dist<150.){vec2 f0=vP+tr*1.3+wp*7.+S*2.5;float ps=bicL(uN2,f0*vec2(.0085,.0185)+vec2(uTime*.0007,uTime*.0002),128.,3.).r;
-  float ph=ps*185.,fw=fwidth(ph);thr=.5+.5*cos(ph);thr=mix(.375,thr*thr,smoothstep(2.4,.7,fw));cur=exp(-pow((ps-.47)/.050,2.))*smoothstep(.40,.60,b1*.6+b2*.4);
-  em+=(mix(cA,vec3(.12,.80,.74),.4)*thr*.62+vec3(.02,.17,.20)*.55)*cur*cre*(.55+.6*smoothstep(-.35,.45,vH))*nq*.30*(.62+.3*dream+.3*uBass+.25*uPulse)*smoothstep(150.,50.,dist)/(1.+dot(re,vec3(.3,.5,.2))*F*9.);}
+ // Two depths of them: the upper ones a metre or two down, and under them, slower to the eye, dimmer, bluer and out of focus, the glow of a lower current.
+ float thr=0.,cur=0.;if(nq>.003&&dist<150.){vec2 f0=vP+tr*1.5+wp*7.+S*ls*2.2,f1=vP+tr*5.+wp*7.+S*ls*4.5;const vec2 fk=vec2(.0085,.0185);vec2 ft=vec2(uTime*.0007,uTime*.0002);
+  float ps=bicL(uN2,f0*fk+ft,128.,3.).r,ph=ps*185.+(wander-.5)*5.,fw=fwidth(ph);
+  // no strand is like its neighbour: each has its own strength, and all of them widen and thin out along their way
+  thr=pow(.5+.5*cos(ph),mix(3.2,1.1,smoothstep(.36,.66,wander)))*(.66+.44*cos(ph*.381+1.3));thr=mix(.36,thr,.75*smoothstep(2.4,.7,fw));
+  float band=smoothstep(.40,.60,b1*.6+b2*.4);cur=exp(-pow((ps-.47)/.050,2.))*band;float cud=0.;if(band>.004){float pd=bicL(uN2,f1*fk*.8+ft*.8+.23,64.,4.).r;cud=exp(-pow((pd-.47)/.060,2.))*(.55+.45*cos(pd*74.+2.))*band;}
+  em+=((mix(cA,vec3(.12,.80,.74),.4)*thr*.62+vec3(.02,.17,.20)*.45)*cur+vec3(.012,.150,.215)*.7*cud)*cre*(.55+.6*smoothstep(-.35,.45,vH))*nq*.30*(.62+.3*dream+.3*uBass+.25*uPulse)*smoothstep(150.,50.,dist)/(1.+dot(re,vec3(.3,.5,.2))*F*9.);}
  // Currents: faint veins along the streamlines of a slow flow, a few metres down, lit where the swell lifts and shears the water.
- if(nq>.003&&dist<150.){vec2 c0=vP+tr*2.4+S*5.,c1=vP+tr*5.5+S*7.;vec2 sw=textureLod(uN2,c0*.0036+uTime*.0004,lw-7.5).gr-.5;
+ if(nq>.003&&dist<150.){vec2 c0=vP+tr*2.4+S*(2.+ls*2.6),c1=vP+tr*5.5+S*(2.+ls*4.5);vec2 sw=textureLod(uN2,c0*.0036+uTime*.0004,lw-7.5).gr-.5;
   float p0=textureLod(uN2,c0*vec2(.0068,.0092)+sw*.30+vec2(uTime*.0005,0.),lw-5.9).r,p1=textureLod(uN2,c1*vec2(.0068,.0092)+sw*.30+vec2(uTime*.0005,0.),lw-4.7).r;
   float brk=b2,fine=textureLod(uN2,c0*vec2(.06,.11)+sw*2.+uTime*.0013,lw-3.4).r,w=mix(.007,.022,smoothstep(.35,.68,brk));
   float v=exp(-pow((p0-.455+(fine-.5)*.022)/w,2.))+.8*exp(-pow((p0-.565+(fine-.5)*.026)/(w*.8),2.)),vg=exp(-pow((p1-.455)/.050,2.))+.8*exp(-pow((p1-.565)/.045,2.));
@@ -275,7 +287,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   e.y+=sin(e.x*.13-uTime*.22)*1.6*smoothstep(.4,-1.2,s);float wd=3.4*sqrt(max(1.-s*s,0.))*mix(.35,1.,smoothstep(-1.,.35,s))+.05;float r=abs(e.y)/wd;
   float bd=exp(-min(r*r*.9,40.))*smoothstep(1.,.45,abs(s)),sp=pow(.5+.5*cos(e.x*1.5-uTime*.12),6.)*exp(-min(pow(abs(r-.62)*5.,2.),40.))*smoothstep(1.,.75,abs(s));
   float halo=exp(-min((s*s*1.5+e.y*e.y*.018)*1.4,40.));em+=(vec3(.03,.25,.30)*bd*.125+vec3(.16,.62,.56)*sp*.115+vec3(.02,.12,.16)*halo*.13)*uLev.w*(.25+.75*dk);}
- em*=1.-.75*hu;vec3 c=mix(body+em,re,F)+spec+em*F*.35;
+ em*=(1.-.75*hu)*mix(1.,thru,nq);vec3 c=mix(body+em,re,F)+spec+em*F*.35;
  if(RARE&&uDrm.w>0.){   // the mirror opens: no sky, no figure, only depth, and what hangs in it
   vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.50);float dep=asin(clamp(-e.y,0.,1.)),az=atan(e.x*-uDrm.y+e.z*uDrm.x,e.x*uDrm.x+e.z*uDrm.y);const float RD=.067;
   vec2 k=vec2(az,dep-.099);float wv=texture(uN2,k*.55+vec2(uTime*.0013,-uTime*.0009)).r-.5,wn=texture(uN2,k.yx*.7+vec2(.4+uTime*.0007,uTime*.0011)).g-.5;
