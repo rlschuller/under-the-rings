@@ -363,7 +363,7 @@ class World {
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
     }
     // The part of it the water in view can mirror, laid out like the picture. Its size goes by the angle one pixel covers, about a quarter of what the water softens (eco: half), not by the screen.
-    const px = this.eco ? .0054 : .0027, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
+    const px = this.eco ? .0054 : .0027, asp = this.w / this.h, ty = Math.max(Math.tan(this.vfov0 / 2) * this.lens(), Math.min(1, .45 / asp)), a = 16 * Math.round((ty * asp + .09) / px / 8), b = 16 * Math.round((ty + .09) / px / 8); // the same at every zoom, and whole at every mip level: otherwise the mirrored planet shakes while the view zooms
     if (!this.winT || this.winT.w !== a || this.winT.h !== b) { GLX.free(this.winT); GLX.free(this.winR); [this.winR, this.winT] = (this.eco ? [1, 3] : [2, 4]).map(top => { const t = GLX.tex(a, b, { mips: true }), T = this.gl.TEXTURE_2D; this.gl.texParameteri(T, this.gl.TEXTURE_MAX_LEVEL, top); return GLX.target(t); }); }
     return this.panoT;
   }
@@ -583,7 +583,7 @@ class World {
       GLX.free(this.held); this.held = mid || this.hdr; this.held.cam = this.hdrCam; this.heldK = 1; if (mid) this.full = null; else this.hdr = null;
     } // the old picture stays a moment, see SH.upres
     this.w = w; this.h = h; this.ecoNow = eco; [this.scene, this.hdr, this.refl, this.reflB].forEach(t => GLX.free(t));
-    const rq = eco ? .36 : this.mirror, rw = Math.round(w * rq), rh = Math.round(h * rq);
+    const rq = eco ? .36 : this.mirror, rw = 8 * Math.round(w * rq / 8), rh = 8 * Math.round(h * rq / 8);
     this.scene = GLX.msaa(w, h, eco ? 2 : 4); this.hdr = GLX.target(GLX.tex(w, h));
     this.refl = GLX.target(GLX.tex(rw, rh, { mips: true }), true); this.reflB = GLX.target(GLX.tex(rw, 512));
   }
