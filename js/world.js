@@ -22,7 +22,7 @@ class World {
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
-      melt: P("melt", SH.full, SH.melt), bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
+      bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
     };
@@ -57,9 +57,7 @@ class World {
     this.ice = new RingIce(this.n3, this.time);
     this.giant = null; // the visible face, see drawGiant
     this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
-    this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.veils = [0, 1, 2].map(() => GLX.target(GLX.tex(2816, 576, { wrapS: R }))); this.skyStrip = -1;
-    this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
-    this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
+    this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1; // -1: draw the slow sky layers anew
     GATE.bake(gl); // the dice of the arch's blocks
     this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
     this.buildOcean();
@@ -305,25 +303,24 @@ class World {
     return [x * c - z * s, x * s + z * c, Math.atan2(dx * s + dz * c, dx * c - dz * s), Math.max(0, Math.sin(Math.PI * u)) ** .6];
   }
   // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
-  meltSky(whole, rest) {
-    { const S = this.veils, t = this.veil, n = 8;
-      GLX.bind(t); GLX.use(this.pr.melt, { uA: S[0], uB: S[1], uK: whole || (this.skyStrip % n + (this.eco && !rest ? .5 : 1)) / n }); GLX.tri();
-    }
-  }
   // The face is drawn whole for every frame, at about the size it is seen: its finest swirls move, and any mix of two moments would soften them now and then.
   sizeGiant(px) {
     const want = (this.eco ? 1.1 : 1.25) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
     if (!this.giant || this.giant.w !== n) { GLX.free(this.giant); this.giant = GLX.target(GLX.tex(n, n, { mips: true })); this.giantNew = true; }
     return this.giant;
   }
+  // The mirrored sky, for the sea and the portal's skin: whole for every frame. Refreshed in parts, it stepped whenever the light was changing.
+  sizePano() {
+    const w = this.eco ? 1024 : 1536;
+    if (!this.panoT || this.panoT.w !== w) {
+      GLX.free(this.panoT); GLX.free(this.panoB);
+      this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
+    }
+    return this.panoT;
+  }
   renderPano(env) {
-    const gl = this.gl, all = this.frame < 3 || Math.abs(this.phase - this.panoPhase) > .002, q = this.panoN++ % 4;
-    this.panoPhase = this.phase; gl.enable(gl.SCISSOR_TEST);
-    GLX.bind(this.panoT); if (all) gl.scissor(0, 0, 2048, 1024); else gl.scissor(q * 512, 0, 512, 1024);
-    GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); GLX.mips(this.panoT.texs[0]);
-    GLX.bind(this.panoB); if (all) gl.scissor(0, 0, 1024, 512); else gl.scissor(0, q * 128, 1024, 128);
-    GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 }); GLX.tri();
-    gl.disable(gl.SCISSOR_TEST);
+    GLX.bind(this.panoT); GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); GLX.mips(this.panoT.texs[0]);
+    GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 }); GLX.tri();
   }
   // The cheapest build of the sea that gives the same picture right now (see oceanF).
   seaProgram(e) {
@@ -517,15 +514,17 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uAtm: this.atm ?? 0, uMoment: moment, uMomQ: Math.min(1, Math.max(0, (this.phase - World.NIGHT.aurora[0]) / (World.NIGHT.aurora[3] - World.NIGHT.aurora[0]))), uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uBank: +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise, uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uBank: +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise, uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
-      uAur: night * (.32 + .4 * Math.max(0, Math.sin(t * .017)) + .25 * moment - .12 * nLate + this.auroraSurge),
+      uAur: Math.min(1, night * 5) * (.56 + .10 * moment - .12 * nLate + this.auroraSurge), // the curtains come, go and stir by themselves, part by part (SH.aurLine)
     };
   }
-  // The stars turn once in about four hours, round a pole beside the far galaxy so that it stays in the picture.
+  // The nebula and the galaxies turn once in about four hours, round a pole beside the far galaxy so that it stays in the picture.
   starFrame() {
     const a = this.time * .00042, p = V3.dir(.56, .47), c = Math.cos(a), s = Math.sin(a), row = e => V3.add(V3.add(V3.mul(e, c), V3.cross(p, e), -s), p, V3.dot(p, e) * (1 - c));
-    return { uStX: row([1, 0, 0]), uStY: row([0, 1, 0]), uStZ: row([0, 0, 1]) };
+    // The stars themselves overtake that frame, all round the same pole: the large near ones a little faster than the faint far ones.
+    const more = r => { const b = this.time * r % (2 * Math.PI); return [Math.cos(b), Math.sin(b)]; };
+    return { uStX: row([1, 0, 0]), uStY: row([0, 1, 0]), uStZ: row([0, 0, 1]), uStP: p, uStA: [...more(.0024), ...more(.0018)], uStB: more(.0013) };
   }
   camera() {
     const t = this.time, asp = this.w / this.h, sway = this.still ? 0 : 1;
@@ -613,7 +612,7 @@ class World {
     const env = {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
-      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.panoT,
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.sizePano(),
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
@@ -621,10 +620,9 @@ class World {
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
-    // Each has three sheets: the next one is drawn out of sight while the last two melt into each other, so motion is even at any frame rate.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
-    const rest = this.eco && (this.frame & 1) && !jump && !(this.bankWait > 0); if (!rest) this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
+    const rest = this.eco && (this.frame & 1) && !jump && !(this.bankWait > 0); this.skyStrip = 0; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
     {   // Each frame settles into the image of the past fifth of a second, so folds finer than a pixel fade over instead of sparkling.
       const k = jump || this.giantNew || !dt ? 1 : 1 - Math.exp(-dt * 6);
@@ -632,23 +630,20 @@ class World {
       GLX.use(pr.giant, env, this.weather.env); GLX.tri(); gl.disable(gl.BLEND); GLX.mips(this.giant.texs[0]); this.giantNew = false;
     }
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
-    if (!rest && (jump || !this.skyStrip)) this.curtain.bend(env);
+    // The veil is drawn whole for every frame, like the giant: its rays move, and a mix of two moments would blur and sharpen them in turn.
+    GLX.bind(this.veil);
+    if (Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // no veil by day
+    else { this.curtain.bend(env); GLX.bind(this.veil); GLX.use(pr.veil, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
     if (!rest) {
     gl.enable(gl.SCISSOR_TEST);
-    { const p = pr.veil, S = this.veils, n = 8;
-      if (!jump && this.skyStrip % n === 0) S.push(S.shift()); const t = S[2];   // S: from, to, next
-      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); if (Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // no veil by day
-      else { GLX.use(p, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
-    }
     if (env.uBank > .002) { // a strip a frame; after a jump in time a quarter a frame, and the clouds wait until the map is whole
       if (jump) { this.bankN = -1; this.bankWait = 4; }
       const n = this.bankWait > 0 ? 8 : 1; this.bankN = (this.bankN + 1) % (32 / n); GLX.bind(this.bankT); gl.scissor(this.bankN * 64 * n, 0, 64 * n, 640); GLX.use(pr.bank, env); GLX.tri();
       if (n > 1 && --this.bankWait > 0) env.uBank = 0; else if (n > 1) this.bankN = 31;
     }
-    gl.disable(gl.SCISSOR_TEST); if (jump) { const S = this.veils; GLX.bind(S[1]); GLX.use(pr.melt, { uA: S[2], uB: S[2], uK: 1 }); GLX.tri(); this.skyStrip = 7; } // the melt starts again from two equal sheets
-    this.meltSky(jump ? 1 : 0, rest);
+    gl.disable(gl.SCISSOR_TEST);
+    }
     this.renderPano(env);
-    } else this.meltSky(0, rest);
 
     // Mirrored objects, for the water to pick up
     GLX.bind(this.refl); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
@@ -712,7 +707,7 @@ World.DAY = {
   whale: [.150, .190, .280, .310], // the leviathan crosses the midday haze and leaves in the first warm light
 };
 World.NIGHT = {
-  aurora: [.560, .590, .605, .635],   // the curtain swells over the arch
+  aurora: [.556, .588, .612, .640],   // the curtain swells over the arch
   lanterns: [.640, .660, .690, .715], // small medusae rise from the sea
   plankton: [.725, .750, .765, .790], // light crosses the water toward us
   heroAway: [.795, .845, .870, .930], // the great medusa drifts off, and comes back from another depth
