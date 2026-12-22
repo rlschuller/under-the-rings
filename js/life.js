@@ -202,23 +202,25 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
 SH.bloomV = ENV + `uniform mat4 uVP;uniform float uFlip;uniform vec4 uBl;uniform float uBk;out vec2 vP;out vec4 vI;out vec3 vC;out vec2 vK;
 float h(float n){return fract(sin(n*12.9898+uBl.z*7.31)*4375.5453);}
 void main(){float i=float(gl_InstanceID),a=h(i+.13),b=h(i+37.7),c=h(i+71.3),d=h(i+113.9),e=h(i+151.1),f=h(i+197.7);
- // One loose drift that rises between gate and giant, drawn far to near: most small and far, a few large, close and slow.
- float gi=(i+.5)/36.,big=smoothstep(.66,.97,gi),D=1450.-1170.*pow(gi,1.8)+90.*(d-.5);
- float t=uBl.x-mix(20.*(a+b)*.5,1.+11.*a,big),T=mix(50.+7.*c,62.,big),l=t/T;vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
- if(l<=0.||l>=1.){gl_Position=vec4(2.,2.,2.,1.);vP=vec2(0.);vI=vec4(0.);vC=vec3(0.);vK=vec2(0.);return;}
- float el=mix(.42+.32*h(i+233.3),.36+.20*c,big),H=D*tan(el),size=(6.4+4.5*c*c+3.*b)*(.84+D/2300.)*mix(1.,1.2,big);
+ // One loose drift, drawn far to near: most small and far, a few large, close and slow.
+ float gi=(i+.5)/32.,big=smoothstep(.66,.97,gi),D=1650.-1380.*pow(gi,1.6)+90.*(d-.5);
+ // They surface one by one: first one, then another, then many. Each keeps its own lane (neighbours in time are far apart in place), so the drift never knots.
+ float rk=mod(i*23.+5.,32.),ln=fract(rk*.618+.70)+.05*(a-.5),tall=smoothstep(.68,.56,uBl.w);
+ float t=uBl.x-6.-31.*pow(rk/31.,.70)-1.5*b,T=mix(50.+7.*c,60.,big),l=max(t/T,0.);vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
+ if(t<=-6.||l>=1.||tall*mod(rk,3.)>1.5){gl_Position=vec4(2.,2.,2.,1.);vP=vec2(0.);vI=vec4(0.);vC=vec3(0.);vK=vec2(0.);return;}
+ float el=mix(mix(.46+.34*h(i+233.3),.40+.22*c,big),.27+.14*c,tall),H=D*tan(el),size=(6.4+4.5*c*c+3.*b)*(.84+D/2300.)*mix(1.,1.2,big);
  float ph=t*mix(.070+.040*b,.062+.012*b,big)+a*7.,st=fract(ph),bt=smoothstep(0.,.38,st)*(1.-smoothstep(.38,1.,st)); // each in its own slow time
  float y=-1.3*size+(H+1.3*size)*(.45*l+.55*l*l*(3.-2.*l))+bt*size*.5,up=max(y/D,0.);
- // The course leans away from the giant as it climbs; its bodies keep loosely to it and spread toward the dark.
- float r3=(e+h(i+271.7)+h(i+307.1))*.6667-1.;
- float az=uBl.y+uBl.w*(-.185-.34*up-.03*sin(up*7.)+.014*sin(uBl.x*.055+up*4.)+r3*(.150+.30*up)-.06*big*up);
+ // From the open water right of the gate the lanes climb left, over the arch, into the dark beside the rings. Tall screens: their own lanes, clear of the gate.
+ float from=mix(mix(-.215,.09,ln),mix(.05,.22,ln),tall),to=mix(uBl.w*mix(-.74,-.40,ln),mix(-.35,-.08,ln),tall),go=mix(smoothstep(0.,mix(.48,.64,big),up),smoothstep(.09,.34,up),tall);
+ float az=uBl.y+mix(from,to,go)+.012*sin(uBl.x*.055+e*6.)*(.3+up*2.);
  vec3 p=vec3(sin(az)*D,y,-cos(az)*D);
  vec3 view=p-uCam;float dist=length(view);vec3 R=normalize(cross(view,vec3(0.,1.,0.)));float px=dist*uPx/size;
  float lean=.22*sin(uBl.x*.045+az*4.+y*.004)+.12*sin(t*.09+c*6.),cs=cos(lean),sn=sin(lean);
- vP=vec2(q.x*2.1,q.y*3.0-1.5);vec2 g=vec2(vP.x*cs+vP.y*sn,-vP.x*sn+vP.y*cs);vec3 w=p+(R*g.x+vec3(0.,1.,0.)*g.y)*size;
- vI=vec4(l,bt,px,a*6.2831853+t*.10);vK=vec2(w.y/size,1./(1.+pow(dist/1500.,1.8)));
+ vP=vec2(q.x*2.1,q.y*3.9-.6);vec2 g=vec2(vP.x*cs+vP.y*sn,-vP.x*sn+vP.y*cs);vec3 w=p+(R*g.x+vec3(0.,1.,0.)*g.y)*size;
+ vI=vec4(t/T,bt,px,a*6.2831853+t*.10);vK=vec2(w.y/size,1./(1.+pow(dist/1500.,1.8)));
  vC=h(i+353.9)<.86?mix(vec3(1.,.50,.33),vec3(1.,.66,.40),b):vec3(.28,.78,.82);gl_Position=uVP*vec4(w.x,w.y*uFlip,w.z,1.);}`;
-SH.bloomF = ENV + `in vec2 vP;in vec4 vI;in vec3 vC;in vec2 vK;out vec4 o;uniform vec4 uBl;uniform float uBk;
+SH.bloomF = ENV + `in vec2 vP;in vec4 vI;in vec3 vC;in vec2 vK;out vec4 o;uniform vec4 uBl;uniform float uBk,uFlip;
 void main(){float l=vI.x,b=vI.y,px=vI.z,ph=vI.w,near=smoothstep(.075,.026,px),aa=max(px*1.2,mix(.05,.022,near));vec2 p=vP;float w=1.-.20*b,h=.92+.18*b;
  // Bell: a domed shell, bright at its limb, open and gently scalloped below.
  float X=p.x/w,hem=-.16-.07*cos(X*9.+ph)*smoothstep(.12,.04,px)+.10*X*X,E=length(vec2(X,(p.y+.16)/(h+.16)));
@@ -231,7 +233,11 @@ void main(){float l=vI.x,b=vI.y,px=vI.z,ph=vI.w,near=smoothstep(.075,.026,px),aa
  float born=smoothstep(0.,.07,l)*smoothstep(-.15,1.1,vK.x),gone=1.-smoothstep(.72,.97,l),r2=dot(p-vec2(0.,.2),p-vec2(0.,.2));
  vec3 warm=vec3(1.,.72,.42),vv=mix(vC,vC*vC,.6),c=vv*(shell*ribs*.46+veil*mix(.34,.22,near)+th*.40)+mix(vv,warm,.75)*core*mix(1.,.62,near)*(.34+.10*uBreath+.34*b)+mix(vv,warm,.3)*exp(-r2*1.5)*.050;
  float a=clamp(shell*mix(.55,.95,near)+veil*.35+th*.35+core*.35,0.,.85);
- float edge=smoothstep(2.1,1.5,abs(p.x))*smoothstep(-4.5,-3.6,p.y);o=vec4(c*gone*vK.y*born,a*gone*born*mix(.6,1.,vK.y))*edge*uBk;}`;
+ float edge=smoothstep(2.1,1.5,abs(p.x))*smoothstep(-4.5,-3.6,p.y);
+ // Before it surfaces, a glow gathers in the water: mostly in the mirror image, so the waves carry it, and a breath of it above the waterline.
+ float sf=smoothstep(-.11,0.,l)*(1.-smoothstep(.03,.12,l)),lowf=uFlip<0.?exp(-p.x*p.x*1.6-vK.x*vK.x*1.1)*.55:exp(-p.x*p.x*1.6-vK.x*vK.x*9.)*.16;
+ a=max(a*gone*born*mix(.6,1.,vK.y),.20*exp(-r2*1.1)*born*gone); // a little darker air behind each, so it reads against the bright rings
+ o=vec4(c*gone*vK.y*born+mix(vv,warm,.35)*sf*lowf*vK.y,a)*edge*uBk;}`;
 
 // ---- Glowing spores drifting up from the water ----
 SH.moteV = ENV + `uniform mat4 uVP;uniform float uPxH,uLT;out float vB,vH,vS;

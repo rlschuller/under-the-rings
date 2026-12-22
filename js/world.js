@@ -205,10 +205,10 @@ class World {
     return { uDrm: [X / D, Z / D, ss(0, .6), this.dreamSea], uDrmS: Math.sin(.24 + .30 * Math.sin((this.weather.t || 0) * .0041 - .9)) };
   }
   // The leviathan passes once a day, in the long midday: out of the mist, by, and away, dwindling into the mist above the horizon.
-  // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0..1 is how far along it is.
+  // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0...84 is how far along it is (its window ends where the haze has taken it).
   levStep(dt) {
     const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, w = World.DAY.whale, lock = this.evLock && this.evLock.whale;
-    const u = lock ?? (this.phase - w[0]) / (w[3] - w[0]), on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow;
+    const u = lock ?? (this.phase - w[0]) / .150, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow;
     if (!L && on) L = this.levNow = { u, k: u < .03 || lock !== undefined ? 1 : 0, dir: -1, c: .10 };
     if (L) { const far = Math.abs(u - L.u) > .02 + dt * .02; if (on && !far) { L.u = u; L.k = Math.min(1, L.k + dt / 4); } else if ((L.k -= dt / 3) <= 0) L = this.levNow = null; }
     this.lev = null; if (!L) return;
@@ -216,9 +216,9 @@ class World {
     const q = at(L.u), a = at(L.u - .004), b = at(L.u + .004), th = Math.atan2(q[0], -q[2]), vx = b[0] - a[0], vz = b[2] - a[2];
     // It never shows itself straight from behind or in front: the heading keeps to a three-quarter view.
     const side = Math.max(1e-3, L.dir * (vx * Math.cos(th) + vz * Math.sin(th))), ang = .85 * Math.tanh(Math.atan2(vx * Math.sin(th) - vz * Math.cos(th), side) / .95), turn = S(.42, .62, L.u) * (1 - S(.72, .95, L.u)); L.ang = L.ang === undefined ? ang : L.ang + (ang - L.ang) * (1 - Math.exp(-dt / 5));
-    this.lev = { uLvA: [...q, 1150], uLvB: [th + (L.dir > 0 ? -L.ang : Math.PI + L.ang), Math.min(1, L.k) * S(0, .10, L.u) * (1 - S(.93, 1, L.u)) * (.88 + .10 * (this.state?.night || 0)), -L.dir * (.36 + .10 * turn) * (1 - .85 * S(.54, .78, L.u))] };
+    this.lev = { uLvA: [...q, 1150], uLvB: [th + (L.dir > 0 ? -L.ang : Math.PI + L.ang), Math.min(1, L.k) * S(0, .10, L.u) * (1 - S(.72, .84, L.u)) * (.88 + .10 * (this.state?.night || 0)), -L.dir * (.36 + .10 * turn) * (1 - .85 * S(.54, .78, L.u))] };
   }
-  // Lanterns: when the night's score calls them, three dozen small medusae leave the water between the gate and the giant and rise in one loose drift.
+  // Lanterns: when the night's score calls them, some thirty small medusae surface one by one right of the gate and rise in one loose drift into the dark beside the rings.
   // Their clock starts with the call and runs in seconds, so nobody hurries; leaving that hour by hand lets them fade. evLock shows them at their fullest.
   bloomStep(dt) {
     const D = 80, wide = Math.min(1, Math.max(.42, Math.tan(this.vfov0 / 2) * this.w / this.h / .84)), ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .010;
@@ -468,7 +468,7 @@ class World {
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
-    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 36); }
+    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 32); }
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
     // Distant animals would be smudges in daylight haze: they come out as the light goes.
     const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
@@ -609,7 +609,7 @@ class World {
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.
 // One event for the day, read by nightEv like the others.
 World.DAY = {
-  whale: [.150, .185, .260, .300], // the leviathan crosses the midday haze
+  whale: [.150, .185, .250, .276], // the leviathan crosses the midday haze
 };
 World.NIGHT = {
   aurora: [.560, .590, .605, .635],   // the curtain swells over the arch
