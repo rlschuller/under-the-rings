@@ -537,7 +537,7 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
 // Pixel footprint in cloud-plane units, without derivatives so the panorama and the view behave alike.
 float cloudPx(vec3 d){float y=d.y+.14;return uPx*(1./y+length(d.xz)/(y*y));}
 // Horizon-hugging banks, a mid-level veil with lit edges, and high mother-of-pearl wave clouds. Premultiplied.
-vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime,s=max(dot(d,uSun),0.);vec4 r=vec4(0);
+vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime*1.5-75.,s=max(dot(d,uSun),0.);vec4 r=vec4(0);
  vec2 sx=normalize(uSun.xz+1e-4);float az=dot(normalize(d.xz+1e-5),sx)*.5+.5;
  // mid-level veil: its density is found first, because the mother-of-pearl film only lives on its thin edges
  vec2 vq=d.xz/(d.y+.085),va=vq*vec2(.070,.058)+vec2(t*.00072,t*.00029),vw=texture(uN2,va*.55).rg-.5;
@@ -559,19 +559,19 @@ vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime,s=max(do
    c*=mix(vec3(1),mix(vec3(.90,.92,1.22),vec3(1.12,.955,1.02),smoothstep(.15,.75,lit)*(.45+.55*az)),uDayl); // lilac in the shade, rose and pearl on the side of the sun
    float al=clr*D*(.72-.36*uNight)*mix(.45-.27*uCloud,1.,1.-smoothstep(.925,.972,dot(d,uPl)))*smoothstep(.004,.12,d.y);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  // far banks
- if(uDayl<1.&&d.y<.26){float A=atan(d.x,-d.z)/6.2831853,e=d.y;vec2 w=textureLod(uN2,vec2(A*3.+t*.00012,e*1.1),2.).rg-.5;float lb=clamp(log2(uPx*12000.),0.,6.),n=textureLod(uN2,vec2(A*4.+t*.00018,e*4.6+.3)+w*vec2(.10,.16),max(lb-1.9,0.)).r*.7+textureLod(uN2,vec2(A*13.-t*.0002,e*17.)+w*.3,lb).g*.3;
+ if(uDayl<1.&&d.y<.26){float A=atan(d.x,-d.z)/6.2831853,e=d.y;vec2 w=textureLod(uN2,vec2(A*3.+t*.00027,e*1.1),2.).rg-.5;float lb=clamp(log2(uPx*12000.),0.,6.),n=textureLod(uN2,vec2(A*4.+t*.00038,e*4.6+.3)+w*vec2(.10,.16),max(lb-1.9,0.)).r*.7+textureLod(uN2,vec2(A*13.-t*.0002,e*17.)+w*.3,lb).g*.3;
   float dayl=smoothstep(.25,.6,uSun.y)*(1.-uEcl);float D=smoothstep(.50-.04*dayl,.66-.06*dayl,n)*smoothstep(.003,.03,e)*(1.-smoothstep(.05,.26,e));
-  if(D>0.){float f=e-.018;float n2=textureLod(uN2,vec2(A*4.+t*.00018,f*4.6+.3)+w*vec2(.10,.16),max(lb-1.9,0.)).r*.7+textureLod(uN2,vec2(A*13.-t*.0002,f*17.)+w*.3,lb).g*.3;float under=clamp(.35+(n-n2)*mix(5.,-5.,dayl),0.,1.);
+  if(D>0.){float f=e-.018;float n2=textureLod(uN2,vec2(A*4.+t*.00038,f*4.6+.3)+w*vec2(.10,.16),max(lb-1.9,0.)).r*.7+textureLod(uN2,vec2(A*13.-t*.0002,f*17.)+w*.3,lb).g*.3;float under=clamp(.35+(n-n2)*mix(5.,-5.,dayl),0.,1.);
    vec3 h=mix(uAnti,uHor,az);vec3 c=mix(h*vec3(.50,.40,.44),uMid*.50,.45)+(uGlow*az*az*.42+uSunCol*uSunVis*.03*az)*under+h*.25*under;
    c=mix(c,mix(mix(h,uMid,.55)*.86,vec3(.78,.72,.63),under*under),dayl*.70);float al=D*mix(.55,.60,dayl)*(1.-uDayl);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  // by day, low over the sea: long clean sheets, lit along the top and dissolving downward
- if(uDayl>0.&&d.y<.30){float A=atan(d.x,-d.z)/6.2831853,e=d.y,ox=t*.000035;float w=textureLod(uN2,vec2(A*2.+ox,e*.7+.6),2.).r-.5,lb=clamp(log2(uPx*12000.),0.,6.);
+ if(uDayl>0.&&d.y<.30){float A=atan(d.x,-d.z)/6.2831853,e=d.y,ox=t*.00012;float w=textureLod(uN2,vec2(A*2.+ox,e*.7+.6),2.).r-.5,lb=clamp(log2(uPx*12000.),0.,6.);
   float n=textureLod(uN2,vec2(A*2.+ox*2.+.13,e*5.2+w*.22),max(lb-1.7,0.)).r*.72+textureLod(uN2,vec2(A*7.+ox*3.,e*17.+w*.5),lb).g*.28;
   float D=smoothstep(.50,.66,n)*smoothstep(.004,.05,e)*(1.-smoothstep(.08,.27,e));if(D>0.){float up=clamp(.40+(n-.14-textureLod(uN2,vec2(A*2.+ox*2.+.13,(e+.014)*5.2+w*.22),max(lb-1.7,0.)).r*.72)*5.,0.,1.);
    vec3 c=mix(mix(uMid,mix(uAnti,uHor,az),.45)*vec3(1.02,.86,1.18),mix(vec3(dot(uGlow,vec3(.40,.42,.18))),uGlow,.4)*vec3(1.22,.94,.96),up*up);float al=D*.50*uDayl;r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  return r;}
 // Two great banks of cloud at either side of the low sun; they are marched into their own map (SH.bank) and only looked up here.
-vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1)/4.;if(x<0.||x>1.)return vec4(0);vec4 b=textureLod(uBankT,vec2(x,d.y/.55),0.);if(b.a<.001)return vec4(0);
+vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1+.028*sin(uTime*.0628))/4.;if(x<0.||x>1.)return vec4(0);vec4 b=textureLod(uBankT,vec2(x,d.y/.55),0.);if(b.a<.001)return vec4(0);
  float az=x*4.-2.1,s=cos(atan(uSun.x,-uSun.z)-az),near=exp(-(1.-s)*2.2),am=dot(uAmb+uMid,vec3(.17));
  vec3 lt=(uGlow*(.46+.62*near)+uSunCol*uSunVis*.04+uHor*.10)*(.10+.90*uBankL)*mix(.62,1.,smoothstep(-.7,0.,az));   // dimmer behind the arch, so its outline holds
  vec3 up=vec3(.80,.66,1.12)*am*.80+uMid*.10,dn=vec3(1.20,.62,.82)*am*.62+uHor*.08;up=mix(uMid*vec3(.62,.46,.74)+vec3(.003,.002,.007),up,uBankL);dn=mix(uMid*vec3(.70,.40,.62)+vec3(.004,.002,.006),dn,uBankL);  // shadow: violet from above, rose from below; violet silhouettes at dusk
@@ -584,10 +584,10 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  vec3 far=vec3(0),st=vec3(0);bool hid=dot(d,uPl)>cos(PA-.006);if(dark>.01&&!hid){ // nothing of this shows through the planet
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
   // Glowing gas, and in front of it cold dust on its own slower course: the two slide over each other for minutes on end
-  vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0011),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0017))).yzw*.075;
+  vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0024),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0037))).yzw*.075;
   float nl=max(log2(uPx*float(textureSize(uNeb,0).x)*.5)+.05,0.);
   #define NEB(v) textureLod(uNeb,v,nl)
-  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0016))).x;vec3 hide=exp(-du*vec3(2.08,2.12,2.14));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
+  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0030))).x;vec3 hide=exp(-du*vec3(2.08,2.12,2.14));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
   far*=(1.-.38*uMoment)*mix(.52,1.,smoothstep(.02,.52,acos(clamp(dot(d,uPl),-1.,1.))-PA));   // it makes room for the great curtain, and keeps a quiet dark around the planet and its rings
   if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.-du*2.55)*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
    st=(stars(turn(s,uStP,uStA.xy),20.,.05+.07*k,.62,0.6,false)+stars(turn(s,uStP,uStA.zw),57.,.014+.12*k,.62,0.04,false)+stars(turn(s,uStP,uStB),141.,0.85*k*k,.62,0.012,true))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);}

@@ -171,7 +171,7 @@ vec3 dayFar(vec2 u){float d=length((u-VP)*vec2(.8,1.));return mix(vec3(.62,.50,.
 float melt(vec2 q,float s){if(s<.72&&dot(q,q)<.64)return .80;return mix(.845+.020*(sin(q.y*8.+uTime*.13)+sin(q.x*6.-uTime*.09)),1.10,smoothstep(.72,.95,s));}
 // and where it begins: behind the stone, or in the break, where nothing hides it, a little further out
 float meltOut(float ga,float s){return mix(mix(1.02,1.11,min(ga*3.,1.)),1.19,smoothstep(.72,.95,s));}
-vec3 dayPlace(vec2 u,float px){float z=fract(uTime/95.),so=1.;for(int k=0;k<3;k++){float s=pow(SC,float(k)+1.-z),wl=VP.y-(VP.y-WL)*s;vec2 q=vec2(u.x,max(u.y,2.*wl-u.y));q=(q-VP*(1.-s))/s;
+vec3 dayPlace(vec2 u,float px){float z=fract(uTime/62.5),so=1.;for(int k=0;k<3;k++){float s=pow(SC,float(k)+1.-z),wl=VP.y-(VP.y-WL)*s;vec2 q=vec2(u.x,max(u.y,2.*wl-u.y));q=(q-VP*(1.-s))/s;
   float rr=length(q),f=max(px*1.2/s,.006),nr=smoothstep(.90,.68,s),ri=1.-.085*nr*max(-q.x/max(rr,.01),0.);float me=melt(q,s);if(rr<me){so=s;continue;}
   vec3 c=dayAir(u.y,so);if(rr>1.2+f)return dE*c;vec3 c1=dayAir(u.y,s);float an=atan(q.y,q.x+1e-5),ga=loose(an),in_=smoothstep(meltOut(ga,s),me,rr);if(in_>.003)c=mix(c,c1,in_)+(iri(rr*1.5+uTime*.004)-.52)*.16*in_*(1.-in_);float w=mix(1.19,1.13,ga);
   if(rr<w+f){float ring=smoothstep(ri-f,ri+f,rr)*smoothstep(w+f,w-f,rr)*smoothstep(.22+f*3.,.22-f*3.,ga+.07*sin(rr*29.+an)+(an>BR?.9:-.6)*(rr-1.09))*nr*smoothstep(.074,.13,s);
@@ -197,10 +197,10 @@ vec4 membrane(vec2 p,float ndv,float px){vec2 u=p/RI;float r=length(u);if(r>1.05
  float edge=smoothstep(1.015,.965-.04*gap,r+th*.05*gap+gap*.03);
  if(dk<.004)return vec4(day.rgb+film,max(day.a,rimf*.05));
  vec2 x=u+(g.yz*.030+g2.yz*.012)*(.35+.7*uDream)*smoothstep(.05,.9,length(u-VP));x=VP+(x-VP)*(1.+.045*(.5-uBreath));
- float z=t/95.,n=floor(z);z-=n;
+ float z=t/62.5,n=floor(z);z-=n;
  vec3 c=vec3(0);float nn=n,ss=1.;bool due=true;// a place is only painted once we know the next arch does not cover it
  // ri: inner edge of the stone; we stand off its axis, so the thickness of the left side shows. nr: 0 as an arch reaches the ring
- // itself, where it hands over to the next one: everything of it that shows must be gone by then, or the picture jumps every 95 s
+ // itself, where it hands over to the next one: everything of it that shows must be gone by then, or the picture jumps every 62.5 s
  int K=uFlip<0.?3:4;for(int k=0;k<K;k++){float s=pow(SC,float(k)+1.-z),wl=VP.y-(VP.y-WL)*s;vec2 q=x;float m=1.;
   if(q.y<wl){float dy=wl-q.y;q.y=wl+dy;q.x+=(texture(uN2,vec2(q.x*.8,dy*3./s-t*.004)).r-.5)*.5*min(dy,s*.4);m=.34*exp(-dy/s*2.6);}
   q=(q-VP*(1.-s))/s;float rr=length(q);if(rr>1.4)break;float f=max(px*1.2/s,.005),an,ga,w,nr=smoothstep(.90,.68,s),ri=1.-.085*nr*max(-q.x/max(rr,.01),0.);float me=melt(q,s);if(rr<me&&m>=1.){nn=n+float(k)+1.;ss=s;due=true;continue;}
@@ -231,7 +231,7 @@ vec4 dust(vec2 p){float r=length(p),x=r-GR;if(abs(x)>15.||dot(p,vec2(cos(BR),sin
  float n=textureLod(uN2,vec2(a*.55-uTime*.0011,x*.010+.3),2.5).r,m=textureLod(uN2,vec2(a*1.9-uTime*.0021,x*.05+.7),2.).g;x+=(n-.5)*7.;
  float d=(exp(-x*x/5.)*.30+exp(-x*x/46.)*.24)*(.55+.8*smoothstep(.35,.70,m))*g*(1.-.62*uEcl),dk=clamp(uNight+uEcl*.65,0.,1.);
  vec3 c=mix((uHor*.55+uSunCol*uSunVis*.05)*(1.-uEcl),glowTint()*.26+vec3(.008,.038,.040),dk);return vec4(c*d,d*(.45-.39*dk));}
-vec3 glowTint(){vec3 T,H;hour(floor(uTime/95.)+1.,T,H);float f=fract(uTime/95.);vec3 T2,H2;hour(floor(uTime/95.)+2.,T2,H2);return mix(mix(H,H2,f*f*(3.-2.*f)),vec3(.42,.27,.17),.55);}
+vec3 glowTint(){vec3 T,H;hour(floor(uTime/62.5)+1.,T,H);float f=fract(uTime/62.5);vec3 T2,H2;hour(floor(uTime/62.5)+2.,T2,H2);return mix(mix(H,H2,f*f*(3.-2.*f)),vec3(.42,.27,.17),.55);}
 float gSh=-1.,gAo=1.;// sun shadow and occlusion, traced once per pixel and shared by its sub-samples
 float gT=0.,gNr=-1.;// where the march begins; where it first came close to the stone (-1: never)
 // One ray against the stone: premultiplied colour, and the distance it was found at. sc: footprint of the ray in pixels.
