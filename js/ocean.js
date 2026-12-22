@@ -159,13 +159,13 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  // Near us the short waves never quite die, however calm the hour: they are what the eye takes for water there. Their share is added as energy, so it
  // grows out of the middle distance without a seam. nw: how near, in even steps of distance; only the hush and the dream still them.
  float nw=clamp(log2(58./max(dist,1.))/3.8,0.,1.);nw*=nw*(3.-2.*nw);nw*=min(sea/max(uSea,.05),1.)*(.72+.28*uSea)*mix(.72,1.12,smoothstep(.34,.66,ln));
- float a1=lull*sea,a2=a1*lull*w2,b1_=1.1*nw,b2_=2.1*nw,hk=0.;a1=sqrt(sqrt(a1*a1*a1*a1+b1_*b1_*b1_*b1_));a2=sqrt(sqrt(a2*a2*a2*a2+b2_*b2_*b2_*b2_));
- vec2 S=s0.xy*sea+(s1.xy*R1)*a1+(s2.xy*R2)*a2;if(RARE)S+=SWD*swell(vP).y;
+ float a1=lull*sea,a2=a1*lull*w2,b1_=1.1*nw,b2_=2.1*nw,hk=0.,m1=a1,m2=a2;a1=sqrt(sqrt(a1*a1*a1*a1+b1_*b1_*b1_*b1_));a2=sqrt(sqrt(a2*a2*a2*a2+b2_*b2_*b2_*b2_));
+ vec2 S=s0.xy*sea+(s1.xy*R1)*a1+(s2.xy*R2)*a2,Sx;float sq=smoothstep(.20,.42,V.y),lo=mix(.50,.84,sq);{float cm=smoothstep(95.,19.,dist)*mix(.35,1.,sq);Sx=s0.xy*sea*.38*cm+(s1.xy*R1)*((a1-m1)*lo+m1*.70*cm)+(s2.xy*R2)*((a2-m2)*lo+m2*.84*cm);}if(RARE)S+=SWD*swell(vP).y;
  float var=max(s0.z-dot(s0.xy,s0.xy),0.)*sea*sea+max(s1.z-dot(s1.xy,s1.xy),0.)*a1*a1+max(s2.z-dot(s2.xy,s2.xy),0.)*a2*a2;
  // Capillaries: a breath of wind on the skin of the near water, in drifting patches. A turned, tighter copy of the shortest waves; mipmaps hand whatever is too fine to the spread.
  float cq0=(1.-uEcl)*max(uNight,smoothstep(.16,.42,uSun.y))*smoothstep(44.,15.,dist);
  if(max(cq0,nw)>.002){float br=smoothstep(.40,.66,textureLod(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021),lw-5.01).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea)*(1.-.85*drmAt(vP));
-  vec4 k1=textureLod(uS2,(R1*vP)*(2.3/uLen.z)+.37,lw-4.);ca=length(vec2(ca*mix(.45,.20,uNight),.7*nw));hk=k1.w*ca;S+=(k1.xy*R1)*ca;var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
+  vec4 k1=textureLod(uS2,(R1*vP)*(2.3/uLen.z)+.37,lw-4.);ca=length(vec2(ca*mix(.45,.20,uNight),.7*nw));hk=k1.w*ca;S+=(k1.xy*R1)*ca;Sx+=(k1.xy*R1)*ca*lo*min(nw*1.6,1.);var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
  vec4 rw=vec4(0);if(uAwake.x>0.&&nr>0.){rw=bic(uW,vP/WL+.5,512.)*nr;float f=smoothstep(75.,25.,dist);S+=rw.yz*mix(.35,1.,f);var+=dot(rw.yz,rw.yz)*(1.-f)*.5;}
  vec2 fr=vec2(0);for(int i=0;i<4;i++){vec4 D=uFar[i];if(D.w<=0.)continue;vec2 e=vP-D.xy;float k=1.+length(D.xy)*.028,r=length(e)/k,x=r-D.z*.95;if(r>9.)continue;
   float en=exp(-min(x*x*2.2,40.))*exp(-D.z*.55)*smoothstep(0.,.9,D.z)*D.w;fr+=vec2(en*(.35+.65*smoothstep(-.2,.9,cos(x*5.5))),exp(-min(r*r*.35,40.))*smoothstep(0.,1.2,D.z)*exp(-D.z*.22)*D.w);S+=e/max(length(e),.1)*cos(x*5.5)*en*.03;}
@@ -179,9 +179,12 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  vec2 vd=V.xz/max(length(V.xz),1e-4);vec3 N=normalize(vec3(-S.x,1.,-S.y));float nv=dot(N,V),a=clamp(nv/sg,-3.,40.);
  float ph=.39894*exp(-.5*a*a),Ph=1./(1.+exp(clamp(-1.65*a,-30.,30.))),ar=max(a*Ph+ph,.02),mt=Ph/ar,vt=max((a*Ph+2.*ph)/ar-mt*mt,.08);
  float mu=max(sg*ar,.004);                       // average cosine toward the visible facets
- vec2 Sm=S-vd*mt*sg;vec3 Nm=normalize(vec3(-Sm.x,1.,-Sm.y)),R=reflect(-V,Nm);
+ vec2 Sm=S-vd*mt*sg;vec3 Nm=normalize(vec3(-Sm.x,1.,-Sm.y)),R;
+ // The mirror follows the long swell and only a part of the shorter waves, less the more steeply we look down (sq, lo: the share left out) and least of all sideways: images sway and stretch, but bell, arch and planet hold together.
+ // What it leaves out softens their edges a little instead. Sx: the slopes left out.
+ {vec2 Sr=Sm-Sx,cx=vec2(-vd.y,vd.x);Sr-=cx*dot(Sr,cx)*.35*nw;R=reflect(-V,normalize(vec3(-Sr.x,1.,-Sr.y)));}
  R.y*=1.+.075*hu;   // drawn up a little, so the lowest part of the mended circle stays inside a wide frame
- float sel=2.*sg*sqrt(vt),el=asin(clamp(R.y,-1.,1.));el=sqrt(el*el+.000009);
+ float sel=sqrt(4.*var*vt*mix(1.,.25,sq)+.00004*nw),el=asin(clamp(R.y,-1.,1.));el=sqrt(el*el+.000009);
  // What one pixel spans of the sky on a bent facet: read no finer than that, or thin lines in the mirror sparkle as the water turns.
  {vec2 ds=vec2(dFdx(el),dFdy(el));sel=sqrt(sel*sel+dot(ds,ds)*mix(.4,1.,shp)+uShp*uShp*shp);}
  float F=.055+.945*pow(clamp(1.-max(dot(Nm,V),0.),0.,1.),mix(2.9,3.6,clamp(uNight+uEcl,0.,1.)));
@@ -249,9 +252,11 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  // Two depths of them: the upper ones a metre or two down, and under them, slower to the eye, dimmer, bluer and out of focus, the glow of a lower current.
  float thr=0.,cur=0.;if(nq>.003&&dist<150.){vec2 f0=vP+tr*1.5+wp*7.+S*ls*2.2,f1=vP+tr*5.+wp*7.+S*ls*4.5;const vec2 fk=vec2(.0085,.0185);vec2 ft=vec2(uTime*.0007,uTime*.0002);
   float ps=bicL(uN2,f0*fk+ft,128.,3.).r,ph=ps*185.+(wander-.5)*5.,fw=fwidth(ph);
+  float band=smoothstep(.40,.60,b1*.6+b2*.4),cud=0.;cur=exp(-pow((ps-.47)/.050,2.))*band;
   // no strand is like its neighbour: each has its own strength, and all of them widen and thin out along their way
-  thr=pow(.5+.5*cos(ph),mix(3.2,1.1,smoothstep(.36,.66,wander)))*(.66+.44*cos(ph*.381+1.3));thr=mix(.36,thr,.75*smoothstep(2.4,.7,fw));
-  float band=smoothstep(.40,.60,b1*.6+b2*.4);cur=exp(-pow((ps-.47)/.050,2.))*band;float cud=0.;if(band>.004){float pd=bicL(uN2,f1*fk*.8+ft*.8+.23,64.,4.).r;cud=exp(-pow((pd-.47)/.060,2.))*(.55+.45*cos(pd*74.+2.))*band;}
+  thr=.36;if(band>.004||uPlk.y>0.){float c=.5+.5*cos(ph);thr=mix(.36,c*mix(c*c,1.,smoothstep(.36,.66,wander))*(.66+.44*cos(ph*.381+1.3)),.75*smoothstep(2.4,.7,fw));
+   vec2 g=(f1*fk*.8+ft*.8+.23)*64.+.5,gi=floor(g);g-=gi;g*=g*(3.-2.*g);float pd=textureLod(uN2,(gi+g-.5)/64.,4.).r;   // one tap, its corners rounded
+   cud=exp(-pow((pd-.47)/.060,2.))*(.55+.45*cos(pd*74.+2.))*band;}
   em+=((mix(cA,vec3(.12,.80,.74),.4)*thr*.62+vec3(.02,.17,.20)*.45)*cur+vec3(.012,.150,.215)*.7*cud)*cre*(.55+.6*smoothstep(-.35,.45,vH))*nq*.30*(.62+.3*dream+.3*uBass+.25*uPulse)*smoothstep(150.,50.,dist)/(1.+dot(re,vec3(.3,.5,.2))*F*9.);}
  // Currents: faint veins along the streamlines of a slow flow, a few metres down, lit where the swell lifts and shears the water.
  if(nq>.003&&dist<150.){vec2 c0=vP+tr*2.4+S*(2.+ls*2.6),c1=vP+tr*5.5+S*(2.+ls*4.5);vec2 sw=textureLod(uN2,c0*.0036+uTime*.0004,lw-7.5).gr-.5;
