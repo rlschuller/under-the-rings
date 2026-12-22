@@ -32,6 +32,7 @@ float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75+uNoon*.
 // Pastel limit: pull saturation softly under a ceiling, and hold brightness below the giant and the sun.
 vec3 tame(vec3 c,float k){float m=max(max(c.r,c.g),max(c.b,1e-5)),n=min(c.r,min(c.g,c.b)),s=(m-n)/m,t=s/pow(1.+pow(s/k,4.),.25);return (m-(m-c)*(t/max(s,1e-4)))/pow(1.+pow(m/.80,3.),.3333);}
 float pairD(){return min(uLift*3.,1.)*(1.-uNight)*(1.-uEcl);} // the small pair by day and at sunset: a deeper body, less washed out by the air
+float pairN(){return min(uLift*3.,1.)*step(uLift,1.)*uNight*(1.-uEcl);} // the same pair by night: more dark air before it, or it would shine like something near
 // 1 while the great medusa hangs in full daylight: thin tissue with the sun in it. Nothing is left of it at the eclipse, at sunset or by night, nor in the water, where the soft old mirror image is calmer.
 float heroD(){return uHero*step(0.,uFlip)*smoothstep(.06,.30,uSun.y)*(1.-smoothstep(0.,.45,uEcl))*(1.-smoothstep(0.,.10,uNight));}
 float wet(float y){return uWet>0.?smoothstep(0.,1.,y/uWet):1.;}
@@ -56,7 +57,7 @@ vec3 coreP(){return uMed.xyz+vec3(0.,uMed.w*dot(uSp,vec3(.12,.42,.03)),0.);}
 float lamp(vec3 W){vec3 q=(W-coreP())/uMed.w;return 1./(1.+7.*dot(q,q));}
 float near(vec3 W,vec3 d){return mix(1.18,.40,smoothstep(-.65,.60,dot(W-uMed.xyz,d)/uMed.w));}
 // Aerial perspective: light is replaced by the sky's own colour, while the body still hides what is behind it.
-vec4 air(vec3 c,float a,vec3 d,float dist,float k){float T=mix(hazeT(dist),1.,.45*pairD());a=clamp(a,0.,.98);c=clamp(c,0.,2.);float oa=1.-pow(1.-a,1.2+k*DK()+.55*uNoon);oa*=mix(.80,1.,T);
+vec4 air(vec3 c,float a,vec3 d,float dist,float k){float pn=pairN(),T=mix(hazeT(dist),1.,.45*pairD())*(1.-0.22*pn);a=clamp(a,0.,.98);c=clamp(c,0.,2.);c/=1.+0.35*pn*max(c.r,max(c.g,c.b));float oa=1.-pow(1.-a,1.2+k*DK()+.55*uNoon);oa*=mix(.80,1.,T);
  return vec4(c*mix(T,1.,.12)+pano(normalize(vec3(d.x,max(d.y*.6,.012),d.z)),5.)*oa*(1.-T),oa)*uVis;}
 `;
 SH.bellV = ENV + MED + `uniform float uPart;centroid out vec3 vN;out vec3 vW;out vec2 vQ;
@@ -180,13 +181,13 @@ SH.poolV = ENV + MED + `out vec2 vQ;out float vK;void main(){vQ=vec2(gl_VertexID
  c+=(r*vQ.x*mix(1.45,1.15,step(uFlip,0.))+vec3(0.,1.,0.)*vQ.y*mix(max(.050,D*uPx*3.2/uMed.w),2.4,step(uFlip,0.)))*uMed.w;gl_Position=uVP*vec4(c,1.);if(uFlip>0.){vec4 k=uVP*vec4(uCam+v*.36,1.);gl_Position.z=k.z/k.w*gl_Position.w;}}`; // it lies on the water: drawn before the far sea, and still behind the arch
 SH.poolF = ENV + MEDF + `in vec2 vQ;in float vK;out vec4 o;void main(){float r=length(vQ),t=max(1.-r*r,0.);vec3 W=warmC(),G=glowC();float n=.75+.5*texture(uN2,vec2(vQ.x*.6+uMedB.y,vQ.y*.10+uLT*.01)).r;
  vec3 c=uFlip>0.?mix(W,G,.38+.42*uSp.y)*.17*exp(-r*r*4.5)*(.7+.6*vK)*(.25+1.15*texture(uN2,vec2(vQ.x*1.3+uMedB.y,vQ.y*.22+uLT*.02)).g):mix(W,G,.40+.35*uSp.y)*.19*exp(-dot(vQ,vQ*vec2(5.,2.4)));
- o=vec4(c*t*t*DK()*uVis*mix(.55,1.,hazeT(distance(uMed.xyz,uCam))),0.);}`;
+ o=vec4(c*t*t*DK()*(1.-0.26*pairN())*uVis*mix(.55,1.,hazeT(distance(uMed.xyz,uCam))),0.);}`;
 // A pocket of still, darker air behind each body keeps its fine threads legible against rings and stars; the glow sits around the bell.
 SH.haloF = ENV + MEDF + `in vec3 vP;in vec2 vQ;out vec4 o;void main(){vec2 b=vQ-vec2(0.,dot(uSp,vec3(.34,.34,.18)));float r=dot(b,b)*1.5,g=max(1.-r,0.);g=g*g*g*(.35+.65*exp(-r*7.));
  float e=length(vQ*vec2(1.+.35*max(-vQ.y,0.),1.)),m=smoothstep(1.,.12,e);m*=m*(1.6-.6*m);
  vec3 c=vP-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(c),T=hazeT(dist);vec3 d=c/dist;float set=exp(-uSun.y*uSun.y*40.)*(1.-uEcl);
  float a=m*mix(.50,1.,uSp.x)*mix(.34,.84,max(DK(),set*.8))*mix(.35,1.,T)*(1.-.85*min(uLift*3.,1.));vec3 air0=pano(normalize(vec3(d.x,max(d.y,.012),d.z)),5.)*mix(vec3(.96),mix(vec3(.40,.43,.52),vec3(.56,.45,.52),set*(1.-uNight)),max(DK(),set));
- o=vec4(air0*a+tame(mix(glowC(),warmC(),.30*exp(-r*14.)),.7)*g*max(DK(),set*.55)*(.040+.010*uMedB.w+.010*uBreath+.030*uAns.z)*T,a)*uVis;}`;
+ o=vec4(air0*a+tame(mix(glowC(),warmC(),.30*exp(-r*14.)),.7)*g*max(DK(),set*.55)*(.040+.010*uMedB.w+.010*uBreath+.030*uAns.z)*T*(1.-0.26*pairN()),a)*uVis;}`;
 
 // ---- The leviathan: something enormous, far behind everything, mostly air ----
 // uLvA: centre, length. uLvB: heading, strength, roll. uLvP: pitch.
