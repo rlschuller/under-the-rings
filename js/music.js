@@ -623,6 +623,8 @@ const LANTERN_ROOM = { name: 'lanterns', scale: [0, 2, 4, 6, 7, 9, 11], chords: 
   [4, [7, 2, 11, 6]],              // iii9
   [0, [4, 9, 2, 6]],               // I6/9#11
 ] };
+// Most of them are in the air by .672 and climb until .705.
+const SONG = [0.670, 0.686];
 // A great creature drifts away across the sky from here.
 const DEPARTURE = 0.80;
 
@@ -1498,6 +1500,7 @@ class Music {
       melody:  { next: t + (opening ? 5 : 6) + r() * 2, run: this._runMelody },
       loops:   { next: t + 2, run: this._runLoops },
       strings: { next: t + 24 + r() * 8, run: this._runStrings },
+      song:    { next: t + 1, sung: 0, run: this._runSong },
       ghost:   { next: t + (opening ? 60 : 30) + r() * 20, run: this._runGhost },
       aurora:  { next: t + 16, run: this._runAurora },
       surf:    { next: t + 0.5, run: this._runSurf },
@@ -1815,7 +1818,9 @@ class Music {
     let at = t + 1, last = 0;
     [74, 78, 76, 81, 79, 83, 86].forEach((target, i) => {
       if (at > chord.t1 - 3) return;
-      const list = this._pitches(at, target - 4, target + 4, true, 4).filter((p) => p !== last);
+      // Late ones already belong with the swell that leads into the next chord.
+      const ahead = at > chord.t1 - 7.5 ? this._chordAfter(chord).v : [];
+      const list = this._pitches(at, target - 4, target + 4, true, 4).filter((p) => p !== last && !ahead.some((q) => rubs(p, q) || rubs(p, q + 12)));
       if (list.length) {
         last = list[nearestIndex(list, target)];
         this._bell(at, last, lerp(0.19, 0.27, r()), (i % 2 ? 1 : -1) * lerp(0.2, 0.7, r()));
@@ -1823,6 +1828,23 @@ class Music {
       at += lerp(2.2, 4, r());
     });
     this._layers.melody.next = Math.max(this._layers.melody.next, t + 15);
+  }
+
+  /* While the lanterns climb, the ghosts of the piano answer twice. Elsewhere
+   * they come when they like; here they have an appointment. */
+  _runSong(t) {
+    const layer = this._layers.song, ghost = this._layers.ghost, p = this._phaseAt(t);
+    layer.next = t + 1;
+    if (p < 0.650 || p > 0.695) { layer.sung = 0; return; }
+    if (p < SONG[0]) { ghost.next = Math.max(ghost.next, t + 3); return; }
+    if (layer.sung >= 2 || p < SONG[layer.sung] || layer.sung && t + 4 < layer.free || !(this._spoken || []).length) return;
+    layer.sung++;
+    ghost.sure = true;
+    this._ghostEnd = 0;
+    this._runGhost(t);
+    layer.free = this._ghostEnd - 1;       // the second answer lets the first one finish
+    ghost.next = Math.max(ghost.next, t + 48);
+    this._layers.melody.next = Math.max(this._layers.melody.next, t + 13);
   }
 
   /* Something immense passes beneath the water: a very low voice that slides up
@@ -1976,10 +1998,13 @@ class Music {
     const total = cells.reduce((s, c) => s + c[1], 0);
     let at = t, beats = 0, last = null;
     const line = [];
+    // The first phrases after the eclipse stay in the middle of the keyboard.
+    const now = this._phaseAt(t), low = now >= ECLIPSE[RETURN] && now < 0.54;
+    const top = low ? Math.min(81, m.anchor + 9) : Math.min(88, m.anchor + 15);
     cells.forEach(([step, length], i) => {
       const long = length >= 2 || i === cells.length - 1;
-      const scale = this._pitches(at, m.anchor - 13, Math.min(88, m.anchor + 15), false, 3);
-      const ladder = long ? this._pitches(at, m.anchor - 13, Math.min(88, m.anchor + 15), true, 6) : scale;
+      const scale = this._pitches(at, m.anchor - 13, top, false, 3);
+      const ladder = long ? this._pitches(at, m.anchor - 13, top, true, 6) : scale;
       if (!ladder.length || !scale.length) return;
       // Walk the contour on the open scale, then settle long notes on the chord.
       const home = nearestIndex(scale, m.anchor + shift);
@@ -2069,6 +2094,7 @@ class Music {
       if (list[k] === last && list.length > 1) k += k ? -1 : 1;
       last = list[k];
       this._ghost(peak, last, lerp(0.5, 0.38, i / phrase.length), r() - 0.5);
+      this._ghostEnd = peak;
     });
   }
 
@@ -2338,6 +2364,14 @@ class Music {
     return true;
   }
 
+  /* How much felt the hammers wear, 0 to 1. None from the last of the day until
+   * the sun returns: the eclipse is played as it always was. */
+  _felt(p) {
+    if (p < 0.36) return 0.4 * (1 - smooth((p - 0.33) / 0.03));
+    if (p < ECLIPSE[RETURN]) return 0;
+    return lerp(1, 0.4, smooth((p - 0.56) / 0.04));
+  }
+
   /* When struck notes gather, each new one steps back a little, so a cascade
    * never grows brighter than a single note. Returns dB, 0 to -3. */
   _yield(t) {
@@ -2349,14 +2383,16 @@ class Music {
 
   /* Felt piano. The pedal changes with the harmony if the note would blur it. */
   _piano(t, midi, vel, pan) {
+    // High notes are struck with more felt, most of all just after the eclipse.
+    const felt = this._felt(this._phaseAt(t)) * clamp((midi - 71) / 10, 0, 1.2);
     const soft = vel > 0.48 ? 0.48 + (vel - 0.48) * 0.6 : vel;     // no note insists
     const less = this._yield(t);
-    const tone = this._filter('lowpass', (700 + 5000 * soft * soft + midi * 10) * (1 + less * 0.07), 0.2);
-    const gain = this._gain(Math.pow(soft, 1.5) * 1.05 * db(less));
+    const tone = this._filter('lowpass', (700 + 5000 * soft * soft + midi * 10) * (1 + less * 0.07) * (1 - 0.4 * felt), 0.2);
+    const gain = this._gain(Math.pow(soft, 1.5) * 1.05 * db(less - 2.5 * felt));
     const src = this._voice('piano', midi, t, [tone, gain], this._place(this._bus.piano, pan), null, gain.gain);
     // Stronger notes hold their first moment back by almost 2 dB, then let the
     // string sing as before, so nothing steps forward out of the haze.
-    const held = 2.7 * clamp((vel - 0.38) / 0.14, 0, 1), full = gain.gain.value * db(held * 0.36);
+    const hard = 2.7 * clamp((vel - 0.38) / 0.14, 0, 1), held = hard + 2.2 * felt, full = gain.gain.value * db(hard * 0.36);
     if (held > 0) {
       gain.gain.setValueAtTime(full * db(-held), t);
       gain.gain.setTargetAtTime(full, t + 0.09, 0.22);
