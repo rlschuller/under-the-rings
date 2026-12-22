@@ -87,11 +87,11 @@ void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=vec4(0);ret
  #define FA(I,J) texelFetch(uFa,ip+ivec2(I,J),0)
  #define FB(I,J) texelFetch(uFb,ip+ivec2(I,J),0).xyz
  vec4 A0=FA(0,0),A=A0,da[4]=vec4[4](FA(1,0)-A0,A0-FA(-1,0),FA(0,1)-A0,A0-FA(0,-1));vec3 B0=FB(0,0),sa=A0.xyz,sb=B0,db[4]=vec3[4](FB(1,0)-B0,B0-FB(-1,0),FB(0,1)-B0,B0-FB(0,-1)),c=vec3(0);
- float n=0.,f1=0.,big=.5*length(vec2(da[0].w+da[1].w,da[2].w+da[3].w)),far=1./(1.+max(big-.10,0.)*9.),steep=0.;
+ float n=0.,f1=0.,big=.5*length(vec2(da[0].w+da[1].w,da[2].w+da[3].w)),far=1./(1.+max(big-.10,0.)*9.),fray=smoothstep(.004,.030,big)*far,steep=0.;   // fray: where bands slide past each other their border breaks into small curls
  for(int i=0;i<4;i++){float la=length(da[i].xyz),lb=length(db[i]);steep=max(steep,max(max(la,lb),abs(da[i].w)));da[i]=vec4(da[i].xyz*min(1.,.22/max(la,1e-4)),clamp(da[i].w,-.30,.30));db[i]*=min(1.,.22/max(lb,1e-4));}
  int N=steep>STEEP?4:2;                                               // smooth gas needs only two points
  for(int k=0;k<N;k++){vec2 o=(k<2?vec2(.169,.506):vec2(.506,-.169))*((k&1)==0?1.:-1.);int X=o.x>0.?0:1,Z=o.y>0.?2:3;A=A0+da[X]*o.x+da[Z]*o.y;sa=A.xyz;sb=B0+db[X]*o.x+db[Z]*o.y;
-  float n_=TWO(1.1,0.),f_=TWO(vec3(1.4,7.,1.4),.3)*far,g_=TWO(vec3(2.,17.,2.),.7)*far,y=A.w+n_*.026+f_*.018;vec3 e_=ramp(y);
+  float n_=TWO(1.1,0.),f_=TWO(vec3(1.4,7.,1.4),.3)*far,g_=TWO(vec3(2.,17.,2.),.7)*far,y=A.w+n_*(.026+.006*fray)+f_*(.018+.018*fray)+g_*.010*fray;vec3 e_=ramp(y);
   e_=mix(e_,ramp(y+.11)*1.08,smoothstep(.0,.55,f_)*.55);           // fine streaks borrowed from the next band
   e_*=1.+g_*.55+n_*.30;
   float lace=1.-smoothstep(.0,.26,abs(f_+n_*.5));e_=mix(e_,e_*vec3(1.22,1.12,1.02)+.025,lace*.35*far*(1.-smoothstep(.3,.9,abs(mu))));c+=e_;n+=n_;f1+=f_;}
@@ -477,12 +477,10 @@ vec4 ringD(vec3 h,float r,float w,float da,vec3 axis){
  float gl=smoothstep(.18,.76,f.b+.42*d);
  T.a*=1.+d*(1.-T.a);T.rgb*=1.+vec3(.57,.76,.9)*d+vec3(.16,.19,.21)*gl;return T;}
 float moonShade(vec3 n,vec4 M){vec3 e=M.xyz-n;float s=dot(e,uSun);if(s<0.)return 1.;return .10+.90*smoothstep(M.w*.55,M.w*1.25,length(e-uSun*s));}
-// Wisps of ice above the bands, drawn out along them and drifting slowly round
-float highCloud(vec3 m,float px){float a=uTime*.0016,c=cos(a),s=sin(a);m.xz=vec2(c*m.x-s*m.z,s*m.x+c*m.z);vec3 w=texture(uN3,m*vec3(.55,.9,.55)+.2).yzw;
- float n=texture(uN3,m*vec3(.62,2.3,.62)+w*.10).x+.42*texture(uN3,m*vec3(1.5,6.2,1.5)+w*.16+.4).x+.22*texture(uN3,m*vec3(3.4,13.,3.4)+w*.2).x*smoothstep(.02,.006,px);return smoothstep(.10,.52,n);}
 // rgb is premultiplied light, a is coverage; body is how much of that is the planet rather than ring.
 // How far a point n of the limb lies on our side of the ring plane (1) or below it, where the near rings pass in front (-1). It knows nothing of ringlets, so what follows it stays whole.
 float above(vec3 n){return dot(n,uRingN)*(dot(uPl,uRingN)<0.?1.:-1.);}
+vec3 gasT;                                                              // the gas under this ray, kept for the tint of the day air
 vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.70)return vec4(0);vec3 C=uPl*PD;float b=dot(d,C),q=b*b-(PD*PD-PR*PR);
  float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
  vec4 M1=moonlet(RM,.020,uOrbit.x),M2=moonlet(RO,.021,uOrbit.y);M2.xyz=normalize(M2.xyz+uRingN*RO*.25*cos(uOrbit.y-4.189))*RO; /* the outer moon's path is tipped: near us it crosses the giant's face, well clear of the arch */float sN=dot(uRingN,uSun);
@@ -505,23 +503,31 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7){float sa=ringD(n+uSun*st,r,.020+.035*(1.-mu),.015,M1.xyz).a;li*=1.-mix(.34,.94,smoothstep(.05,.62,mu))*(1.-pow(1.-min(sa,1.),1.8))*smoothstep(.01,.08,abs(sN));}}
   li*=moonShade(n,M1)*moonShade(n,M2);
   vec3 al=t.rgb;
-  // Depth: the gas stands in relief to the light, thin ice cloud rides above it with its shadow a step behind, and haze thickens toward the limb
-  vec3 g1=normalize(cross(uRingN,F)),g3=cross(g1,uRingN);float hc=0.,hs=0.;vec2 Ls=vec2(dot(uSun,R),dot(uSun,U));
-  if(uAtm>0.){float lb=max(log2(uPx*2.06*ts),0.)+2.;vec3 k3=vec3(.30,.50,.20);float up=dot(al,k3);al*=1.+uAtm*clamp((up-dot(textureLod(uGiant,uv+Ls*.0075,lb).rgb,k3))*.85,-.30,.26);
-   vec3 sh=uSun-n*nl;hc=highCloud(vec3(dot(n,g1),dot(n,uRingN),dot(n,g3)),uPx*PD);vec3 n2=n+sh*.045;hs=highCloud(vec3(dot(n2,g1),dot(n2,uRingN),dot(n2,g3)),uPx*PD);al*=1.-uAtm*.34*hs*(1.-hc);
-   al=mix(al,vec3(.74,.70,.66),uAtm*hc*.40);}vec3 c=al*li*mix(vec3(1.10,.42,.26),vec3(1.),smoothstep(-.04,.42,nl));c*=.30+.70*pow(mu,.55);
+  // Depth: pale gas rides high and drops a soft shadow, longer as the sun gets lower; dark gas lies deep, seen through more air
+  const vec3 K=vec3(.30,.50,.20);float day=smoothstep(-.06,.22,nl),lb=max(log2(ts*.0085),0.);vec4 B=textureLod(uGiant,uv,lb);vec2 Ls=vec2(dot(uSun,R),dot(uSun,U));
+  float hB=dot(B.rgb,K),h0=dot(al,K),hU=dot(textureLod(uGiant,uv+Ls*mix(.028,.014,smoothstep(.05,.75,nl)),lb-.7).rgb,K),deep=1.-smoothstep(.08,.46,h0),high=smoothstep(.40,.72,hB);
+  al=max(al+(al-B.rgb)*.12*high,0.)/(1.+.05*high);
+  al*=1.-vec3(.74,.92,.94)*clamp((hU-hB)*1.6,0.,.40)*day;al*=1.+clamp((hB-hU)*.60,0.,.14)*day;
+  al=mix(al,B.rgb*vec3(.86,.96,1.06)+vec3(.010,.026,.034),deep*.22+.08);
+  al=max(mix(vec3(dot(al,K)),al,1.14+.24*uNoon),0.)*1.02;
+  vec3 c=al*li*mix(vec3(1.10,.42,.26),vec3(1.),smoothstep(-.04,.42,nl));c*=.30+.70*pow(mu,.55);
+  float hb=pow(1.-min(mu,1.),1.7);c=mix(c,(vec3(.40,.54,.60)+al*.35)*li,hb*mix(.03,.36,rim));            // a veil of haze over everything, thicker toward the limb
   float fr=pow(1.-min(mu,1.),3.2);c+=mix(vec3(.10,.34,.42),vec3(.30,.62,.70),li)*fr*smoothstep(-.22,.55,nl)*.62*rim;
-  if(uAtm>0.){float hb=pow(1.-min(mu,1.),1.9);c=mix(c,(vec3(.34,.44,.48)+al*.25)*li,uAtm*hb*mix(.30,.62,rim));                                // haze gathers toward the limb
-   c+=vec3(.62,.24,.13)*(.35+dot(al,vec3(.4)))*exp(-sq((nl-.03)/.115))*(.25+.75*mu)*uAtm*.050*(1.-uEcl);}                         // and glows where day ends
-  c+=al*(uAmb*vec3(.50,.45,.50)+uAnti*.10*max(-n.y,0.))*uNoon*(.35+.65*mu); // the bright day sky fills its shaded side
+  c+=vec3(.60,.20,.14)*(.25+hB)*exp(-sq((nl-.02)/.13))*(.3+.7*mu)*.044*(1.-uEcl)*(1.-uNoon);              // and a rose line where day ends
+  {vec3 am=uAmb*vec3(.50,.45,.50);c+=al*(mix(am,vec3(dot(am,K))*vec3(1.22,.98,.99),.60)*1.38+uAnti*.10*max(-n.y,0.))*uNoon*(.35+.65*mu);} // the bright day sky fills its shaded side
   float nt=1.-smoothstep(-.18,.16,nl);                               // night side
   vec3 ec=mix(vec3(.95,.26,.09),vec3(.24,.52,.80),smoothstep(-.35,.25,n.y+.35*sin(uv.x*9.)));
-  c+=al*vec3(.030,.058,.080)*(.35+.65*mu)*(1.+.25*uBreath)+ec*t.a*nt*(.095+.03*uPulse)*(.3+.7*mu);
+  // By night: blue-green depths, a little light from the curtains overhead, and silent warmth far down that swells and fades over many seconds
+  vec3 na=mix(vec3(dot(al,K)),al,.66);
+  c+=na*mix(vec3(.027,.062,.086),vec3(.072,.036,.052),.85*uEcl)*(.35+.65*mu)*(1.+.25*uBreath)+(vec3(.0008,.0026,.0056)*mu+na*vec3(.006,.040,.042)*uAur*(.25+.75*smoothstep(-.5,.9,n.y)))*nt*dark*(1.-uEcl);
+  c+=ec*vec3(1.05,1.20,1.10)*mix(t.a,B.a,.65)*(.55+1.5*hB)*nt*(.095+.03*uPulse)*(.3+.7*mu);
   float cs=max(dot(d,uSun),0.);if(cs>.15)c+=mix(vec3(1.,.30,.13),vec3(1.,.74,.50),pow(cs,12.))*(pow(1.-min(mu,1.),7.)*1.5+pow(1.-min(mu,1.),2.6)*.42*smoothstep(-.75,.35,nl)*(1.-uEcl))*pow(cs,7.); // light bent round the limb
   float co=acos(clamp(dot(n,uRingN),-1.,1.));if(co<.78&&nt*dark>.001){vec3 e1=normalize(cross(uRingN,F)),e2=cross(e1,uRingN);float ph=atan(dot(n,e1),dot(n,e2))/6.2831853; // only round the pole
-  float cn=textureLod(uN2,vec2(ph,uTime*.0006),1.).r-.5,rays=textureLod(uN2,vec2(ph*3.,.3+uTime*.0011),1.).g;float ov=exp(-sq((co-.33-cn*.22)/.034))+.30*exp(-sq((co-.27-cn*.3)/.09));
-  c+=mix(vec3(.06,.75,.62),vec3(.45,.20,.75),smoothstep(.40,.62,rays))*ov*(.35+1.3*smoothstep(.35,.7,rays))*nt*.15*dark;}
-  pc=c;pa=smoothstep(0.,uPx*1.5+.030*low,-off)*(1.-.34*low);} // the bright air lies thicker over its foot: there the edge is soft and pale
+  float cn=textureLod(uN2,vec2(ph,uTime*.0006),3.).r-.5,l=log2(uPx*PD/PR*float(textureSize(uN2,0).x)/(6.2831853*max(sin(co),.05)*max(mu,.3))),x=co-.36-cn*.16; // a crown: crisp foot, fine rays leaning toward the pole
+  float ra=textureLod(uN2,vec2(ph*3.,.3+uTime*.0008),max(l+1.6,0.)).g*.55+textureLod(uN2,vec2(ph*8.,.7-uTime*.0011),max(l+3.,0.)).g*.45,part=.30+.70*smoothstep(.36,.62,textureLod(uN2,vec2(ph*2.,.1+uTime*.0009),3.).g);ra=smoothstep(.34,.66,ra);
+  float foot=exp(-sq(x/(x>0.?.012:.022))),tail=x<0.?exp(x/(.035+.075*ra))*(1.-exp(x/.010)):0.;
+  c+=(vec3(.07,.80,.62)*foot*(.55+.6*ra)+mix(vec3(.10,.62,.66),vec3(.42,.22,.78),smoothstep(0.,.07,-x))*tail*(.16+1.5*ra)+al*vec3(.05,.50,.46)*exp(-sq(x/.18))*.35)*part*nt*.19*dark;}
+  gasT=t.rgb;pc=c;pa=smoothstep(0.,uPx*1.5+.022*low,-off)*(1.-.30*low);} // the bright air lies thicker over its foot: there the edge is soft and pale
 
  float ta=1.-(1.-pa)*(1.-ring.a);vec4 res=tr<tp?vec4(ring.rgb+pc*pa*(1.-ring.a),ta):vec4(ring.rgb*(1.-pa)+pc*pa,ta);
  body=pa*(tr<tp?1.-ring.a:1.);
@@ -605,8 +611,8 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  float bead=4.*open*(1.-open);if(bead>.001){vec3 sp=normalize(uSun-uPl*dot(uSun,uPl)+1e-6);float sa=max(PA,acos(clamp(dot(uSun,uPl),-1.,1.)));vec3 P=uPl*cos(sa)+sp*sin(sa);float a=length(d-P); /* the glow stays on the sun until the limb takes it */ far+=vec3(1.,.90,.76)*bead*(exp(-a*a*9000.)*9.+exp(-a*34.)*.8+exp(-a*10.)*.09);}
  float oc=mix(mix(.16+.24*uAft,.86,uNoon)*body+mix(.34+.16*uAft,.64,uNoon)*(g.a-body),.90*body+.78*(g.a-body),dark)*hz;vec3 bb=base;
  if(body>.0&&dark<.99){ // by day the planet is a ghost that tints the air in front of it, bands and all
-  float b=dot(d,uPl)*PD,q=b*b-(PD*PD-PR*PR);vec3 n=(d*(b-sqrt(max(q,0.)))-uPl*PD)/PR,R,U,F;discBasis(R,U,F);vec3 t=textureLod(uGiant,vec2(dot(n,R),dot(n,U))/2.04+.5,clamp(log2(uPx*2.06*float(textureSize(uGiant,0).x))-.25,0.,5.)).rgb;
-  t=max(mix(vec3(dot(t,vec3(.33))),t,1.+.45*uAft)*mix(vec3(1.),vec3(1.16,1.,.86),uAft),0.);float mu=max(dot(n,-d),0.);bb*=mix(vec3(1),.30+1.38*t*vec3(1.06,.98,.94),body*hz*(1.-dark)*(.45+.5*mu));}
+  float b=dot(d,uPl)*PD,q=b*b-(PD*PD-PR*PR);vec3 n=(d*(b-sqrt(max(q,0.)))-uPl*PD)/PR,t=gasT;bb=mix(bb,vec3(dot(bb,vec3(.30,.50,.20)))*vec3(1.12,.98,1.02),.40*uNoon*body);
+  t=max(mix(vec3(dot(t,vec3(.33))),t,1.+.45*uAft+.30*uNoon*(1.-uAft))*mix(vec3(1.),vec3(1.16,1.,.86),uAft),0.);float mu=max(dot(n,-d),0.);bb*=mix(vec3(1),.30+1.38*t*vec3(1.06,.98,.94),body*hz*(1.-dark)*(.45+.5*mu));}
  vec3 col=far+bb*(1.-clamp(oc,0.,.92));
  for(int i=0;i<3;i++){float k=uMetA[i].w;if(k<=0.||k>=1.)continue;vec3 A=uMetA[i].xyz,B=uMetB[i].xyz;float h=k*1.25,l=max(h-.38,0.);
   vec3 P=mix(A,B,h),Q=mix(A,B,l),e=P-Q;float u=clamp(dot(d-Q,e)/max(dot(e,e),1e-6),0.,1.);float r=length(d-Q-e*u);float w=max(uPx*.8,.0007);
