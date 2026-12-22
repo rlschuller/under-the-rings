@@ -1,10 +1,10 @@
 # Under the rings
 
-A quiet place to rest your mind: an alien ocean beneath a ringed planet, with drifting sky jellyfish, a broken stone portal, eclipses and auroras. A full day passes in 16 minutes, with calm ambient music composed as you listen.
+A chill 3D scene that I made with Opus 5.6 and Astra 6.3.
 
-**[Open it in your browser](https://rlschuller.github.io/space-chill/)**
+**[Open it in your browser](https://rlschuller.github.io/under-the-rings/)**
 
-[![A ringed planet above a calm ocean, with a broken stone portal and a sky jellyfish](screenshot.jpg)](https://rlschuller.github.io/space-chill/)
+[![A ringed planet above a calm ocean, with a broken stone portal and a sky jellyfish](screenshot.jpg)](https://rlschuller.github.io/under-the-rings/)
 
 ## Controls
 
