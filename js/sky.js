@@ -356,7 +356,7 @@ void main(){float s=vA.x,z=max(vA.y,0.),t=uTime,fw=log2(max(fwidth(s),1e-6)*1024
  float up=exp(-pow(z/len,1.35)*2.1)*(1.-smoothstep(.70,1.,z)),hs=.030+.075*b*b+.05*(1.-ra);                 // a clear lower edge, soft upward
  float e=smoothstep(0.,hs,z)*(up*(.16+1.25*ry)+(G?.34:.46)*(.55+.45*fi)*exp(-z*11.));
  vec3 k=mix(vec3(.10,.66,.46),vec3(.10,.42,.60),smoothstep(.08,.36,z));k=mix(k,vec3(.40,.20,.52),smoothstep(.28,.72,z));k=mix(k,vec3(.62,.24,.40),(1.-smoothstep(.0,.055,z))*.45);
- o=vec4(k*e*max(vA.z,0.)*(G?1.32:uAur*.80)*mix(1.,.25+1.1*ra,vD),0.);}`;
+ o=vec4(k*e*max(vA.z,0.)*(G?1.122:uAur*0.680)*mix(1.,.25+1.1*ra,vD),0.);}`;
 // The great curtain close up: thin sheets, a crisp lower border with a rose hem, and fine rays of many heights that drift along the folds.
 SH.aurG = `in vec4 vA;in float vI,vD;out vec4 o;uniform float uTime;
 float h2(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -369,7 +369,7 @@ void main(){float s=vA.x,z=max(vA.y,0.),t=uTime,w=fwidth(s);
  float so=n2(s*1.3+t*.03,t*.03+80.,w),lo=smoothstep(0.,max(.05+.17*so*so+.03*M,4.*fwidth(z)),z);
  float up=exp(-pow(z/len,1.20)*1.8)*(1.-smoothstep(.70,1.,z)),e=lo*lo*(up*ry+.30*b*exp(-z*8.));
  vec3 k=mix(vec3(.12,.70,.42),vec3(.08,.47,.54),smoothstep(.10,.34,z));k=mix(k,vec3(.13,.26,.62),smoothstep(.20,.46,z));k=mix(k,vec3(.40,.18,.60),smoothstep(.32,.68,z));k=mix(k,vec3(.44,.24,.42),(1.-smoothstep(.02,.10,z))*.42*b);
- o=vec4(k*e*max(vA.z,0.)*1.52,0.);}`;
+ o=vec4(k*e*max(vA.z,0.)*1.292,0.);}`;
 class Aurora {
   constructor() {
     const gl = GLX.gl; this.line = GLX.target(GLX.tex(AUR.N, AUR.C * 2, { nearest: true })); this.own = GLX.target(GLX.tex(AUR.w, AUR.h, { mips: true }));
@@ -542,12 +542,13 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   float ra=textureLod(uN2,vec2(ph*3.,.3+uTime*.0008),max(l+1.6,0.)).g*.55+textureLod(uN2,vec2(ph*8.,.7-uTime*.0011),max(l+3.,0.)).g*.45,part=.30+.70*smoothstep(.36,.62,textureLod(uN2,vec2(ph*2.,.1+uTime*.0009),3.).g);ra=smoothstep(.34,.66,ra);
   float foot=exp(-sq(x/(x>0.?.012:.022))),tail=x<0.?exp(x/(.035+.075*ra))*(1.-exp(x/.010)):0.;
   c+=(vec3(.07,.80,.62)*foot*(.55+.6*ra)+mix(vec3(.10,.62,.66),vec3(.42,.22,.78),smoothstep(0.,.07,-x))*tail*(.16+1.5*ra)+al*vec3(.05,.50,.46)*exp(-sq(x/.18))*.35)*part*nt*.19*dark;}
+  float ns=uNight*(1.-uEcl);c=mix(c*(1.-0.10*ns)/(1.+0.70*ns*max(dot(c,K),0.)),vec3(.008,.018,.028),0.07*ns); // by night it lies behind more air: the pale gas shines less, the deep gas is less black
   gasT=t.rgb;pc=c;pa=smoothstep(0.,uPx*1.5+.022*low,-off)*(1.-.30*low);} // the bright air lies thicker over its foot: there the edge is soft and pale
 
  float ta=1.-(1.-pa)*(1.-ring.a);vec4 res=tr<tp?vec4(ring.rgb+pc*pa*(1.-ring.a),ta):vec4(ring.rgb*(1.-pa)+pc*pa,ta);
  body=pa*(tr<tp?1.-ring.a:1.);
  for(int i=0;i<2;i++){vec4 M=i==0?M1:M2;vec3 P=C+M.xyz*PR;float L=length(P);P/=L;float rr=M.w*PR/L,a=length(d-P);if(a<rr*1.3){float A=1.-smoothstep(rr-uPx*.8,rr+uPx*.8,a);if(tp<L)A*=1.-pa;if(i==1&&tr>0.&&tr<L)A*=1.-ring.a;A*=smoothstep(.05,.24,d.y); // low ones dissolve in the haze
-  vec3 n=normalize((d-P)/rr-d*sqrt(max(1.-a*a/(rr*rr),0.)));res=mix(res,vec4(vec3(.78,.66,.56)*(smoothstep(-.05,.9,dot(n,uSun))*.9+.075)+uMid*(i==1?.42:.72)*(1.-dark),1.),A);}}
+  vec3 n=normalize((d-P)/rr-d*sqrt(max(1.-a*a/(rr*rr),0.)));res=mix(res,vec4(vec3(.78,.66,.56)*(1.-vec3(.50,.44,.36)*uNight*(1.-uEcl))*(smoothstep(-.05,.9,dot(n,uSun))*.9+.075)+uMid*(i==1?.42:.72)*(1.-dark),1.),A);}}
  return res;}
 // Pixel footprint in cloud-plane units, without derivatives so the panorama and the view behave alike.
 float cloudPx(vec3 d){float y=d.y+.14;return uPx*(1./y+length(d.xz)/(y*y));}
