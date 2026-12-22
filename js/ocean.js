@@ -115,7 +115,7 @@ const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${nig
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
- if(b<1.+px*2.){vec2 u=q/max(b,1.)*min(b,.995);float z=sqrt(max(1.-dot(u,u),0.));vec3 c=textureLod(uGiant,u/2.04+.5,clamp(log2(px*565.)-.2,0.,6.)).rgb;
+ if(b<1.+px*2.){vec2 u=q/max(b,1.)*min(b,.995);float z=sqrt(max(1.-dot(u,u),0.));vec3 c=textureLod(uGiant,u/2.04+.5,clamp(log2(px*.49*float(textureSize(uGiant,0).x))-.2,0.,6.)).rgb;
   float li=.20+.80*smoothstep(-.75,.95,dot(vec3(u,z),vec3(-.35,-.45,.82)));   // lit from the eye above
   c=c*li*(.35+.65*pow(z,.6))+vec3(.05,.22,.27)*pow(1.-z,2.6)*.8;g=vec4(c,1.)*smoothstep(1.+px*1.6,1.-px*1.6,b);}
  if(r>1.2&&r<2.7){float w=px*mix(1.,1./so,abs(q.y)/so/r);t=textureLod(uRing,vec2((r-1.2)/1.5,.5),clamp(log2(max(w,1e-5)*1365.)+.2,0.,10.));

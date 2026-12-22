@@ -55,7 +55,7 @@ class World {
     this.neb = bake(SH.full, SH.nebula, GLX.tex(3072, 1536, { wrapS: R }), { uN3: this.n3 });
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
-    this.giant = GLX.target(GLX.tex(1152, 1152, { mips: true })); this.giants = [0, 1, 2].map(() => GLX.target(GLX.tex(1152, 1152))); // the visible face, see SH.giant
+    this.giant = null; // the visible face, see drawGiant
     this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.veils = [0, 1, 2].map(() => GLX.target(GLX.tex(2816, 576, { wrapS: R }))); this.skyStrip = -1;
     this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
@@ -269,10 +269,15 @@ class World {
   }
   // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
   meltSky(whole, rest) {
-    for (const [S, t, n] of [[this.giants, this.giant, 4], [this.veils, this.veil, 8]]) {
+    { const S = this.veils, t = this.veil, n = 8;
       GLX.bind(t); GLX.use(this.pr.melt, { uA: S[0], uB: S[1], uK: whole || (this.skyStrip % n + (this.eco && !rest ? .5 : 1)) / n }); GLX.tri();
     }
-    GLX.mips(this.giant.texs[0]);
+  }
+  // The face is drawn whole for every frame, at about the size it is seen: its finest swirls move, and any mix of two moments would soften them now and then.
+  sizeGiant(px) {
+    const want = (this.eco ? 1.1 : 1.25) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
+    if (!this.giant || this.giant.w !== n) { GLX.free(this.giant); this.giant = GLX.target(GLX.tex(n, n, { mips: true })); this.giantNew = true; }
+    return this.giant;
   }
   renderPano(env) {
     const gl = this.gl, all = this.frame < 3 || Math.abs(this.phase - this.panoPhase) > .002, q = this.panoN++ % 4;
@@ -565,7 +570,7 @@ class World {
     const env = {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
-      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.giant, uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.panoT,
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.panoT,
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
@@ -578,22 +583,26 @@ class World {
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
     const rest = this.eco && (this.frame & 1) && !jump && !(this.bankWait > 0); if (!rest) this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
+    {   // Each frame settles into the image of the past fifth of a second, so folds finer than a pixel fade over instead of sparkling.
+      const k = jump || this.giantNew || !dt ? 1 : 1 - Math.exp(-dt * 6);
+      GLX.bind(this.giant); if (k < 1) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, k); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
+      GLX.use(pr.giant, env, this.weather.env); GLX.tri(); gl.disable(gl.BLEND); GLX.mips(this.giant.texs[0]); this.giantNew = false;
+    }
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
     if (!rest && (jump || !this.skyStrip)) this.curtain.bend(env);
     if (!rest) {
     gl.enable(gl.SCISSOR_TEST);
-    for (const [p, S, n] of [[pr.giant, this.giants, 4], [pr.veil, this.veils, 8]]) {
+    { const p = pr.veil, S = this.veils, n = 8;
       if (!jump && this.skyStrip % n === 0) S.push(S.shift()); const t = S[2];   // S: from, to, next
-      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); if (p === pr.veil && Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); continue; } // no veil by day
-      GLX.use(p, env, this.weather.env); GLX.tri();
-      if (p === pr.veil) this.curtain.draw(env);
+      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); if (Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // no veil by day
+      else { GLX.use(p, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
     }
     if (env.uBank > .002) { // a strip a frame; after a jump in time a quarter a frame, and the clouds wait until the map is whole
       if (jump) { this.bankN = -1; this.bankWait = 4; }
       const n = this.bankWait > 0 ? 8 : 1; this.bankN = (this.bankN + 1) % (32 / n); GLX.bind(this.bankT); gl.scissor(this.bankN * 64 * n, 0, 64 * n, 640); GLX.use(pr.bank, env); GLX.tri();
       if (n > 1 && --this.bankWait > 0) env.uBank = 0; else if (n > 1) this.bankN = 31;
     }
-    gl.disable(gl.SCISSOR_TEST); if (jump) { for (const S of [this.giants, this.veils]) { GLX.bind(S[1]); GLX.use(pr.melt, { uA: S[2], uB: S[2], uK: 1 }); GLX.tri(); } this.skyStrip = 7; } // the melt starts again from two equal sheets
+    gl.disable(gl.SCISSOR_TEST); if (jump) { const S = this.veils; GLX.bind(S[1]); GLX.use(pr.melt, { uA: S[2], uB: S[2], uK: 1 }); GLX.tri(); this.skyStrip = 7; } // the melt starts again from two equal sheets
     this.meltSky(jump ? 1 : 0, rest);
     this.renderPano(env);
     } else this.meltSky(0, rest);
