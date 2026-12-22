@@ -17,6 +17,24 @@ void main(){vec2 q=(vUv-uCtr)*vec2(uAsp,1.);vec2 w=vec2(texture(uN2,q*.22+vec2(u
  float g=dot(a,vec3(.3,.45,.25));a=mix(a,vec3(g),1.-exp(-uDt*.22)); // old light goes pearly, never neon
  a=mix(a,vec3(g),smoothstep(.55,1.,(max(a.r,max(a.g,a.b))-min(a.r,min(a.g,a.b)))/max(max(a.r,max(a.g,a.b)),1e-4))*.5);
  vec3 b=textureLod(uT,vUv,0.).rgb;b/=1.+max(b.r,max(b.g,b.b))*.35;o=vec4(a+b*(1.-exp(-uDt*.36)),1.);}`;
+// From the scene's own resolution to the canvas. Twelve texels weighted by a round kernel that stretches along edges, so points stay round and
+// thin lines unbroken; never brighter or darker than the texels around it. After a change of resolution the last frame of the old one
+// is turned with the camera and dissolves away.
+SH.upres = `in vec2 vUv;out vec4 o;uniform sampler2D uT,uHeld;uniform vec3 uR,uU,uF,uHR,uHU,uHF;uniform vec2 uTan,uHTan;uniform float uHeldK;uniform vec2 uOut;
+float lm(vec3 c){return dot(c,vec3(.3,.55,.15));}
+vec3 up(sampler2D T,vec2 uv){ivec2 n=textureSize(T,0);vec2 p=uv*vec2(n)-.5;if(n==ivec2(uOut))return textureLod(T,uv,0.).rgb;
+ vec2 b=floor(p),f=p-b;ivec2 i=ivec2(b);vec3 c[12];float l[12];vec2 q[12];
+ for(int k=0;k<12;k++){ivec2 g=k<4?ivec2(k&1,k>>1):k<6?ivec2(k-4,-1):k<8?ivec2(k-6,2):k<10?ivec2(-1,k-8):ivec2(2,k-10);
+  vec3 x=texelFetch(T,clamp(i+g,ivec2(0),n-1),0).rgb;x=min(max(x,0.),vec3(300.));x/=1.+max(x.r,max(x.g,x.b));c[k]=x;l[k]=lm(x);q[k]=vec2(g)-f;}
+ // the way brightness runs here, from the texels on either side
+ vec2 gr=mix(mix(vec2(l[1]-l[8],l[2]-l[4]),vec2(l[10]-l[0],l[3]-l[5]),f.x),mix(vec2(l[3]-l[9],l[6]-l[0]),vec2(l[11]-l[2],l[7]-l[1]),f.x),f.y);
+ float lo=min(min(l[0],l[1]),min(l[2],l[3])),hi=max(max(l[0],l[1]),max(l[2],l[3])),gl=length(gr),e=smoothstep(.10,.5,gl/(hi+lo+.02));vec2 a=gl>1e-5?gr/gl:vec2(1.,0.),t=vec2(-a.y,a.x);
+ vec3 s=vec3(0),mn=min(min(c[0],c[1]),min(c[2],c[3])),mx=max(max(c[0],c[1]),max(c[2],c[3]));float W=0.;
+ for(int k=0;k<12;k++){float u=dot(q[k],a)*(1.+.12*e),v=dot(q[k],t)*(1.-.35*e),r=u*u+v*v,z=max(0.,1.-r*.25);z*=z;float w=(1.-r*1.06)*z*z;s+=c[k]*w;W+=w;}
+ s=clamp(s/W,mn,mx);return s/max(1.-max(s.r,max(s.g,s.b)),.003);}
+void main(){vec3 c=up(uT,vUv);if(uHeldK>0.){vec2 p=vUv*2.-1.;vec3 d=uF+uR*p.x*uTan.x+uU*p.y*uTan.y;float z=max(dot(d,uHF),1e-3);vec2 h=vec2(dot(d,uHR),dot(d,uHU))/z/uHTan*.5+.5;
+  vec2 g=smoothstep(vec2(-.002),vec2(.0),min(h,1.-h));c=mix(c,up(uHeld,clamp(h,0.,1.)),uHeldK*g.x*g.y);}
+ o=vec4(c,1.);}`;
 SH.final = HASH + `in vec2 vUv;out vec4 o;uniform sampler2D uT,uBloom,uEcho,uN2;uniform float uTime,uExpo,uFade,uDream,uBreath,uHue,uStill;uniform vec2 uRes;
 vec3 tm(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){vec2 c=vUv-.5;float r=dot(c,c),as=uRes.x/uRes.y;

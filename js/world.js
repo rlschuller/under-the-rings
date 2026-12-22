@@ -5,7 +5,7 @@ class World {
     this.canvas = canvas;
     const gl = this.gl = GLX.init(canvas);
     if (!gl) throw new Error("This piece needs WebGL2 with floating-point render targets.");
-    this.scale = 1; this.maxPixels = 3.2e6;
+    this.scale = 1; this.maxPixels = 3.2e6; this.eco = 0; this.heldK = 0;
     this.phase = 0.385; this.time = 40; this.frame = 0;
     this.yaw = 0; this.pitch = this.pitch0 = 0.20; this.vfov = this.vfov0 = 0.86;
     this.pulse = 0; this.bass = 0; this.level = 0; this.whole = this.wholeT = 0;
@@ -24,12 +24,12 @@ class World {
       gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
-      down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final),
+      down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
     };
   }
   static sources() {
     const list = []; World.prototype.programs((n, v, f) => { list.push([v, f]); });
-    for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine"]) if (SH[k]) list.push([SH.full, SH[k]]);
+    for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine", "sculpt"]) if (SH[k]) list.push([SH.full, SH[k]]);
     list.push([SH.aurV, SH.aurF]);
     return list;
   }
@@ -147,7 +147,8 @@ class World {
     }
     for (const f of this.far) if ((f[2] += dt) > 14) f[3] = 0;
     // Fixed-rate chemistry: 150 steps a second whatever the frame rate, never more than 6 in one frame.
-    if (!warm) this.rdAcc = Math.min(6, this.rdAcc + dt * 150);
+    if (!warm) this.rdAcc = Math.min(6, this.rdAcc + dt * (this.eco ? 75 : 150));
+    if (!warm && this.eco && !(this.frame & 1)) return; // eco: chemistry and sky take turns
     let k = warm || Math.floor(this.rdAcc); if (!warm) this.rdAcc -= k; if (!k) return;
     while (k-- > 0) {
       this.rdClock += 1 / 150; const uSeed = new Float32Array(12);
@@ -380,16 +381,22 @@ class World {
     World.MONUMENTS[0].pos = w / h < 1 ? [-117, -1, -609] : [-205, -1, -430]; // tall screens: bring the whole arch into frame
     // The canvas, bloom and echoes keep the full size, so that adapting the scene's resolution never changes the light.
     if (W !== this.outW || H !== this.outH) {
+      GLX.free(this.held); GLX.free(this.full); this.held = this.full = null; this.w = 0; // a new window is a new picture: nothing to dissolve from
       this.outW = W; this.outH = H; this.canvas.width = W; this.canvas.height = H;
       [...(this.bloom || []), ...(this.echo || [])].forEach(t => GLX.free(t));
       this.bloom = []; for (let i = 0, bw = W >> 1, bh = H >> 1; i < 7 && bh > 4; i++, bw >>= 1, bh >>= 1) this.bloom.push(GLX.target(GLX.tex(bw, bh)));
       this.echo = [0, 1].map(() => GLX.target(GLX.tex(Math.max(8, W >> 2), Math.max(8, H >> 2))));
       for (const e of this.echo) { GLX.bind(e); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     }
-    if (w === this.w && h === this.h) return;
-    this.w = w; this.h = h; [this.scene, this.hdr, this.refl, this.reflB].forEach(t => GLX.free(t));
-    this.scene = GLX.msaa(w, h); this.hdr = GLX.target(GLX.tex(w, h));
-    this.refl = GLX.target(GLX.tex(w >> 1, h >> 1, { mips: true }), true); this.reflB = GLX.target(GLX.tex(w >> 1, 512));
+    const eco = this.eco; if (w === this.w && h === this.h && eco === this.ecoNow) return;
+    if (this.w && this.hdr && this.hdrCam) {
+      const mid = this.heldK > 0 && this.full; // still dissolving from the last change: go on from exactly what is on screen
+      GLX.free(this.held); this.held = mid || this.hdr; this.held.cam = this.hdrCam; this.heldK = 1; if (mid) this.full = null; else this.hdr = null;
+    } // the old picture stays a moment, see SH.upres
+    this.w = w; this.h = h; this.ecoNow = eco; [this.scene, this.hdr, this.refl, this.reflB].forEach(t => GLX.free(t));
+    const rq = eco ? .36 : .5, rw = Math.round(w * rq), rh = Math.round(h * rq);
+    this.scene = GLX.msaa(w, h, eco ? 2 : 4); this.hdr = GLX.target(GLX.tex(w, h));
+    this.refl = GLX.target(GLX.tex(rw, rh, { mips: true }), true); this.reflB = GLX.target(GLX.tex(rw, 512));
   }
 
   // --- sun, palette, camera ---
@@ -454,7 +461,7 @@ class World {
 
   // Alpha-blended, far to near; inside one body: far tentacles, far wall, organs, veils, near wall, near tentacles.
   creatures(env, flip) {
-    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx, uPxR: env.uPx * (flip > 0 ? this.h : this.refl.h) / 900 };
+    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx, uPxR: flip > 0 ? 2 * this.cam.tan[1] / 900 : env.uPx * this.refl.h / 900 };
     const mesh = (p, g, n, ...u) => {
       GLX.use(p, env, base, { uGridN: g.dim }, ...u); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b);
       n ? gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n) : gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
@@ -487,15 +494,14 @@ class World {
     const gl = this.gl, w = flip > 0 ? this.w : this.refl.w, h = flip > 0 ? this.h : this.refl.h, m = env.uVP; // the mirrored pass has its own projection
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
     for (const s of World.MONUMENTS) {
-      let x0 = 9, x1 = -9, y0 = 9, y1 = -9, near = 0; const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const c = Math.cos(s.yaw), n = Math.sin(s.yaw), P = [], put = (X, Y, W) => { x0 = Math.min(x0, X / W); x1 = Math.max(x1, X / W); y0 = Math.min(y0, Y / W); y1 = Math.max(y1, Y / W); };
       for (let i = 0; i < 8; i++) {
         const a = i & 1 ? s.half[0] : -s.half[0], b = i & 2 ? s.top : -4, d = i & 4 ? s.half[1] : -s.half[1];
         const X = s.pos[0] + c * a + n * d, Y = b * flip, Z = s.pos[2] - n * a + c * d, W = m[3] * X + m[7] * Y + m[11] * Z + m[15];
-        if (W < 1) { near++; continue; }
-        const px = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / W, py = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / W;
-        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+        const q = P[i] = [m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], W]; if (W >= 1) put(...q);
       }
-      if (near === 8) continue; if (near) { x0 = y0 = -1; x1 = y1 = 1; }
+      // Edges that pass the viewer are cut where they leave the view, so something behind or beside us costs nothing.
+      for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) { const p = P[i], q = P[i | b]; if (p[2] < 1 !== q[2] < 1) { const t = (1 - p[2]) / (q[2] - p[2]); put(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 1); } }
       x0 = Math.max(-1, x0); y0 = Math.max(-1, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1); if (x1 <= x0 || y1 <= y0) continue;
       const X0 = Math.floor((x0 * .5 + .5) * w), Y0 = Math.floor((y0 * .5 + .5) * h);
       gl.scissor(X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1);
@@ -528,10 +534,12 @@ class World {
     this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep() });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
-    this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
+    // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
+    const rest = this.eco && (this.frame & 1) && !jump && !(this.bankWait > 0); if (!rest) this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
-    if (jump || !this.skyStrip) this.curtain.bend(env);
+    if (!rest && (jump || !this.skyStrip)) this.curtain.bend(env);
+    if (!rest) {
     gl.enable(gl.SCISSOR_TEST);
     for (const [p, t, n] of [[pr.giant, this.giant, 4], [pr.veil, this.veil, 8]]) {
       const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); if (t === this.veil && Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); continue; } // no veil by day
@@ -545,27 +553,30 @@ class World {
     }
     gl.disable(gl.SCISSOR_TEST); if (jump || this.skyStrip % 4 === 3) GLX.mips(this.giant.texs[0]);
     this.renderPano(env);
+    }
 
     // Mirrored objects, for the water to pick up
     GLX.bind(this.refl); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     {   // window from just above the horizon to far below the frame, so tilted waves can see tall things
       const hz = -Math.tan(cam.pitch) / cam.tan[1], top = Math.min(1.6, hz + .12), sy = 2 / Math.max(.8 / cam.tan[1], top + 1.15), sx = 1 / 1.12, cy = top - 1 / sy, vp = new Float32Array(cam.vp);
       for (let c = 0; c < 4; c++) { vp[c * 4] *= sx; vp[c * 4 + 1] = (vp[c * 4 + 1] - cy * vp[c * 4 + 3]) * sy; }
-      const mir = { ...env, uVP: vp, uF: V3.add(cam.F, cam.U, cy * cam.tan[1]), uTan: [cam.tan[0] / sx, cam.tan[1] / sy], uPx: env.uPx * 2 / sy };
+      const mir = { ...env, uVP: vp, uF: V3.add(cam.F, cam.U, cy * cam.tan[1]), uTan: [cam.tan[0] / sx, cam.tan[1] / sy], uPx: env.uPx * this.h / this.refl.h / sy };
       env.uRVP = vp;
       this.monuments(mir, -1); this.creatures(mir, -1); gl.disable(gl.DEPTH_TEST);
       GLX.mips(this.refl.texs[0]); GLX.bind(this.reflB); GLX.use(pr.smear, { uSrc: this.refl, uSky: 0, uSpan: 2 * cam.tan[1] / sy, uSpanX: 2 * cam.tan[0] / sx }); GLX.tri();
     }
 
     GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    // Fine detail fades out by pixel size. Judge it closer to the canvas's pixels than the scene's, so carvings, ribs and stars survive a lower resolution.
+    const fine = { uPx: env.uPx * (this.h / this.outH) ** .5 };
     // the sea covers everything below the horizon, so the sky stops a little under it
     gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.48 - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
-    GLX.use(pr.sky, env); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
+    GLX.use(pr.sky, env, fine); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
-    this.monuments(env, 1);
+    this.monuments({ ...env, ...fine }, 1);
     GLX.use(pr.ocean, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
     gl.uniform2iv(pr.ocean.u.uGrid.loc, this.gridO.dim); this.drawGrid(this.gridO);
-    this.creatures(env, 1);
+    this.creatures({ ...env, ...fine }, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     GLX.use(pr.mote, env, { uLT: this.time % (400 * Math.PI) }); gl.drawArrays(gl.POINTS, 0, 3600);
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
@@ -574,7 +585,13 @@ class World {
     gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
 
-    let src = this.hdr; this.bloom.forEach((b, i) => { GLX.bind(b); GLX.use(pr.down, { uT: src, uFirst: i ? 0 : 1 }); GLX.tri(); src = b; });
+    this.hdrCam = cam; let pic = this.hdr;
+    if (this.heldK > 0 || this.w !== this.outW || this.h !== this.outH) {
+      this.heldK = Math.max(0, this.heldK - Math.min(dt, .034) / 1.2); if (!this.heldK && this.held) { GLX.free(this.held); this.held = null; }
+      const o = this.held?.cam || cam, k = this.heldK; pic = this.full ??= GLX.target(GLX.tex(this.outW, this.outH));
+      GLX.bind(pic); GLX.use(pr.upres, env, { uOut: [this.outW, this.outH], uT: this.hdr, uHeld: this.held || this.hdr, uHeldK: k * k * (3 - 2 * k), uHR: o.R, uHU: o.U, uHF: o.F, uHTan: o.tan }); GLX.tri();
+    } else if (this.full) { GLX.free(this.full); this.full = null; }
+    let src = pic; this.bloom.forEach((b, i) => { GLX.bind(b); GLX.use(pr.down, { uT: src, uFirst: i ? 0 : 1 }); GLX.tri(); src = b; });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.bloom.length - 1; i > 0; i--) { GLX.bind(this.bloom[i - 1]); GLX.use(pr.up, { uT: this.bloom[i] }); GLX.tri(); }
     gl.disable(gl.BLEND);
@@ -586,7 +603,7 @@ class World {
     this.echo.reverse();
     GLX.bind(null, this.outW, this.outH);
     const expo = .92 + cel.uNight * .75 + cel.uEcl * .25;
-    GLX.use(pr.final, env, { uEcho: this.echo[0], uStill: this.still ? 0 : 1, uT: this.hdr, uBloom: this.bloom[0], uTime: this.time, uExpo: expo, uFade: this.fade ?? 1, uRes: [this.outW, this.outH] }); GLX.tri();
+    GLX.use(pr.final, env, { uEcho: this.echo[0], uStill: this.still ? 0 : 1, uT: pic, uBloom: this.bloom[0], uTime: this.time, uExpo: expo, uFade: this.fade ?? 1, uRes: [this.outW, this.outH] }); GLX.tri();
   }
 }
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.

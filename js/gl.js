@@ -96,10 +96,10 @@ const GLX = {
     }
     return { f, texs, tex: texs[0].tex, w, h, rb };
   },
-  msaa(w, h) {
+  msaa(w, h, most = 4) {
     const gl = this.gl, f = gl.createFramebuffer(), rbs = [];
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    const n = Math.min(4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] || 0);
+    const n = Math.min(most, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] || 0);
     for (const [fmt, at] of [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
       const rb = gl.createRenderbuffer(); rbs.push(rb);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb);

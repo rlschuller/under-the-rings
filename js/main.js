@@ -127,31 +127,45 @@
     else if (inUi?.matches?.("input")) return;
     else if (k === "arrowleft") { vel[0] = -.012; lastLook = performance.now(); } else if (k === "arrowright") { vel[0] = .012; lastLook = performance.now(); }
     else if (k === "arrowup") { vel[1] = .008; lastLook = performance.now(); } else if (k === "arrowdown") { vel[1] = -.008; lastLook = performance.now(); }
+    else if (k === "q") nextPick();
     else if (k === "[") nudge(-.03); else if (k === "]") nudge(.03);
     else if (k === "enter" && !inUi) touchAt((Math.random() - .5) * 1.2, -.35 - Math.random() * .4, .9);
   });
 
-  // ---------- adaptive quality: protect smoothness, but win sharpness back quickly ----------
-  // Judges the typical (median) frame in short windows, so loading, tab switches and stray hiccups don't count.
-  const perf = { base: 16.7, from: null, t: [], good: 0, bad: 0, flat: 0, ceil: 1, ceilUntil: 0, raised: 0, penalty: 20000, warm: performance.now() + 2500 };
-  function setScale(k) { world.scale = Math.min(1, Math.max(.45, k)); world.resize(); perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; }
+  // ---------- adaptive quality ----------
+  // A short ladder: first cheaper in ways nobody can see, then fewer pixels. It finds its rung in the first seconds and then stays;
+  // later it moves only for a lasting problem, and climbs back at most once a minute. World.resize dissolves every change.
+  const RUNGS = [[1, 0], [1, 1], [.87, 1], [.74, 1], [.62, 1], [.47, 1]], LOW = 4, LAST = RUNGS.length - 1; // [resolution, eco]; the last rung is for emergencies
+  const perf = { level: 0, base: 16.7, from: null, t: [], good: 0, bad: 0, flat: 0, moved: -1e9, rose: -1e9, wall: -1, wallUntil: 0, penalty: 3e5, start: 0, pick: store.get("quality", "auto") };
+  function setLevel(l, now) {
+    if (l === perf.level) return; perf.level = l; [world.scale, world.eco] = RUNGS[l]; world.resize(); perf.moved = now; perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; store.set("level", l);
+  }
+  function startLevel(now) { // begin one rung above where the last visit settled: that machine may have been busy
+    perf.start = now; const l = perf.pick === "fine" ? 0 : perf.pick === "light" ? 3 : Math.min(LOW, Math.max(0, (+store.get("level", 0) || 0) - 1)); setLevel(l, now);
+  }
+  const PICKS = { auto: "automatic", fine: "finest", light: "light" };
+  function nextPick() {
+    const k = Object.keys(PICKS), now = performance.now(); perf.pick = k[(k.indexOf(perf.pick) + 1) % k.length] || "auto"; store.set("quality", perf.pick); toast("Picture quality: " + PICKS[perf.pick]);
+    if (perf.pick === "auto") { perf.start = now; perf.from = null; } else setLevel(perf.pick === "fine" ? 0 : 3, now);
+  }
   function adapt(ms, now) {
-    if (now < perf.warm || document.hidden || ms > 200) { perf.t.length = 0; return; }
+    if (perf.pick !== "auto" || now < perf.start + 2500 || now < perf.moved + 1500 || document.hidden || ms > 200) { perf.t.length = 0; return; }
     perf.t.push(ms); if (perf.t.length < 40) return;
-    const s = perf.t.sort((a, b) => a - b), mid = s[20], even = s[8] > mid * .96 && s[32] < mid * 1.04; perf.t.length = 0;
+    const s = perf.t.sort((a, b) => a - b), mid = s.slice(4, 36).reduce((a, b) => a + b) / 32, even = s[8] > mid * .96 && s[32] < mid * 1.04, beat = s[30] - s[10] < mid * .2, settling = now < perf.start + 26000, L = perf.level; perf.t.length = 0; // the mean of a short window without its hiccups
     if (perf.flat >= 3 && even && mid < 21) perf.base = mid; // a steady 50 Hz
     if (mid < perf.base * .8) perf.base = Math.max(16.7, mid);
     if (mid > perf.base * 1.2) { perf.good = perf.flat = 0; perf.bad++; } else if (mid < perf.base * 1.056) { perf.bad = perf.flat = 0; perf.good++; } else { perf.good = perf.bad = 0; perf.flat++; }
-    // Fewer pixels bought nothing: the display itself is slow (battery saver, 50 Hz) or the limit lies elsewhere. Accept its pace, give the sharpness back.
-    if (perf.from && mid > perf.from.mid * .92 && perf.bad >= 2 && world.scale <= .45) { const f = perf.from; perf.from = null; perf.base = mid; setScale(f.scale); return; }
-    if (perf.bad >= 2 && world.scale > .45) { // two slow windows in a row: a real problem
-      perf.from ??= { mid, scale: world.scale };
-      if (now - perf.raised < 8000) { perf.ceil = world.scale * .97; perf.ceilUntil = now + perf.penalty; perf.penalty = Math.min(perf.penalty * 2, 3e5); }
-      setScale(world.scale * Math.max(.85, Math.sqrt(16 / mid)));
-    } else if (perf.good >= 3 && world.scale < 1) {
-      const to = Math.min(1, world.scale * 1.1); if (to > perf.ceil && now < perf.ceilUntil) return;
-      perf.raised = now; perf.from = null; setScale(to);
+    const tried = now < perf.rose + 15000; // just climbed: judge it quickly
+    if (perf.bad >= (settling || tried ? 2 : 6)) {
+      perf.from ??= { mid, level: L };
+      // Fewer pixels bought nothing: the display itself is slow (battery saver) or the limit lies elsewhere, and keeps an even beat. Accept its pace, give the sharpness back.
+      if (L >= LOW && perf.from.level < L && mid > perf.from.mid * .94 && beat) { const f = perf.from; perf.from = null; perf.base = mid; return setLevel(f.level, now); }
+      if (L >= LOW && mid < 28) { perf.bad = 0; return; } // smooth enough to rather keep the detail
+      if (now < perf.rose + 240000) { perf.wall = L; perf.wallUntil = now + perf.penalty; perf.penalty = Math.min(perf.penalty * 2, 36e5); perf.rose = -1e9; }
+      return setLevel(Math.min(LAST, L + (settling && mid > perf.base * 2.5 ? 2 : 1)), now);
     }
+    const p = world.phase, dark = p > .40 && p < .50; // never in the middle of the eclipse
+    if (L > 0 && perf.good >= 20 && !dark && now > perf.moved + 60000 && !(L - 1 <= perf.wall && now < perf.wallUntil)) { perf.rose = now; perf.from = null; setLevel(L - 1, now); }
   }
 
   // ---------- loop ----------
@@ -186,7 +200,7 @@
   canvas.addEventListener("webglcontextrestored", async () => {
     clearTimeout(goneTimer); if (!world) return location.reload();
     try {
-      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "deep", "hueShift", "hueGoal"]) if (old[k] !== undefined) w[k] = old[k];
+      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal"]) if (old[k] !== undefined) w[k] = old[k];
       w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
     } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
   });
@@ -218,7 +232,7 @@
     const gl = GLX.init(canvas), info = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return fail("This browser is drawing without the graphics card, which is far too slow for this place. Turn on hardware acceleration in its settings, then reload.");
     try { world = await makeWorld(p => { $("enterText").textContent = `Raising the sky ${Math.round(p * 100)}%`; }); $("enterText").textContent = "Waking the sea"; } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
-    world.fade = 0; last = performance.now(); requestAnimationFrame(frame);
+    world.fade = 0; last = performance.now(); startLevel(last); requestAnimationFrame(frame);
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
       music.onNote = n => world.note(n); music.onChange = drawTracks; music.onError = n => { toast(`Couldn't play ${n}`); drawTracks(); };
