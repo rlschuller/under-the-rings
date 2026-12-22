@@ -190,11 +190,11 @@ class World {
   }
   // "The sleeper's dream", nightEv("dreamSea"): once we have looked at the sleeper for a while the water below the figure calms and shows what it dreams of.
   // While the circle is whole, something immense passes asleep under the giant's reflection, and is gone before the sun returns.
-  // Returns the azimuth of its eye from the giant's, its presence, how deep it lies, and its clock. this.beneath (0..1) is free for the music to follow.
+  // First the finished circle has the glass to itself for six seconds and more. Returns the azimuth of its middle from the giant's, its presence, how deep it lies, and its clock. this.beneath (0..1) is free for the music to follow.
   beneathStep() {
     const T = this.beneathLock ?? (this.whole > .5 ? this.totality : 0), ss = (a, b) => { const x = Math.min(1, Math.max(0, (T - a) / (b - a))); return x * x * (3 - 2 * x); };
-    this.beneath = T > 0 ? ss(44, 55) * (1 - ss(63.5, 72.5)) : 0;
-    return [.30 - .022 * (T - 47), this.beneath, .09 * (1 - ss(42, 57)) + .10 * ss(61, 75), T];
+    this.beneath = T > 0 ? ss(55.8, 62.5) * (1 - ss(65, 72)) : 0;
+    return [.52 - .017 * (T - 56), this.beneath, .05 * (1 - ss(55, 65)) + .05 * ss(64, 74), T];
   }
   dreamSeaStep(dt) {
     const m = World.MONUMENTS.find(m => m.prog === "sleeper"), ex = 150, X = m.pos[0] + Math.cos(m.yaw) * ex, Z = m.pos[2] - Math.sin(m.yaw) * ex, D = Math.hypot(X, Z);   // ex: the closed eye, along the body

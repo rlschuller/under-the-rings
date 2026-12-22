@@ -116,33 +116,20 @@ vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.
  if(r>1.2&&r<2.7){float w=px*mix(1.,1./so,abs(q.y)/so/r);t=textureLod(uRing,vec2((r-1.2)/1.5,.5),clamp(log2(max(w,1e-5)*1365.)+.2,0.,10.));
   float sh=q.y>0.?smoothstep(.92,1.12,length(vec2(q.x+.25,q.y*.8))):1.;t=vec4(t.rgb*(.55+.45*sh)*.62,1.)*t.a*.92;t.rgb*=mix(1.,sh,.75);}
  return q.y<0.?t+g*(1.-t.a):g+t*(1.-g.a);}
-// The one beneath: something immense and asleep passes far below while the mirror is whole. k: azimuth from the giant and depth below the horizon, radians.
-// uBen: where the closed eye is, presence, how far it has sunk, seconds. Light in rgb, how much deep water it hides in a.
-vec3 hsB(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)+.13);q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
-vec4 beneath(vec2 k,float px){const float K=.84;px/=K;vec2 p=vec2(k.x-uBen.x,k.y-.012-uBen.z)/K;float t=uBen.w,   // K: how far off it is
- s=(p.x+.250)/2.10;if(s<=0.||s>=1.)return vec4(0);
- float n0=textureLod(uN2,vec2(p.x*.9,p.y*.9)+.21,3.).r-.5,h=1.-min(s/.27,1.),w=.102*sqrt(max(1.-h*h,0.))*mix(1.,.10,smoothstep(.20,1.,s)),yc=.160-.008*h*h+.034*sin(s*3.4-t*.16)*s;
- float r=(p.y-yc)/max(w,.006),sf=.19+.12*smoothstep(.12,.5,s)+px/max(w,.006),in_=smoothstep(1.+.3*sf,1.-sf,abs(r)+n0*.10)*smoothstep(0.,.075,s);if(in_<.002)return vec4(0);
- vec2 q=vec2(p.x,p.y-.166);   // from the eye
- float m=textureLod(uN2,vec2(p.x*.65,r*.16)+.21,3.).r,m2=textureLod(uN2,vec2(p.x*1.5,r*.35)+.57,2.).g,up=smoothstep(.95,-.95,r);
- // a body more guessed than seen: lit from above through all that water, brightest where the back turns away
- vec3 c=vec3(.014,.060,.076)*(.25+.75*up)*(.5+m)+vec3(.19,.25,.26)*exp(-pow((r+.80+n0*.12)/.17,2.))*(.55+.65*smoothstep(.35,.65,m2))*.62;
- // pleats along the throat, and the long quiet line of the mouth
- float pl=.5+.5*cos(r*24.+m*4.),pz=smoothstep(.34,.60,r)*smoothstep(.60,.20,s)*smoothstep(.03,.12,s);c+=vec3(.026,.085,.095)*pl*pl*pz*.7;
- float jw=(p.y-(.215-.026*smoothstep(-.20,.02,p.x)+.55*p.x*p.x))/.0050;c+=vec3(.08,.20,.21)*exp(-min(jw*jw,40.))*smoothstep(-.22,-.10,p.x)*smoothstep(.13,-.02,p.x)*.42;
- // stars along its flank, in long rows that follow the body: many faint, a few near
- float clr=smoothstep(.060,.125,length(q*vec2(1.,1.25)))*smoothstep(.88,.5,abs(r))*smoothstep(.045,.12,s);
- if(clr>.002)for(int i=0;i<2;i++){float n=i==0?31.:13.,R=i==0?6.5:3.1;vec2 g=vec2(p.x*n+float(i)*.37,r*R+.5+.45*sin(p.x*4.+float(i))),id=floor(g),d=fract(g)-.5;vec3 u=hsB(id+float(i)*17.);
-  d=(d-(u.xy-.5)*vec2(.78,.62))*vec2(1./n,w/R);float rad=(i==0?.0011:.0017)*(.75+.5*u.z)+px*.8,dd=dot(d,d)/(rad*rad),v=exp(-min(dd,40.))+.09*exp(-min(dd/16.,40.));
-  c+=mix(vec3(.34,.74,.76),vec3(1.,.80,.58),step(.60,u.z))*v*smoothstep(.50,.92,hsB(id+7.3+float(i)*5.).x*.75+m*.5)*(.8+.2*sin(t*.35+u.y*6.28))*clr*(i==0?.42:.80);}
- // the closed eye: a full, resting lid, the line where it meets its fellow, two folds above
- float X=q.x/.056,lx=max(1.-X*X,0.),y0=q.y-.016*lx+.002*X,lid=y0/(.0010+.0008*lx+px*.6),lw=smoothstep(1.,.35,abs(X)),dome=lx*smoothstep(-.036*lx-.003,-.018*lx,y0)*smoothstep(.004,-.004,y0);
- c=mix(c,vec3(.016,.050,.062),exp(-dot(q,q)/.0034)*.5);
- c+=vec3(.16,.20,.19)*dome*smoothstep(.002,-.030,y0)*(.55+.45*smoothstep(-.6,.5,-X))*.75;
- float f1=(q.y+.026*max(1.-X*X*.72,0.)-.001)/.0026,f2=(q.y+.037*max(1.-X*X*.50,0.)-.002)/.0034;
- c+=vec3(.30,.40,.38)*(exp(-min(f1*f1,40.))*smoothstep(1.15,.4,abs(X))*.30+exp(-min(f2*f2,40.))*smoothstep(1.35,.4,abs(X))*.16);
- float gl=.75+.5*uBreath;c+=vec3(1.,.82,.62)*exp(-min(lid*lid,40.))*lw*lw*.50*gl+vec3(.95,.60,.40)*exp(-min(abs(y0)/.013,40.))*exp(-min(X*X*1.6,40.))*.105*gl;
- return vec4(c*1.18*(.35+.65*exp(-s*1.1))*in_,in_);}
+// The one beneath: something immense and asleep passes far below while the mirror is whole. No face: a long back with a soft edge of light along the top, dark
+// below, and one line of slow lights along the flank. k: azimuth from the giant and depth below the horizon, radians.
+// uBen: where its middle is, presence, how far it has sunk, seconds. Light in rgb, how much of the water above it darkens in a.
+vec4 beneath(vec2 k,float px){float t=uBen.w,x=(k.x-uBen.x)/.80,y=k.y-uBen.z;if(abs(x)>=1.)return vec4(0);   // x: -1 at the head, 1 at the end of the tail
+ float n=textureLod(uN2,vec2(x*.55,y*.8)+.21,3.5).r-.5,sw=.010*sin(x*2.6-t*.22);
+ float hd=smoothstep(-1.,-.55,x),tl=smoothstep(-.30,1.,x),g=max(-(x+.12)/.88,0.),top=.098+.165*pow(g,1.9)+.130*tl*tl+sw*(.4+tl),th=(.175*(1.-.86*tl))*sqrt(max(hd,0.));
+ float d=y-top,ends=smoothstep(1.,.62,abs(x+.04));if(d<-.045||ends<.002)return vec4(0);   // d: how far under the line of the back
+ float in_=smoothstep(-.004,.050,d+n*.012)*smoothstep(th+.05,th*.55,d)*ends;
+ float edge=smoothstep(-.034,.014,d+n*.010)*exp(-max(d,0.)/.017),fall=in_*exp(-max(d,0.)/.075);
+ vec3 c=vec3(.185,.260,.270)*edge*(.75+.5*n)*(1.-.45*tl)+vec3(.016,.046,.056)*fall*(.8+.8*n);
+ // the lights: long soft lamps under the skin, in one line that follows the back, breathing in turn from the head to the tail
+ float u=(x+.76)*9.,id=floor(u),f=u-id-.5;if(id>=0.&&id<13.){float h=fract(sin(id*12.9898+4.1)*43758.5453),X=(f-(h-.5)*.16)*.80/9.,Y=d-(.052-.026*tl);
+  float br=.5+.5*sin(t*.62-id*.55),q=X*X/(.0170*.0170)+Y*Y/(.0068*.0068);c+=mix(vec3(.26,.60,.62),vec3(.52,.55,.50),h*.5)*(exp(-min(q,40.))*.120+exp(-min(q*.20,40.))*.060)*(.38+.62*br*br)*(1.-.5*tl);}
+ return vec4(c*ends,in_);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 vec3 skyR(vec2 az,float el,float sg){float u=atan(az.x,-az.y)/6.2831853+.5;el=abs(el);float t=log2(max(sg,.0001)/.022)/1.1375;
  float y=clamp(el/1.3,.004,.996)*.25;float b=clamp(t,0.,2.999),i=floor(b);
@@ -271,5 +258,5 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
    float veil=.16+.34*smoothstep(-.12,.24,wn+wv*.6);dw=mix(dw*(1.-g.a*.35)+lt+vec3(.006,.026,.038)*g.a,dw,veil);
    dw*=1.+(wn+wv)*.35;c=mix(c,dw+re*.10+em*.35,win*.93);}}
  if(uBen.y>0.){vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.30);vec2 g=normalize(uPl.xz);vec2 k=vec2(atan(e.z*g.x-e.x*g.y,dot(e.xz,g)),asin(clamp(-e.y,0.,1.)));
-  vec4 b=beneath(k,uPx);b*=uBen.y*smoothstep(-.47,-.33,k.x)*smoothstep(.012,.045,k.y);float lr=dot(re,vec3(.3,.5,.2));c=c*(1.-b.a*.42)+b.rgb*(1.-.45*F)/(1.+lr*2.2);}
+  vec4 b=beneath(k,uPx);b*=uBen.y*smoothstep(-.47,-.33,k.x)*smoothstep(.012,.045,k.y);float lr=dot(re,vec3(.3,.5,.2));c=c*(1.-b.a*.66/(1.+lr*1.6))+b.rgb*(1.-.45*F)/(1.+lr*2.2);}
  float fog=1.-exp(-pow(dist/1500.,1.25));c=mix(c,hazeAt(eye),fog);o=vec4(min(max(c,0.),vec3(40.)),1.);}`;
