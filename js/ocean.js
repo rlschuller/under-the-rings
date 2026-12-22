@@ -114,7 +114,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
 // Three builds of the same sea. RARE: the events under the water and the hush (what comes often, the far rings, the bloom and the answer to a note, is in all three: skipping it costs nothing); NIGHT: the softer night treatment. World.seaProgram
 // picks a build without them only while they would add exactly nothing, so the picture is the same and the common frame is cheaper.
-const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp;uniform vec4 uFlo;
+const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp,uDown;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
@@ -203,6 +203,16 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  float up=smoothstep(-.45,.75,vH),toL=pow(clamp(dot(-V,normalize(vec3(uSun.x,.10,uSun.z)))*.5+.5,0.,1.),5.);
  vec3 deep=vec3(.007,.029,.040),shal=vec3(.082,.190,.203);
  vec3 body=deep*(dot(uAmb,vec3(.8,1.4,.6))+dk*.32)+shal*Lc*(.11+up*(.28+1.1*toL*sunL))+vec3(.16,.27,.285)*Lc*vol*.27*smoothstep(170.,8.,dist);
+ // Looking down into the day's water: turquoise where the sun comes through the lifted water, petrol in the troughs, and a soft play of sunlight below.
+ // It comes in with the angle of the view ray alone, from uDown on, which lies just below the lowest ray of the resting view: there the sea is untouched.
+ float sv=NIGHT&&!RARE?0.:uNoon*smoothstep(-.70,-.35,uSun.z)*smoothstep(uDown,uDown+.20,V.y);
+ if(sv>0.){float face=clamp(.5-dot(S,vd)*3.2,0.,1.),lf=smoothstep(-.40,.60,vH+(s1.w*lull*2.+s2.w*lull*lull*4.)*sea);
+  sv*=1.-.40*smoothstep(.955,.973,dot(normalize(vec3(R.x,abs(R.y),R.z)),uPl));   // calmer over the mirrored planet, so its disc still reads
+  vec3 tq=mix(vec3(.010,.078,.092),vec3(.030,.150,.142),lf*face);
+  body=mix(body,body*.72+tq*1.02*(.27+.62*lf*(.35+.65*face)+.55*toL*lf+.22*smoothstep(.34,.66,ln)),sv);
+  // two smooth, slow fields drift through each other, and the light gathers, broad and round, where they agree
+  vec2 w=vP+tr*1.7+S*2.;float cl=max(lw-5.,4.);vec2 a1=bicL(uN2,w*.118+vec2(uTime*.0032,uTime*.0012),64.,cl).rg,a2=bicL(uN2,w.yx*.097-vec2(uTime*.0015,uTime*.0029),64.,cl).gr;
+  float n=1./(1.+pow((a1.x-a2.x)*9.,2.)),m=1./(1.+pow((a1.y-a2.y)*7.,2.));body+=vec3(.028,.092,.086)*(n*m*1.15-.34)*sv;}
  // ---- plankton ----
  float ns=smoothstep(95.,30.,dist);vec3 em=vec3(0);vec2 wp=vec2(textureLod(uN2,vP*.013+uTime*.0005,lw-6.27).r,textureLod(uN2,vP*.013+vec2(.37,-uTime*.0006),lw-6.27).g)-.5;
  vec4 gl=vec4(0);if(uAwake.y>0.&&nr>0.)gl=textureLod(uG,vP/WL+.5,0.)*nr;

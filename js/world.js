@@ -592,6 +592,8 @@ class World {
   }
   // Half the width of the view at rest, as a tangent. Windows between square and 16:10 get a wider lens, so that the arch and the great medusa both fit.
   lens() { const asp = this.w / this.h; return asp < 1 ? 1 : Math.min(1.25, Math.max(1, .81 / (Math.tan(this.vfov0 / 2) * asp))); }
+  // sine of the angle at which the day's lit depth of the sea begins: just under the lowest ray of the resting view, whatever the shape of the window
+  downFrom() { const asp = this.w / this.h, ty = Math.tan(this.vfov0 / 2) * this.lens(); return Math.sin(Math.atan(Math.max(ty, Math.min(1, .45 / asp)) * 1.04) - this.pitch0 + .035); }
   halfW() { return Math.tan(this.vfov0 / 2) * this.w / this.h * this.lens(); }
   // The picture is framed a little differently from hour to hour: a wide dawn, closer for the eclipse, lower toward the setting sun, more sky for
   // the aurora, then the giant again. [phase, yaw, pitch, width]; each move takes a minute or more, and eases in and out.
@@ -712,7 +714,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: (this.eco ? .0058 : .0036) * (1 + (this.state?.eclipse || 0)), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uFlo: this.floStep(dt) });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: (this.eco ? .0058 : .0036) * (1 + (this.state?.eclipse || 0)), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
