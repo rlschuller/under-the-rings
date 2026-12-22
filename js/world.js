@@ -259,7 +259,7 @@ class World {
     const u = lock ?? (this.phase - w[0]) / .1905, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow; const wide = Math.min(1, Math.max(.42, this.halfW()) / .82);
     if (!L && on) L = this.levNow = { u, k: u < .03 || lock !== undefined ? 1 : 0, dir: -1, c: .10 };
     if (L) { const far = Math.abs(u - L.u) > .02 + dt * .02; if (on && !far) { L.u = u; L.k = Math.min(1, L.k + dt / 4); } else if ((L.k -= dt / 3) <= 0) L = this.levNow = null; }
-    this.lev = null; if (!L) return;
+    this.lev = null; return;
     const up = S(.55, .95, wide) * .28 + .72, at = u => { const a = .14 * (1 - wide) + wide * (((((.027) * u + .786) * u - .827) * u - .857) * u + .205), e = .055 + up * ((((((.037) * u - .794) * u + 1.310) * u - .082) * u + .064) - .055), D = 2700 + 2900 * (1 - S(-.2, .5, u)) + 1500 * S(.62, 1, u); return [Math.sin(a) * D, D * e, -Math.cos(a) * D]; }; // out of the haze by the horizon, up between the arch and the rings and clear of both, then higher and slower on the left, where it fades before the edge of the picture
     const q = at(L.u + .0042 * Math.sin((this.time % (400 * Math.PI)) * .50 - 1.2)), a = at(L.u - .004), b = at(L.u + .004), th = Math.atan2(q[0], -q[2]), vx = b[0] - a[0], vz = b[2] - a[2];
     // It gathers way with each stroke of the tail and glides between them (the .0042 above, on the clock of SH.levV).
