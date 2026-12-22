@@ -48,7 +48,7 @@ vec3 lightIn(vec3 d,vec3 N){float s=max(dot(d,uSun),0.),g=max(dot(d,uPl),0.);
 float waveAt(float q){float x=q-uMedB.z;return exp(-x*x*(x>0.?7.:2.2));}
 // The answer to a touch: the lamp swells, then a wide soft light sinks through the bell and down the arms.
 float ansAt(float q){float x=q-uAns.x;return uAns.y*exp(-x*x*(x>0.?3.2:1.3));}
-float hazeT(float dist){return 1./(1.+pow(dist*(1.-.45*uNoon)/1100.,1.8));}
+float hazeT(float dist){return 1./(1.+pow(max(dist,0.)*(1.-.45*uNoon)/1100.,1.8));}
 // Inner light: the stomach is a real lamp. What it reaches falls off with distance; what lies deeper in the body is darker.
 vec3 coreP(){return uMed.xyz+vec3(0.,uMed.w*dot(uSp,vec3(.12,.42,.03)),0.);}
 float lamp(vec3 W){vec3 q=(W-coreP())/uMed.w;return 1./(1.+7.*dot(q,q));}
@@ -160,7 +160,7 @@ SH.tentF = ENV + MEDF + `in vec2 vQ;in float vA,vD,vL,vY;out vec4 o;
 // Multisampled edges of a thin ribbon can extrapolate far outside it: clamp, or single pixels flash.
 void main(){float s=clamp(vQ.x,0.,1.),e=max(1.-vQ.y*vQ.y,0.),dk=DK();vec3 G=glowC(),W=warmC();float f=1.12*(1.-s)*(1.-s)*(1.+.45*s)*smoothstep(0.,.03,s)*wet(vY);
  float a=.42*(1.+.12*uHero)*e*f*clamp(vA,0.,1.);vec3 lit=mix(body(),W,.15)*lightIn(normalize(uMed.xyz-uCam),vec3(0.,.3,0.))*1.2;
- vec3 em=mix(G,iri(s*.7+uMedB.y*3.),.25)*(.34+1.5*waveAt(1.+s*2.2))*(.05+1.*dk)*(.72+uMedB.w*.26)+mix(W,G,.5)*ansAt(1.+s*2.2)*.55;o=air(tame((lit+em)*mix(vec3(1.),mix(vec3(1.18,1.10,1.02),vec3(.52,.50,.66),clamp(vL,0.,1.)),uSp.x),satK())*a,a*.8,normalize(uMed.xyz-uCam),vD,.8);}`;
+ vec3 em=mix(G,iri(s*.7+uMedB.y*3.),.25)*(.34+1.5*waveAt(1.+s*2.2))*(.05+1.*dk)*(.72+uMedB.w*.26)+mix(W,G,.5)*ansAt(1.+s*2.2)*.55;o=air(tame((lit+em)*mix(vec3(1.),mix(vec3(1.18,1.10,1.02),vec3(.52,.50,.66),clamp(vL,0.,1.)),uSp.x),satK())*a,a*.8,normalize(uMed.xyz-uCam),clamp(vD,distance(uMed.xyz,uCam)-5.*uMed.w,distance(uMed.xyz,uCam)+5.*uMed.w),.8);}`;
 // Light spilled into the damp air around a body.
 SH.haloV = ENV + MED + `out vec3 vP;out vec2 vQ;void main(){vQ=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 c=uMed.xyz+vec3(uTilt.x,1.,uTilt.y)*uMed.w*sel(-1.05,-1.10,-.35);c.xz-=uTilt.xy*uMed.w*sel(-.8,-.8,-.2);
  vec3 r=normalize(cross(c-uCam,vec3(0.,1.,0.)));c+=(r*vQ.x*sel(2.7,2.1,2.6)+vec3(0.,1.,0.)*vQ.y*sel(3.1,3.3,1.9))*uMed.w;vP=c;gl_Position=place(c);}`;

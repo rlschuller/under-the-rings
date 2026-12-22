@@ -230,9 +230,9 @@ vec4 membrane(vec2 p,float ndv,float px){vec2 u=p/RI;float r=length(u);if(r>1.05
  // itself, where it hands over to the next one: everything of it that shows must be gone by then, or the picture jumps every 62.5 s
  int K=uFlip<0.?3:4;for(int k=0;k<K;k++){float s=pow(SC,float(k)+1.-z),wl=VP.y-(VP.y-WL)*s;vec2 q=x;float m=1.;
   if(q.y<wl){float dy=wl-q.y;q.y=wl+dy;q.x+=(texture(uN2,vec2(q.x*.8,dy*3./s-t*.004)).r-.5)*.5*min(dy,s*.4);m=.34*exp(-dy/s*2.6);}
-  q=(q-VP*(1.-s))/s;float rr=length(q);if(rr>1.4)break;float f=max(px*1.2/s,.005),an,ga,w,nr=smoothstep(.90,.68,s),ri=1.-.085*nr*max(-q.x/max(rr,.01),0.);float me=melt(q,s);if(rr<me&&m>=1.){nn=n+float(k)+1.;ss=s;due=true;continue;}
-  if(due){c=place(nn,x,px,ss);due=false;}an=atan(q.y,q.x+1e-5);ga=loose(an);{float in_=smoothstep(meltOut(ga,s),me,rr);if(in_>.003)c=mix(c,place(n+float(k)+1.,x,px,s),in_*m)*(1.+(iri(rr*1.5+uTime*.004)-.52)*.4*in_*(1.-in_)*m);}w=mix(1.19,1.13,ga);
-  float ring=smoothstep(ri-f,ri+f,rr)*smoothstep(w+f,w-f,rr)*smoothstep(.22+f*3.,.22-f*3.,ga+.07*sin(rr*29.+an)+.035*sin(rr*71.+2.)+(an>BR?.9:-.6)*(rr-1.09))*nr,sof=smoothstep(1.+f,1.-f,rr);
+  q=(q-VP*(1.-s))/s;float rr=length(q);if(rr>1.4)break;float f=max(px*1.2/s,.005),an,ga,w,nr=smoothstep(.90,.68,s),ri=1.-.085*nr*max(-q.x/max(rr,.01),0.),en=k<K-1?1.:smoothstep(0.,.45,z);float me=melt(q,s);if(rr<me&&m>=1.){if(en<1.){c=mix(place(nn,x,px,ss),place(n+float(k)+1.,x,px,s),en);due=false;continue;}nn=n+float(k)+1.;ss=s;due=true;continue;}
+  if(due){c=place(nn,x,px,ss);due=false;}an=atan(q.y,q.x+1e-5);ga=loose(an);{float in_=en*smoothstep(meltOut(ga,s),me,rr);if(in_>.003)c=mix(c,place(n+float(k)+1.,x,px,s),in_*m)*(1.+(iri(rr*1.5+uTime*.004)-.52)*.4*in_*(1.-in_)*m);}w=mix(1.19,1.13,ga);
+  float ring=smoothstep(ri-f,ri+f,rr)*smoothstep(w+f,w-f,rr)*smoothstep(.22+f*3.,.22-f*3.,ga+.07*sin(rr*29.+an)+.035*sin(rr*71.+2.)+(an>BR?.9:-.6)*(rr-1.09))*nr*en,sof=smoothstep(1.+f,1.-f,rr);
   if(ring*m>.004){vec3 T,H,T1,H1;hour(n+float(k),T,H);hour(n+float(k)+1.,T1,H1);
    // the same carved ring, further off: blocks, moons and channels, its inner face lit by the place beyond, sinking into that place's haze
    float mo=0.,cv=0.,pu=px/s*RI,jt,nb,ib=sector(an,jt,nb);jt=12.045-jt*ST*GR;if(k<2){carveAt(an*GR);cv=carve(an*GR,rr*RI-GR,pu,mo);}
@@ -433,7 +433,7 @@ void main(){
  else o=mb;
  // below eye level the dark membrane hides the real sea behind it, so it has to hold depth there (and one row above:
  // the sea is multisampled, and its horizon would otherwise show through as a thin dash)
- if(z==FARZ&&!lo&&gNa>.5&&rd.y<max(.004,uPx*1.5))z=zAt(ro+rd*tm);
+ if(z==FARZ&&!lo&&gNa>mix(.30,.85,clamp(1.-(ro.y+rd.y*tm)/ro.y,0.,1.))+.06*sin((p0.x+r.x*tm)*.13+1.7*sin((p0.x+r.x*tm)*.05))&&rd.y<max(.004,uPx*1.5))z=zAt(ro+rd*tm);// from the horizon down, along a slightly wavy line, so it never comes at once
  if(o.a<.002)discard;
 #if PASS==1
  oz=vec4(z);

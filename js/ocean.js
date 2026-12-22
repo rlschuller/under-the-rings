@@ -140,9 +140,9 @@ vec4 beneath(vec2 k,float px){float t=uBen.w,x=(k.x-uBen.x)/.80,y=k.y-uBen.z;if(
  return vec4(c*ends,in_);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 // shp: 1 near us. There the waves themselves are drawn, so only what is finer than they are may blur; a share of the wide smear laid over it all looked greasy.
-vec3 panS(vec2 uv,float l){if(uEcl<.01)return textureLod(uPano,uv,l).rgb;   // the thin ring of fire shows the grid of a plain read: draw it round
+vec3 panS(vec2 uv,float l){vec3 pl=textureLod(uPano,uv,l).rgb;float ek=smoothstep(.004,.12,uEcl);if(ek<=0.)return pl;   // the thin ring of fire shows the grid of a plain read: draw it round
  vec2 n=vec2(textureSize(uPano,0));float i=floor(l);vec4 q=vec4(0);for(int k=0;k<2;k++){float j=i+float(k);vec2 m=n*exp2(-j),x=uv*m-.5,f=fract(x),b=x-f,a=1.-f,w0=a*a*a/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,g0=w0+w1,g1=1.-g0,h0=(b-.5+w1/g0)/m,h1=(b+1.5+w3/g1)/m;
-  q+=(k==0?1.-l+i:l-i)*(g0.y*(g0.x*textureLod(uPano,h0,j)+g1.x*textureLod(uPano,vec2(h1.x,h0.y),j))+g1.y*(g0.x*textureLod(uPano,vec2(h0.x,h1.y),j)+g1.x*textureLod(uPano,h1,j)));}return q.rgb;}
+  q+=(k==0?1.-l+i:l-i)*(g0.y*(g0.x*textureLod(uPano,h0,j)+g1.x*textureLod(uPano,vec2(h1.x,h0.y),j))+g1.y*(g0.x*textureLod(uPano,vec2(h0.x,h1.y),j)+g1.x*textureLod(uPano,h1,j)));}return mix(pl,q.rgb,ek);}
 vec3 skyR(vec2 az,float el,float sg,float shp){float u=atan(az.x,-az.y)/6.2831853+.5;el=abs(el);float t=log2(max(sg,.0001)/.022)/1.1375;
  float y=clamp(el/1.3,.004,.996)*.25;float b=clamp(t,0.,2.999),i=floor(b);
  vec3 B=mix(textureLod(uPanoB,vec2(u,y+i*.25),0.).rgb,textureLod(uPanoB,vec2(u,y+i*.25+.25),0.).rgb,b-i);if(t>=0.)return B;
@@ -183,7 +183,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  R.y*=1.+.075*hu;   // drawn up a little, so the lowest part of the mended circle stays inside a wide frame
  float sel=2.*sg*sqrt(vt),el=asin(clamp(R.y,-1.,1.));el=sqrt(el*el+.000009);
  // What one pixel spans of the sky on a bent facet: read no finer than that, or thin lines in the mirror sparkle as the water turns.
- {vec2 ds=vec2(dFdx(el),dFdy(el));sel=sqrt(sel*sel+dot(ds,ds)+uShp*uShp*shp);}
+ {vec2 ds=vec2(dFdx(el),dFdy(el));sel=sqrt(sel*sel+dot(ds,ds)*mix(.4,1.,shp)+uShp*uShp*shp);}
  float F=.055+.945*pow(clamp(1.-max(dot(Nm,V),0.),0.,1.),mix(2.9,3.6,clamp(uNight+uEcl,0.,1.)));
  F+=(1.-F)*.64*hu*uEcl;   // the hushed sea gives back more of the sky than water should
  vec3 re=skyR(R.xz,el,sel,shp);

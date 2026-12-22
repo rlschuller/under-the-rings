@@ -416,7 +416,7 @@ void main(){float az=vUv.x*4.-2.1,sc=uFair>0.?1.8:1.,y=vUv.y*.55*sc,x=az*10.*sc;
   c+=v*a*T;T*=1.-a;z+=dz;if(T<.02)break;}
  o=vec4(c,1.-T)*.97;}`;   // sunlit, shadowed from below, shadowed from above, cover: the colours are laid on in the sky, so they always match the moment
 
-SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform float uOwn;uniform vec2 uArch;uniform sampler2D uN2,uGiant,uRing,uVeil,uGreat,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uFair,uAtm,uMoment;uniform vec2 uNt;uniform float uDayl,uLit,uDawnL;uniform vec3 uDawnD;uniform vec3 uKey;uniform vec4 uClr[2];` + DISC + `
+SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform float uOwn;uniform vec2 uArch;uniform sampler2D uN2,uGiant,uRing,uVeil,uGreat,uBankT,uBankS,uIce0,uIce1;uniform float uIceMix,uBankM;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uFair,uAtm,uMoment;uniform vec2 uNt;uniform float uDayl,uLit,uDawnL;uniform vec3 uDawnD;uniform vec3 uKey;uniform vec4 uClr[2];` + DISC + `
 const float PR=2.36,PD=10.,PA=.238266;
 float sq(float x){return x*x;}float t0(float r){return uTime*r;}
 vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
@@ -431,7 +431,7 @@ vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
  c+=uGlow*(pow(f,10.)*.34*exp(-y*(3.4+3.*uTwi))+pow(f,80.)*.62*exp(-y*1.1));
  c+=uSunCol*uSunVis*(pow(max(s,0.),60.)*.035+pow(max(s,0.),420.)*.12+pow(max(s,0.),3200.)*.6);
  // Morning and day: a soft glow on the side of the light (uKey), strongest low over the sea and above the planet's lit limb; behind the great medusa the sky keeps its depth.
- if(uLit>0.){float k=dot(normalize(d.xz+1e-5),normalize(uKey.xz))*.5+.5,a=1.-dot(d,uKey);vec3 e=d-normalize(uPl+vec3(.07,.27,0.)),m=d-uClr[0].xyz;float k2=k*k,k5=k2*k2*k;
+ if(uLit+uDawnL>0.){float k=dot(normalize(d.xz+1e-5),normalize(uKey.xz))*.5+.5,a=1.-dot(d,uKey);vec3 e=d-normalize(uPl+vec3(.07,.27,0.)),m=d-uClr[0].xyz;float k2=k*k,k5=k2*k2*k;
   c*=1.-uLit*.16*exp(-dot(m,m)*16.);
   c+=uLit*(vec3(.115,.048,.030)*k5*exp(-y*8.)+vec3(.036,.018,.021)*exp(-dot(e,e)*22.)+vec3(.050,.024,.026)*exp(-a*5.));
   // First light: apricot close to the sea on that side, rose above it, and nothing of it on the far side.
@@ -589,7 +589,7 @@ vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime*1.5-75.,
   vec3 c=mix(mix(h,uMid,.45)*vec3(1.10,.94,1.12),h*vec3(1.08,1.,1.02),f)*(.92+.16*az+.5*m);r=vec4(r.rgb*(1.-D)+c*D,1.-(1.-r.a)*(1.-D));}}
  return r;}
 // Two great banks of cloud at either side of the low sun; they are marched into their own map (SH.bank) and only looked up here.
-vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1+.028*sin(uTime*.0628))/4.;if(x<0.||x>1.)return vec4(0);vec4 b=textureLod(uBankT,vec2(x,d.y/.55),0.);if(b.a<.001)return vec4(0);
+vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1+.028*sin(uTime*.0628))/4.;if(x<0.||x>1.)return vec4(0);vec4 b=mix(textureLod(uBankS,vec2(x,d.y/.55),0.),textureLod(uBankT,vec2(x,d.y/.55),0.),uBankM);if(b.a<.001)return vec4(0);
  float az=x*4.-2.1,s=cos(atan(uSun.x,-uSun.z)-az),near=exp(-(1.-s)*2.2),am=dot(uAmb+uMid,vec3(.17));
  vec3 lt=(uGlow*(.46+.62*near)+uSunCol*uSunVis*.04+uHor*.10)*(.10+.90*uBankL)*mix(.62,1.,smoothstep(-.7,0.,az));   // dimmer behind the arch, so its outline holds
  vec3 up=vec3(.70,.55,1.08)*am*.80+uMid*.10,dn=vec3(1.12,.54,.84)*am*.62+uHor*.08;up=mix(uMid*vec3(.62,.46,.74)+vec3(.003,.002,.007),up,uBankL);dn=mix(uMid*vec3(.70,.40,.62)+vec3(.004,.002,.006),dn,uBankL);  // shadow: violet from above, rose from below; violet silhouettes at dusk

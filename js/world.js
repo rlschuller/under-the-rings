@@ -72,7 +72,7 @@ class World {
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
     this.giant = null; // the visible face, see drawGiant
-    this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
+    this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = [0, 1, 2].map(() => GLX.target(GLX.tex(2048, 640))); this.bankN = this.bankHas = 0;
     this.veil = GLX.target(GLX.tex(2048, 420, { wrapS: R })); this.skyStrip = -1; // -1: draw the slow sky layers anew
     GATE.bake(gl); // the dice of the arch's blocks
     this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
@@ -566,10 +566,10 @@ class World {
     const pm = day * sm(.16, .36, this.phase), pass = day * (1 - pen) * (.5 + .5 * Math.sin(this.time * .056 + 1.6 * Math.sin(this.time * .021)));
     zen = mix(zen, [.018, .085, .180], pm); mid = mix(mid, [.125, .215, .315], pm); hor = mix(hor, [.760, .350, .150], pm); anti = mix(anti, [.370, .350, .350], pm); glow = mix(glow, [1.08, .54, .22], pm);
     // Morning and day have light from one side ("key"): low on the right at dawn, climbing out of the picture, and by the afternoon it is the sun itself. From .398 on there is nothing of it left.
-    const lit1 = sm(0, .024, this.phase) * (1 - sm(.340, .398, this.phase)), up1 = sm(0, .15, this.phase), key1 = V3.norm(mix(V3.dir(.95 - .10 * up1, .16 + .62 * up1), sun, sm(.24, .37, this.phase)));
+    const lit1 = sm(0, .024, this.phase) * (1 - sm(.340, .398, this.phase)), hr = this.phase - (this.phase > .7), up1 = sm(0, .15, hr), key1 = V3.norm(mix(V3.dir(.95 - .10 * up1, .16 + .62 * up1), sun, sm(.24, .37, hr))); // hr: before midnight's end it already stands where the day begins
     zen = mix(zen, [.013, .070, .130], pen); mid = mix(mid, [.050, .170, .245], pen); hor = mix(hor, [.580, .240, .130], pen); anti = mix(anti, [.300, .285, .300], pen); glow = mix(glow, [1.25, .64, .27], pen);
     // Three nights in one: indigo and nearly starless at first, then black and deep, then a green paleness and mist before morning.
-    const nEarly = night * (1 - sm(.55, .66, this.phase)), nLate = night * sm(.76, .94, this.phase), moment = night * this.nightEv("aurora");
+    const nEarly = night * (this.phase > .25) * (1 - sm(.55, .66, this.phase)), nLate = night * (this.phase < .25 ? 1 : sm(.76, .94, this.phase)), moment = night * this.nightEv("aurora");
     zen = mix(zen, [.0024, .0046, .0165], nEarly); mid = mix(mid, [.0070, .0115, .0270], nEarly); hor = mix(hor, [.0250, .0190, .0300], nEarly * .8);
     zen = mix(zen, [.0022, .0080, .0125], nLate); mid = mix(mid, [.0050, .0190, .0250], nLate); hor = mix(hor, [.0110, .0350, .0400], nLate); anti = mix(anti, [.0160, .0380, .0420], nLate);
     // The first hour: a deep, clean height, the haze drawn down to the sea, and one low light from the right ("uKey"). Nothing of it from .10 to .93.
@@ -588,7 +588,7 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uDawn: dawn, uDawnL: dl, uDawnD: V3.norm(V3.add(sun, V3.norm(V3.cross(pl, [0, 1, 0])), 1.15)), uStone: stone, uStoneC: stoneC, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uHang: this.hang(), uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.505, .560, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uDawn: dawn, uDawnL: dl, uDawnD: V3.norm(V3.add(sun, V3.norm(V3.cross(pl, [0, 1, 0])), 1.15)), uStone: stone, uStoneC: stoneC, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT[1], uBankS: this.bankT[0], uBankM: 1, uHang: this.hang(), uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.505, .560, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: Math.min(1, night * 5) * (.56 + .10 * moment - .12 * nLate + this.auroraSurge), // the curtains come, go and stir by themselves, part by part (SH.aurLine)
     };
@@ -731,11 +731,11 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: (this.eco ? .0058 : .0036) * (1 + (this.state?.eclipse || 0)), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: this.eco ? .0125 : .0078, uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
-    const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
+    const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase - Math.round(this.phase - this.skyPhase)) > .002; // midnight's end, from 1 to 0, is no jump
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
-    const rest = this.eco && (this.frame & 1) && !jump && !(this.bankWait > 0); this.skyStrip = 0; this.skyTime = this.time; this.skyPhase = this.phase;
+    const rest = this.eco && (this.frame & 1) && !jump; this.skyStrip = 0; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
     {   // Each frame settles into the image of the past fifth of a second, so folds finer than a pixel fade over instead of sparkling.
       const k = jump || this.giantNew || !dt ? 1 : 1 - Math.exp(-dt * 6);
@@ -748,15 +748,17 @@ class World {
     GLX.bind(this.veil);
     if (Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // no veil by day
     else { this.curtain.bend(env); this.curtain.great(env); GLX.bind(this.veil); GLX.use(pr.veil, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
-    if (!rest) {
-    gl.enable(gl.SCISSOR_TEST);
-    if (env.uBank > .002) { // a strip a frame; after a jump in time a quarter a frame, and the clouds wait until the map is whole
-      if (jump) { this.bankN = -1; this.bankWait = 4; }
-      const n = this.bankWait > 0 ? 8 : 1, m = n > 1 ? 4 : env.uFair > 0 ? 64 : 32; this.bankN = (this.bankN + 1) % m; GLX.bind(this.bankT); gl.scissor(this.bankN * 2048 / m, 0, 2048 / m, 640); GLX.use(pr.bank, env); GLX.tri();
-      if (n > 1 && --this.bankWait > 0) env.uBank = 0; else if (n > 1) this.bankN = 31;
-    }
-    gl.disable(gl.SCISSOR_TEST);
-    }
+    // The sunset clouds: a strip a frame into the last of three maps, while the picture goes over from the first to the second, so they change a little in every frame
+    // and never a strip at once. The first map is begun just before they form; after a jump in time it is drawn in four frames, and they wait for it.
+    if (env.uBank > .002 || (this.phase > .460 && this.phase < .480)) {
+      const T = this.bankT, n = env.uBank > .002 && !this.bankHas ? 8 : 1;
+      if (!rest || n > 1) {
+        gl.enable(gl.SCISSOR_TEST); GLX.bind(T[2]); gl.scissor(this.bankN * 64, 0, n * 64, 640); GLX.use(pr.bank, env); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
+        if ((this.bankN += n) >= 32) { this.bankN = 0; this.bankHas++; T.push(T.shift()); }
+      }
+      if (!this.bankHas) env.uBank = 0;
+      Object.assign(env, { uBankS: T[0], uBankT: T[1], uBankM: this.bankHas > 1 ? (this.bankN + (rest ? .5 : 0)) / 32 : 1 });
+    } else { this.bankN = this.bankHas = 0; env.uBank = 0; }
     this.renderPano(env);
 
     // Mirrored objects, for the water to pick up
@@ -773,9 +775,9 @@ class World {
     // Fine detail fades out by pixel size. Judge it closer to the canvas's pixels than the scene's, so carvings, ribs and stars survive a lower resolution.
     const fine = { uPx: env.uPx * (this.h / this.outH) ** .5 };
     this.arch({ ...env, ...fine, uSun: env.uStone, uSunCol: env.uStoneC });
-    GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
-    // the sea covers everything below the horizon, so the sky stops a little under it
-    gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.48 - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
+    GLX.bind(this.scene); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    // the sea covers everything below the horizon, so the sky stops a little under it: below the foot of the arch, whose film lies over the sky and hides the sea (zoomed in, that reaches further down)
+    gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.5 - Math.max(.02, .009 / cam.tan[1]) - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
     GLX.use(pr.sky, env, fine); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     this.monuments({ ...env, ...fine, uSun: env.uStone, uSunCol: env.uStoneC }, 1);
