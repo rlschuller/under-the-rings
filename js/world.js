@@ -6,6 +6,7 @@ class World {
     const gl = this.gl = GLX.init(canvas);
     if (!gl) throw new Error("This piece needs WebGL2 with floating-point render targets.");
     this.scale = 1; this.maxPixels = 3.2e6; this.eco = 0; this.heldK = 0;
+    this.mirror = 1.25; // size of the mirrored creatures and stones against the picture: finer than it, so thin rims and tentacles do not flicker as they pass from pixel to pixel; the water softens them all the same
     this.phase = 0.385; this.time = 40; this.frame = 0;
     this.yaw = 0; this.pitch = this.pitch0 = 0.225; this.vfov = this.vfov0 = 0.95;
     this.pulse = this.pulseGoal = 0; this.bass = 0; this.level = 0; this.whole = this.wholeT = 0;
@@ -361,9 +362,9 @@ class World {
       this.panoL = GLX.target(GLX.tex(w / 2, w / 4));
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
     }
-    // The part of it the water in view can mirror, laid out like the picture. Its size goes by the angle one pixel covers, about half of what the water softens, not by the screen.
-    const px = this.eco ? .0054 : .0036, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
-    if (!this.winT || this.winT.w !== a || this.winT.h !== b) { GLX.free(this.winT); GLX.free(this.winR); [this.winR, this.winT] = [1, 3].map(top => { const t = GLX.tex(a, b, { mips: true }), T = this.gl.TEXTURE_2D; this.gl.texParameteri(T, this.gl.TEXTURE_MAX_LEVEL, top); return GLX.target(t); }); }
+    // The part of it the water in view can mirror, laid out like the picture. Its size goes by the angle one pixel covers, about a quarter of what the water softens (eco: half), not by the screen.
+    const px = this.eco ? .0054 : .0018, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
+    if (!this.winT || this.winT.w !== a || this.winT.h !== b) { GLX.free(this.winT); GLX.free(this.winR); [this.winR, this.winT] = (this.eco ? [1, 3] : [2, 4]).map(top => { const t = GLX.tex(a, b, { mips: true }), T = this.gl.TEXTURE_2D; this.gl.texParameteri(T, this.gl.TEXTURE_MAX_LEVEL, top); return GLX.target(t); }); }
     return this.panoT;
   }
   renderPano(env) {
@@ -381,7 +382,7 @@ class World {
     // The sharp one: what a still sea would mirror into this very picture, and a margin of .09 rad for the waves. Rows above the horizon are never read.
     const N = this.winR, X = 1 + .09 / tx, Y = 1 + .09 / ty, px = 2 * X * tx / N.w, hz = -Math.tan(c.pitch) / ty / Y, rows = Math.min(N.h, Math.ceil((hz * .5 + .5) * N.h) + 16);
     env.uWin = [1 / X, 1 / Y, .9 / px];
-    if (rows > 16) { GLX.bind(N); GLX.use(this.pr.pano, env, { uTan: [tx * X, ty * Y], uPx: px, uMir: 1 }); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, N.w, rows); GLX.tri(); GLX.mips(N.texs[0]); GLX.bind(this.winT); GLX.use(this.pr.soften, { uSrc: N }); GLX.tri(); gl.disable(gl.SCISSOR_TEST); GLX.mips(this.winT.texs[0]); }
+    if (rows > 16) { GLX.bind(N); GLX.use(this.pr.pano, env, { uTan: [tx * X, ty * Y], uPx: px, uMir: 1 }); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, N.w, rows); GLX.tri(); GLX.mips(N.texs[0]); GLX.bind(this.winT); GLX.use(this.pr.soften, { uSrc: N, uLv: this.eco ? 1 : 2 }); GLX.tri(); gl.disable(gl.SCISSOR_TEST); GLX.mips(this.winT.texs[0]); }
     GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: A, uSky: 1, uSpan: 1, uSpanX: 6.2832 });
     // Only the sea reads this one, so it is drawn (every frame) for those directions alone.
     if (half > 3) return GLX.tri();
@@ -582,7 +583,7 @@ class World {
       GLX.free(this.held); this.held = mid || this.hdr; this.held.cam = this.hdrCam; this.heldK = 1; if (mid) this.full = null; else this.hdr = null;
     } // the old picture stays a moment, see SH.upres
     this.w = w; this.h = h; this.ecoNow = eco; [this.scene, this.hdr, this.refl, this.reflB].forEach(t => GLX.free(t));
-    const rq = eco ? .36 : .5, rw = Math.round(w * rq), rh = Math.round(h * rq);
+    const rq = eco ? .36 : this.mirror, rw = Math.round(w * rq), rh = Math.round(h * rq);
     this.scene = GLX.msaa(w, h, eco ? 2 : 4); this.hdr = GLX.target(GLX.tex(w, h));
     this.refl = GLX.target(GLX.tex(rw, rh, { mips: true }), true); this.reflB = GLX.target(GLX.tex(rw, 512));
   }
@@ -778,7 +779,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: this.eco ? .0125 : .0078, uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uShp: this.eco ? .0125 : .0078, uFine: this.eco ? 0 : 1, uFineO: this.eco ? 0 : Math.log2(this.mirror / .5), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uDown: this.downFrom(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase - Math.round(this.phase - this.skyPhase)) > .002; // midnight's end, from 1 to 0, is no jump
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.

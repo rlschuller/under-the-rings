@@ -84,13 +84,13 @@ void main(){float b=floor(min(vUv.y*4.,3.999)),y=clamp((vUv.y*4.-b)*(1.+1./127.)
   float d=k*sg/uSpan;s+=w*textureLod(uSrc,vec2(vUv.x+hx,clamp(y+d,.001,.999)),l);}}
  o=s/W;}`;
 
-const CUB = `// A smooth cubic read on the grid of level 1, for reads at that level or a little softer: no texels show however much it is magnified, for four taps.
-vec4 cub(sampler2D s,vec2 uv,float l){vec2 m=vec2(textureSize(s,1)),x=uv*m-.5,f=fract(x),b=x-f,a=1.-f,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,g0=a*a*a/6.+w1,g1=1.-g0,h0=(b-.5+w1/g0)/m,h1=(b+1.5+w3/g1)/m;
+const CUB = `// A smooth cubic read of mip level l: no texels show however much it is magnified, for four taps.
+vec4 cub(sampler2D s,vec2 uv,float l){vec2 m=vec2(textureSize(s,int(l))),x=uv*m-.5,f=fract(x),b=x-f,a=1.-f,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,g0=a*a*a/6.+w1,g1=1.-g0,h0=(b-.5+w1/g0)/m,h1=(b+1.5+w3/g1)/m;
  return g0.y*(g0.x*textureLod(s,h0,l)+g1.x*textureLod(s,vec2(h1.x,h0.y),l))+g1.y*(g0.x*textureLod(s,vec2(h0.x,h1.y),l)+g1.x*textureLod(s,h1,l));}
 `;
 // The mirrored sky, softened once here to what calm water near us would leave of it (about .006 rad). So smooth a map shows no texels, and the sea needs one plain tap.
-SH.soften = `in vec2 vUv;out vec4 o;uniform sampler2D uSrc;
-${CUB}void main(){o=cub(uSrc,vUv,1.);}`;
+SH.soften = `in vec2 vUv;out vec4 o;uniform sampler2D uSrc;uniform float uLv;
+${CUB}void main(){o=cub(uSrc,vUv,uLv);}`;
 
 // ---- Ocean surface ----
 const OCS = OCN + `uniform vec3 uLen;uniform float uSea;uniform sampler2D uW;
@@ -122,7 +122,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
 // Three builds of the same sea. RARE: the events under the water and the hush (what comes often, the far rings, the bloom and the answer to a note, is in all three: skipping it costs nothing); NIGHT: the softer night treatment. World.seaProgram
 // picks a build without them only while they would add exactly nothing, so the picture is the same and the common frame is cheaper.
-const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform float uDawnL;uniform vec3 uKey;uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform sampler2D uWinT;uniform vec3 uWin;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp,uDown;uniform vec4 uFlo;
+const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform float uDawnL;uniform vec3 uKey;uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform sampler2D uWinT;uniform float uFine,uFineO;uniform vec3 uWin;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp,uDown;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
@@ -148,10 +148,12 @@ vec4 beneath(vec2 k,float px){float t=uBen.w,x=(k.x-uBen.x)/.80,y=k.y-uBen.z;if(
  return vec4(c*ends,in_);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 // shp: 1 near us. There the waves themselves are drawn, so only what is finer than they are may blur; a share of the wide smear laid over it all looked greasy.
-${CUB}// The mirrored sky itself. uWinT holds it, already softened (SH.soften), as the camera would see it in a perfect mirror, with a margin for the waves; what they throw further out comes from the coarse round map.
+// A read about as soft as mip level l+.5, from four taps of the finer level l half a texel apart: their edges fall between each other, so no grid shows.
+vec4 sof(sampler2D s,vec2 uv,float l){vec2 h=.5*exp2(l)/vec2(textureSize(s,0));return(textureLod(s,uv+h,l)+textureLod(s,uv-h,l)+textureLod(s,uv+vec2(h.x,-h.y),l)+textureLod(s,uv+vec2(-h.x,h.y),l))*.25;}
+// The mirrored sky itself. uWinT holds it, already softened (SH.soften), as the camera would see it in a perfect mirror, with a margin for the waves; what they throw further out comes from the coarse round map.
 vec3 panS(vec3 d,float el,float sg){vec3 c=vec3(dot(d,uR)/uTan.x,dot(d,uU)/uTan.y,dot(d,uF));vec2 p=c.xy/max(c.z,.02)*uWin.xy;float w=c.z<.05?0.:smoothstep(1.,.93,max(abs(p.x),abs(p.y)));vec3 r=vec3(0);
  if(w<1.)r=textureLod(uPano,vec2(atan(d.x,-d.z)/6.2831853+.5,sqrt(min(el/1.5707963,1.))),clamp(log2(sg/.004),1.,3.)).rgb;
- if(w>0.)r=mix(r,textureLod(uWinT,p*.5+.5,clamp(log2(sg*uWin.z)-1.,0.,3.)).rgb,w);return r;}
+ if(w>0.)r=mix(r,sof(uWinT,p*.5+.5,clamp(log2(sg*uWin.z)-1.5,.5*uFine,2.5+uFine)).rgb,w);return r;}
 // How much of the smeared maps to take. Where that is nothing, near us, they are not read.
 float smK(float sg,float shp){return sg>=.022?1.:mix(clamp(sg/.022,0.,1.),smoothstep(.014,.030,sg),shp);}
 vec3 skyR(vec3 d,float el,float sg,float shp){el=abs(el);float k=smK(sg,shp);vec3 B=vec3(0);
@@ -160,7 +162,7 @@ vec3 skyR(vec3 d,float el,float sg,float shp){el=abs(el);float k=smK(sg,shp);vec
  return mix(panS(d,el,sg),B,k);}
 vec4 objR(vec2 q,float sg,float shp){float k=smK(sg,shp);q=clamp(q,.003,.997);vec4 B=vec4(0);
  if(k>0.){float b=clamp(log2(max(sg,.0001)/.022)/1.1375,0.,2.999),i=floor(b),y=clamp(q.y,.01,.99)*.25+i*.25;b-=i;B=textureLod(uReflB,vec2(q.x,y),0.);if(b>0.)B=mix(B,textureLod(uReflB,vec2(q.x,y+.25),0.),b);if(k>=1.)return B;}
- float l=shp*clamp(log2(sg/.0029),0.,3.);vec4 A=textureLod(uRefl,q,l);if(shp>0.&&max(A.a,B.a)>.002)A=mix(A,cub(uRefl,q,max(l-.3,1.)),shp);return mix(A,B,k);}
+ float l=shp*clamp(log2(sg/.0029),0.,3.);return mix(sof(uRefl,q,max(l-.55+uFineO,0.)),B,k);}
 void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  vec2 sc=gl_FragCoord.xy/uRes*2.-1.;vec3 eye=normalize(uF+uR*sc.x*uTan.x+uU*sc.y*uTan.y);if(dot(eye,V)>-.99)V=-eye;   // slivers on the horizon can extrapolate behind us
  vec4 s0=texture(uS0,vP/uLen.x),s1=texture(uS1,R1*vP/uLen.y),s2=texture(uS2,R2*vP/uLen.z);
@@ -209,7 +211,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  F+=(1.-F)*.64*hu*uEcl;   // the hushed sea gives back more of the sky than water should
  vec3 re=skyR(vec3(R.x,-sqrt(R.y*R.y+.000009),R.z),el,sel,shp);
  if(rs_>.002&&sel<.022){vec3 d=vec3(R.x,-abs(R.y),R.z),c=vec3(dot(d,uR)/uTan.x,dot(d,uU)/uTan.y,dot(d,uF));
-  float cz=max(c.z,.02),l=clamp(log2(sel*uWin.z)-1.,0.,3.);vec2 p=c.xy/cz*uWin.xy,h=vec2(0.,rs_*1.15*uWin.y/(uTan.y*cz));float w=c.z<.05?0.:smoothstep(1.,.93,max(abs(p.x),abs(p.y)));
+  float cz=max(c.z,.02),l=clamp(log2(sel*uWin.z)-1.5,.5*uFine,2.5+uFine);vec2 p=c.xy/cz*uWin.xy,h=vec2(0.,rs_*1.15*uWin.y/(uTan.y*cz));float w=c.z<.05?0.:smoothstep(1.,.93,max(abs(p.x),abs(p.y)));
   if(w>0.)re=mix(re,(textureLod(uWinT,(p+h)*.5+.5,l).rgb+textureLod(uWinT,(p-h)*.5+.5,l).rgb)*.5,w*.62*(1.-smK(sel,shp)));}
  vec3 Rm=vec3(Ro.x,-abs(Ro.y),Ro.z),dm=normalize(mix(-V,Rm,clamp(1.-dist/600.,.12,1.)));vec4 cq=uRVP*vec4(uCam+dm*2000.,1.);vec2 q=cq.xy/max(cq.w,1.)*.5+.5;
  vec4 ob=objR(q,.007-.0050*shp*(1.-hu)-.0040*hu-.0024*hu*smoothstep(60.,260.,dist)+.0035*hu*smoothstep(40.,9.,dist)+sel*clamp(1.-dist/600.,.12,1.),shp);re=re*(1.-min(ob.a,1.))+ob.rgb;
