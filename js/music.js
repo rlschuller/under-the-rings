@@ -1836,7 +1836,7 @@ class Music {
     const layer = this._layers.song, ghost = this._layers.ghost, p = this._phaseAt(t);
     layer.next = t + 1;
     if (p < 0.650 || p > 0.695) { layer.sung = 0; return; }
-    if (p < SONG[0]) { ghost.next = Math.max(ghost.next, t + 3); return; }
+    if (p < SONG[0]) { layer.sung = 0; ghost.next = Math.max(ghost.next, t + 3); return; }
     if (layer.sung >= 2 || p < SONG[layer.sung] || layer.sung && t + 4 < layer.free || !(this._spoken || []).length) return;
     layer.sung++;
     ghost.sure = true;

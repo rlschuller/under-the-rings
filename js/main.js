@@ -113,7 +113,7 @@
   function drawTracks() {
     if (!music) return; const own = music.mode === "tracks"; $("srcGen").setAttribute("aria-pressed", !own);
     const at = [...$("tracks").querySelectorAll("button")].indexOf(document.activeElement); // the list is rebuilt: keep the keyboard where it was
-    $("tracks").replaceChildren(...music.tracks.map((t, i) => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.textContent = t.bad ? `${t.name} (can't be played)` : t.name; b.disabled = !!t.bad; b.setAttribute("aria-pressed", own && i === music.current); b.onclick = () => { music.useTracks(i); drawTracks(); if (paused) setPaused(false); }; li.append(b); return li; })); if (at >= 0) $("tracks").querySelectorAll("button")[at]?.focus();
+    $("tracks").replaceChildren(...music.tracks.map((t, i) => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.textContent = t.bad ? `${t.name} (can't be played)` : t.name; b.disabled = !!t.bad; b.setAttribute("aria-pressed", own && i === music.current); b.onclick = () => { music.useTracks(i); drawTracks(); if (paused) setPaused(false); }; li.append(b); return li; })); if (at >= 0) { const b = $("tracks").querySelectorAll("button")[at]; (b && !b.disabled ? b : $("srcGen")).focus(); }
     $("prev").hidden = $("next").hidden = !own || music.tracks.length < 2;
     $("nowPlaying").textContent = own ? music.tracks[music.current]?.name ?? "Your tracks" : "Living music";
   }
@@ -203,7 +203,7 @@
   canvas.addEventListener("webglcontextrestored", async () => {
     clearTimeout(goneTimer); if (!world || !started) return location.reload();
     try {
-      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal"]) if (old[k] !== undefined) w[k] = old[k];
+      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal", "totality", "wholeT", "whole", "hush", "bloomT", "bloomK", "bloomAz", "bloomSeed", "levNow", "dreamSeaT"]) if (old[k] !== undefined) w[k] = old[k];
       w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
     } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
   });
