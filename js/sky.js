@@ -53,22 +53,24 @@ float psi(vec2 p){vec4 m=bil(uMapT,fuv(p));float a=texture(uN3,sph(p+m.xy)*.86+u
  float J=jet(p.y),r2=dot(toStorm(p),toStorm(p));return a*uWave.z*(.0155+.0115*(1.-J*J))*.050*(1.-.94*exp(-r2*.55));}
 void main(){vec2 p=fpos(vUv);float e=.0065,b=1.-smoothstep(1.9,2.32,abs(p.y));
  vec2 v=texelFetch(uV,ivec2(gl_FragCoord.xy),0).xy;o=vec4(vec2(psi(p-vec2(0.,e))-psi(p+vec2(0.,e)),psi(p+vec2(e,0.))-psi(p-vec2(e,0.)))/(2.*e),v*b+vec2(-.0024,0.));}`;
+// The eddies of the two states on show, side by side: the giant's face reads both fifteen times a pixel, and so needs one look-up for the pair.
+SH.flPair = `uniform sampler2D uFlow0,uFlow;out vec4 o;void main(){ivec2 c=ivec2(gl_FragCoord.xy);o=vec4(texelFetch(uFlow0,c,0).xy,texelFetch(uFlow,c,0).xy);}`;
 // First half of the giant: where on the globe the gas in each pixel came from, by the two offset maps, and (in w) the latitude whose colour it has.
-SH.giantF = `in vec2 vUv;layout(location=0) out vec4 o;layout(location=1) out vec4 oy;uniform sampler2D uDye,uMapT,uDye0,uMapT0,uFlow,uFlow0;uniform float uAge,uMixF,uStep;uniform vec3 uPl,uRingN;` + DISC + FLU + CUBIC + `
+SH.giantF = `in vec2 vUv;layout(location=0) out vec4 o;layout(location=1) out vec4 oy;uniform sampler2D uDye,uMapT,uDye0,uMapT0,uFlow,uFlow0,uFlows;uniform float uAge,uMixF,uStep;uniform vec3 uPl,uRingN;` + DISC + FLU + CUBIC + `
 void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=oy=vec4(0);return;}if(r2>.998)q*=sqrt(.998/r2);
  vec3 R,U,F;discBasis(R,U,F);float so=dot(uRingN,F),co=sqrt(max(1.-so*so,0.)),z=sqrt(max(1.-dot(q,q),0.));
  vec3 m=vec3(q.x,q.y*co+z*so,z*co-q.y*so);float mu=clamp(m.y,-.9998,.9998);vec2 p=vec2(atan(m.x,m.z),.5*log((1.+mu)/(1.-mu)));
  vec2 e=toStorm(p);float sd=length(e),hold=1.-.92*exp(-sd*sd*.55);
  // the storm winds the gas around it into arms: a fixed, area-preserving twist that dies away with distance
  {float tw=2.4*exp(-sd*sd*.24),cs=cos(tw),sn=sin(tw);p+=(vec2(cs*e.x-sn*e.y,sn*e.x+cs*e.y)-e)*.20/vec2(1.,1.85);}vec2 p0=p;
- for(int i=0;i<15;i++){vec2 u=fuv(p);p-=mix(textureLod(uFlow0,u,0.).xy,textureLod(uFlow,u,0.).xy,uMixF)+vec2(jet(p.y)*.021*hold,0.);}
+ for(int i=0;i<15;i++){vec2 u=fuv(p);vec4 f=textureLod(uFlows,u,0.);p-=mix(f.xy,f.zw,uMixF)+vec2(jet(p.y)*.021*hold,0.);}
  // gas that has been thrown far is pulled back a little: very long throws fold the colours into sand
  float J0=length(p-p0);p=p0+(p-p0)*mix(1.,.62,smoothstep(.10,.28,J0));
  // Two neighbouring states of the fluid, each carried on to this very moment and faded into one another, so a step never shows
  vec2 p1=dep(uFlow,p,uAge),p2=dep(uFlow0,p1,uStep);vec4 M1=cub(uMapT,fuv(p1))+(p1-p).xyxy,M2=cub(uMapT0,fuv(p2))+(p2-p).xyxy,M=mix(M2,M1,uMixF);
  float dy=mix(cub(uDye0,fuv(p2)).x*exp(-(uAge+uStep)/55.)+p2.y-p.y,cub(uDye,fuv(p1)).x*exp(-uAge/55.)+p1.y-p.y,uMixF);
  o=vec4(sph(p+M.xy),th(p.y+dy));oy=vec4(sph(p+M.zw),0.);}`;
-SH.giant = `in vec2 vUv;out vec4 o;uniform sampler3D uN3,uN3x;uniform highp sampler2D uFa,uFb;uniform float uBreath,uDream;uniform vec4 uWave;uniform vec3 uPl,uRingN,uOa,uOb;` + DISC + FLU + `
+SH.giant = `in vec2 vUv;out vec4 o;uniform sampler3D uN3x;uniform highp sampler2D uFa,uFb;uniform float uBreath,uDream;uniform vec4 uWave;uniform vec3 uPl,uRingN,uOa,uOb;` + DISC + FLU + `
 const float NB=17.;const float STEEP=.02;
 const vec3 B[17]=vec3[17](vec3(.030,.085,.120),vec3(.060,.180,.215),vec3(.150,.330,.340),vec3(.130,.090,.150),vec3(.420,.150,.170),vec3(.800,.500,.370),
  vec3(.560,.190,.130),vec3(.200,.055,.085),vec3(.780,.420,.260),vec3(.930,.760,.580),vec3(.800,.470,.330),vec3(.380,.120,.140),vec3(.150,.075,.130),vec3(.700,.460,.330),
@@ -100,7 +102,7 @@ void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=vec4(0);ret
  float pu=.20+.05*uBreath*uDream;iris=mix(vec3(.060,.085,.105),iris,smoothstep(pu-.09,pu+.17,d));
  c=mix(c,iris,(1.-smoothstep(.60,1.15,d))*.86);c=mix(c,vec3(.90,.72,.55),exp(-pow(abs(d-1.10)/.20,2.))*(.42+.25*fib));{float arm=sin(ang*2.+log(sd+.05)*6.-uFt*.03+n*3.)*.5+.5;c=mix(c,mix(vec3(.42,.13,.11),vec3(.90,.70,.52),arm),smoothstep(1.05,1.35,d)*(1.-smoothstep(1.5,2.5,d))*.42);}
  // slow embers under the night clouds: each patch swells and fades over many seconds
- float gl=texture(uN3,m*1.3+vec3(0.,uFt*.004,.4)).x*.6+texture(uN3,sa*3.1+vec3(.2,uFt*.0065,0.)).x*.5;
+ float gl=texture(uN3x,m*1.3+vec3(0.,uFt*.004,.4)).x*.6+texture(uN3x,sa*3.1+vec3(.2,uFt*.0065,0.)).x*.5;
  float em=smoothstep(.16,.42,gl)*(.35+.65*smoothstep(-.1,.35,f1+.1));
  o=vec4(max(c,0.),em);}`;
 // Runs the fluid. One step covers half a second of world time and is cut into about fifty small jobs spread over the frames.
@@ -109,13 +111,15 @@ class Weather {
     const gl = GLX.gl, R = gl.REPEAT, W = this.W = 1024, H = this.H = 512, f32 = { fmt: gl.RG32F, nearest: true }, t = (k, o) => Array.from({ length: k }, o);
     this.n3 = n3; this.t = 0; this.h = .65; this.per = .5;   // fluid seconds per step, world seconds per step
     this.jobs = []; this.n = 1; this.seed = 5;
-    this.pr = {}; for (const k of ["flVort", "flFft", "flSolve", "flTrace", "flFlow"]) this.pr[k] = GLX.program(k, SH.full, SH[k]);
+    this.pr = {}; for (const k of ["flVort", "flFft", "flSolve", "flTrace", "flFlow", "flPair"]) this.pr[k] = GLX.program(k, SH.full, SH[k]);
     this.z = t(2, () => GLX.target(GLX.tex(W, H, f32))); this.f = t(2, () => GLX.target(GLX.tex(W, H, f32)));
     this.d = t(3, () => { const x = GLX.target([GLX.tex(W, H, f32), GLX.tex(W, H, { fmt: gl.RGBA32F, nearest: true })]); GLX.bind(x); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return x; });
     this.v = t(3, () => { const x = GLX.target(GLX.tex(W, H, { wrapS: R })); GLX.bind(x); gl.clear(gl.COLOR_BUFFER_BIT); return x; });
+    this.vv = GLX.target(GLX.tex(W, H, { wrapS: R }));
     this.run(1); for (let i = 0; i < 260; i++) { this.run(i < 200 ? 1.6 : 1.1); if (i % 8 === 7) GLX.gl.flush(); }         // a few minutes of weather before anyone looks
-    this.run(this.h); this.plan(this.h);
+    this.run(this.h); this.plan(this.h); this.pair();
   }
+  pair() { GLX.bind(this.vv); GLX.use(this.pr.flPair, { uFlow0: this.v[0], uFlow: this.v[1] }); GLX.tri(); }
   rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
   clock(t) { const T = 72, a = t / T, b = a + .5, pa = a % 1, wa = 1 - Math.abs(2 * pa - 1), wb = 1 - wa, o = (k, s) => [s, (k * .37 + s) % 1, (k * .23) % 1];
     return { ea: Math.floor(a), eb: Math.floor(b), uWave: [wa, wb, 1 / Math.sqrt(wa * wa + wb * wb), 0], uOa: o(Math.floor(a), 0), uOb: o(Math.floor(b), .5) }; }
@@ -136,10 +140,10 @@ class Weather {
   run(h) { this.plan(h); this.jobs.forEach(j => j()); this.at = 0; this.swap(); }
   step(dt) {
     this.at += Math.min(dt / this.per, 1) * this.n;                    // a slow machine or a hidden tab just loses a little weather
-    if (this.at >= this.n) { while (this.done < this.n) this.jobs[this.done++](); this.at = Math.min(this.at - this.n, this.n * .9); this.swap(); this.plan(this.h); }
+    if (this.at >= this.n) { while (this.done < this.n) this.jobs[this.done++](); this.at = Math.min(this.at - this.n, this.n * .9); this.swap(); this.plan(this.h); this.pair(); }
     while (this.done < Math.floor(this.at)) this.jobs[this.done++]();
   }
-  get env() { const f = this.at / this.n, c = this.clock(this.t), c2 = this.clock(this.t + f * this.h); if (c2.ea === c.ea && c2.eb === c.eb) c.uWave = c2.uWave; return { uDye0: this.d[0].texs[0], uMapT0: this.d[0].texs[1], uDye: this.d[1].texs[0], uMapT: this.d[1].texs[1], uStep: this.h, uFlow0: this.v[0], uFlow: this.v[1], uMixF: f, uAge: f * this.h, uFt: this.t + f * this.h, ...c }; }
+  get env() { const f = this.at / this.n, c = this.clock(this.t), c2 = this.clock(this.t + f * this.h); if (c2.ea === c.ea && c2.eb === c.eb) c.uWave = c2.uWave; return { uDye0: this.d[0].texs[0], uMapT0: this.d[0].texs[1], uDye: this.d[1].texs[0], uMapT: this.d[1].texs[1], uStep: this.h, uFlow0: this.v[0], uFlow: this.v[1], uFlows: this.vv, uMixF: f, uAge: f * this.h, uFt: this.t + f * this.h, ...c }; }
 }
 
 // ---- Ring profile: radius 1.2 to 2.7 planet radii along x; colour in rgb, opacity in alpha ----
@@ -285,8 +289,8 @@ float mandala(float an,float rho,float t){vec2 a=vec2(cos(an*6.),cos(an*12.)*.5)
 void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));vec3 c=vec3(0);
  float dk=clamp(uNight*uNight+uEcl*.35,0.,1.)*smoothstep(.50,.95,uDream);
  if(dk>.003){vec3 X=normalize(cross(vec3(0,1,0),uPl)),Y=cross(uPl,X);float rh=acos(clamp(dot(d,uPl),-1.,1.)),an=atan(dot(d,Y),dot(d,X)+1e-6);
-  float m=mandala(an+uTime*.0021,rh*1.3-.02*uBreath,uTime)*smoothstep(.23,.36,rh)*(1.-smoothstep(.50,1.25,rh));
-  float zr=1.5707963-el;m+=mandala(az-uTime*.0017,zr*1.1+3.7,uTime)*(1.-smoothstep(.35,1.0,zr))*smoothstep(.0,.10,zr);
+  float m=0.;if(rh>.20&&rh<1.28)m=mandala(an+uTime*.0021,rh*1.3-.02*uBreath,uTime)*smoothstep(.23,.36,rh)*(1.-smoothstep(.50,1.25,rh)); // not worked out where it has no weight
+  float zr=1.5707963-el;if(zr<1.03)m+=mandala(az-uTime*.0017,zr*1.1+3.7,uTime)*(1.-smoothstep(.35,1.0,zr))*smoothstep(.0,.10,zr);
   c+=mix(vec3(.16,.55,.62),vec3(.52,.38,.70),.5+.5*sin(rh*5.+m*1.2-uTime*.011))*m*dk*.030;}      // only petrol and violet: no other hue belongs in this night
  o=vec4(c,1.);}`;
 

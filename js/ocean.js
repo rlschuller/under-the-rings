@@ -38,7 +38,7 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy),n=textureSize(uSt,0);vec2 m=vec2(c)-v
 SH.fft1 = `uniform sampler2D uA;uniform int uNs,uVert,uRad;out vec4 A;
 void main(){ivec2 c=ivec2(gl_FragCoord.xy);int n=textureSize(uA,0).x,i=uVert==1?c.y:c.x,h=uNs/uRad,e=(i/uNs)*h+i%h,q=n/uRad;
  float a=6.2831853*float(i%uNs)/float(uNs);A=vec4(0);
- for(int m=0;m<4;m++){if(m>=uRad)break;int p=e+m*q;float t=a*float(m);vec2 w=vec2(cos(t),sin(t));vec4 b=texelFetch(uA,uVert==1?ivec2(c.x,p):ivec2(p,c.y),0);
+ for(int m=0;m<8;m++){if(m>=uRad)break;int p=e+m*q;float t=a*float(m);vec2 w=vec2(cos(t),sin(t));vec4 b=texelFetch(uA,uVert==1?ivec2(c.x,p):ivec2(p,c.y),0);
   A+=vec4(w.x*b.x-w.y*b.y,w.x*b.y+w.y*b.x,w.x*b.z-w.y*b.w,w.x*b.w+w.y*b.z);}}`;
 
 // ---- Disturbed plankton: r = fresh glow, g = lingering afterglow, b = colour tag, a = where it was pushed. Carried along by a slow curl flow ----
@@ -112,7 +112,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vec3 d1=textureLod(uD1,R1*p/uLen.y,max(log2(l*256./uLen.y),0.)).xyz*smoothstep(500.,80.,r),d2=textureLod(uD2,R2*p/uLen.z,max(log2(l*256./uLen.z),0.)).xyz*smoothstep(70.,12.,r);
  d.xz+=d1.xz*R1+d2.xz*R2;d.y+=d1.y+d2.y;d*=seaAt(p);d.y+=swell(p).x;float n=near(p);if(n>0.)d.y+=textureLod(uW,p/WL+.5,0.).x*n;
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
-// Three builds of the same sea. RARE: the events under and on the water, and the far rings; NIGHT: the softer night treatment. World.seaProgram
+// Three builds of the same sea. RARE: the events under the water and the hush (what comes often, the far rings, the bloom and the answer to a note, is in all three: skipping it costs nothing); NIGHT: the softer night treatment. World.seaProgram
 // picks a build without them only while they would add exactly nothing, so the picture is the same and the common frame is cheaper.
 const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
@@ -160,7 +160,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  if(cq0>.002){float br=smoothstep(.40,.66,textureLod(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021),lw-5.01).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea)*(1.-.85*drmAt(vP));
   vec4 k1=textureLod(uS2,(R1*vP)*(2.3/uLen.z)+.37,lw-4.);ca*=mix(.45,.20,uNight);S+=(k1.xy*R1)*ca;var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
  vec4 rw=vec4(0);if(uAwake.x>0.&&nr>0.){rw=bic(uW,vP/WL+.5,512.)*nr;float f=smoothstep(75.,25.,dist);S+=rw.yz*mix(.35,1.,f);var+=dot(rw.yz,rw.yz)*(1.-f)*.5;}
- vec2 fr=vec2(0);if(RARE)for(int i=0;i<4;i++){vec4 D=uFar[i];if(D.w<=0.)continue;vec2 e=vP-D.xy;float k=1.+length(D.xy)*.028,r=length(e)/k,x=r-D.z*.95;if(r>9.)continue;
+ vec2 fr=vec2(0);for(int i=0;i<4;i++){vec4 D=uFar[i];if(D.w<=0.)continue;vec2 e=vP-D.xy;float k=1.+length(D.xy)*.028,r=length(e)/k,x=r-D.z*.95;if(r>9.)continue;
   float en=exp(-min(x*x*2.2,40.))*exp(-D.z*.55)*smoothstep(0.,.9,D.z)*D.w;fr+=vec2(en*(.35+.65*smoothstep(-.2,.9,cos(x*5.5))),exp(-min(r*r*.35,40.))*smoothstep(0.,1.2,D.z)*exp(-D.z*.22)*D.w);S+=e/max(length(e),.1)*cos(x*5.5)*en*.03;}
  float shp=smoothstep(48.,12.,dist);var=clamp(var,0.,.02)+mix(.000012,.000004,shp);float sg=sqrt(var);
  float hu=RARE&&uHush.y>0.?uHush.y*smoothstep(-.7,1.1,(uHush.x-swS(vP))/(60.+.12*abs(uHush.x))):0.;
@@ -237,12 +237,12 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   em+=(mix(cA,cB,.25+.4*far)*v*on*.135+vec3(.02,.17,.20)*vg*(.35+.65*smoothstep(.34,.62,brk))*.13)*lift*nq*(.62+.3*dream+.3*uBass+.25*uPulse)*smoothstep(150.,30.,dist)/(1.+dot(re,vec3(.3,.5,.2))*F*9.);}
  // The night's bloom: one long front of light comes across the water toward us, wakes the pattern as it passes, and leaves it glowing for a while behind.
  // uPlk: where the front stands (metres), how much of it there is.
- if(RARE&&uPlk.y>0.){float rr=length(vP),aa=dot(vP,vec2(-.12,-.993))/max(rr,1.),lg=log(max(rr,1.)/uPlk.x)+(b1-.5)*2.1+(b2-.5)*1.0+S.y*2.;   // even steps in distance, as the eye measures it
+ if(uPlk.y>0.){float rr=length(vP),aa=dot(vP,vec2(-.12,-.993))/max(rr,1.),lg=log(max(rr,1.)/uPlk.x)+(b1-.5)*2.1+(b2-.5)*1.0+S.y*2.;   // even steps in distance, as the eye measures it
   float ld=exp(-pow(max(-lg,0.)/.16,2.))*exp(-max(lg,0.)*3.4),tl=smoothstep(-.12,.25,lg)*exp(-max(lg,0.)*.95),wk=smoothstep(.10,.80,aa)*uPlk.y;
   if(wk>.002){float pt=texture(uN2,(vP+tr*1.6+wp*5.)*vec2(.045,.075)+uTime*.0012).r,th=(smoothstep(.40,.66,pt)*.45+thr*(.62+1.1*cur))*(.55+.9*A.g),lf=(.55+.75*smoothstep(-.35,.45,vH))*cre;
    em+=(mix(vec3(.05,.55,.55),vec3(.16,.72,.58),smoothstep(.35,.65,tag))*(ld*(.03+.25*th)+tl*th*.10)+mix(vec3(.02,.17,.22),vec3(.10,.12,.30),smoothstep(.4,.65,b2))*(ld*.31+tl*.18))*lf*wk*(.22+1.05*smoothstep(.34,.62,b1*.55+pt*.25+b2*.2))*(1.+.3*uPulse);}}
  // The far water answers a held or a bright note: one wide soft glow that wanders sideways and dies away. uFlo: azimuth, log distance, strength, tint.
- if(RARE&&uFlo.z>0.){float lr=log(max(length(vP),1.))-uFlo.y+(b1-.5)*1.1,az=atan(vP.x,-vP.y)-uFlo.x;az=az-6.2831853*floor(az/6.2831853+.5)+(b2-.5)*.10;
+ if(uFlo.z>0.){float lr=log(max(length(vP),1.))-uFlo.y+(b1-.5)*1.1,az=atan(vP.x,-vP.y)-uFlo.x;az=az-6.2831853*floor(az/6.2831853+.5)+(b2-.5)*.10;
   em+=mix(vec3(.07,.42,.45),vec3(.22,.30,.50),uFlo.w)*exp(-min(az*az/.034+lr*lr/.26,40.))*(.45+.75*smoothstep(.36,.64,b1*.5+b2*.5))*(.65+.5*smoothstep(-.35,.45,vH))*uFlo.z;}
  // touch: bright young rings, then a drifting afterglow that lights the pattern up
  if(uAwake.y>0.&&nr>0.){vec3 g1=mix(vec3(.05,.72,.72),vec3(.32,.95,.74),smoothstep(.1,.9,gl.r));vec3 ir=iri(rw.x*2.2+gl.g*.5+.15);

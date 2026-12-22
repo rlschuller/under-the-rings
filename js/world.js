@@ -29,7 +29,7 @@ class World {
   }
   static sources() {
     const list = []; World.prototype.programs((n, v, f) => { list.push([v, f]); });
-    for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine", "sculpt"]) if (SH[k]) list.push([SH.full, SH[k]]);
+    for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "flPair", "ringStep", "aurLine", "sculpt"]) if (SH[k]) list.push([SH.full, SH[k]]);
     list.push([SH.aurV, SH.aurF], [SH.aurV, SH.aurG]);
     return list;
   }
@@ -181,7 +181,7 @@ class World {
     if (dt > 0 && this.ripQuiet < 45) {      // the wave patch sleeps once it has been still for a while
       const [a, b] = this.ripW; GLX.bind(b); GLX.use(pr.ripStep, { uSt: a.texs[0], uDt: dt, uDropN: n, uDrop }); GLX.tri(); this.ripW = [b, a];
       let src = b.texs[1], [f, g] = this.ripF;
-      for (const uVert of [0, 1]) for (const uNs of [2, 8, 32, 128, 512]) { GLX.bind(uVert && uNs === 512 ? this.ripOut : f); GLX.use(pr.fft1, { uA: src, uNs, uVert, uRad: uNs > 2 ? 4 : 2 }); GLX.tri(); src = f.texs[0]; [f, g] = [g, f]; }
+      for (const uVert of [0, 1]) for (const uNs of [8, 64, 512]) { GLX.bind(uVert && uNs === 512 ? this.ripOut : f); GLX.use(pr.fft1, { uA: src, uNs, uVert, uRad: 8 }); GLX.tri(); src = f.texs[0]; [f, g] = [g, f]; }
     }
     // What a touch leaves behind: the rings are gone (slopes under .0001) when the patch falls asleep, their glow (it fades by 1/e in 16 s) long before 150 s. After that neither is computed nor read.
     this.awake = [+(this.ripQuiet < 45), +(this.ripQuiet < 150)];
@@ -354,25 +354,37 @@ class World {
   sizePano() {
     const w = this.eco ? 768 : 1024;
     if (!this.panoT || this.panoT.w !== w) {
-      GLX.free(this.panoT); GLX.free(this.panoB);
+      GLX.free(this.panoT); GLX.free(this.panoB); GLX.free(this.panoL);
+      this.panoL = GLX.target(GLX.tex(w / 2, w / 4));
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
     }
     return this.panoT;
   }
   renderPano(env) {
-    GLX.bind(this.panoT); GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); GLX.mips(this.panoT.texs[0]);
-    GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 });
-    // Only the sea reads this one, so it is drawn (every frame) for the directions that water in view can reflect: the view itself and what waves of slope .3 add.
-    // Looking further down, or with rings on the water: all round.
-    const gl = this.gl, c = this.cam, [tx, ty] = c.tan, w = this.panoB.w, h = this.panoB.h, low = Math.atan(ty) - c.pitch + .02, t = .6 * (Math.sin(low) + .3), fwd = Math.cos(low) - t * .3;
-    const half = low > .5 || this.awake[0] ? 9 : Math.atan2(tx, Math.cos(c.pitch) - ty * Math.abs(Math.sin(c.pitch))) + Math.atan(t / fwd) + .1;
+    const gl = this.gl, c = this.cam, [tx, ty] = c.tan, low = Math.atan(ty) - c.pitch + .02, t = .6 * (Math.sin(low) + .3), fwd = Math.cos(low) - t * .3;
+    // The directions that water in view can reflect: the view itself and what waves of slope .3 add. Looking further down, or with rings on the water: all round.
+    const calm = Math.atan2(tx, Math.cos(c.pitch) - ty * Math.abs(Math.sin(c.pitch))) + Math.atan(t / fwd) + .1, half = low > .5 || this.awake[0] ? 9 : calm;
+    // Runs draw() for the columns from..from+n of a map w wide that goes all the way round.
+    const cols = (w, h, from, n, draw) => { const x0 = ((from % w) + w) % w; gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, 0, Math.min(n, w - x0), h); draw(); if (x0 + n > w) { gl.scissor(0, 0, x0 + n - w, h); draw(); } gl.disable(gl.SCISSOR_TEST); };
+    // The rest of the round is read by nothing finer than its third smaller copy (light on stone and creatures), so there one pixel in four is worked out. Not where the sun's small disc is.
+    const A = this.panoT, W = A.w, H = A.h, s = env.uSun, wide = low > .5 ? 9 : calm + .15, off = Math.atan2(s[0], -s[2]) - c.yaw, sun = s[1] > -.05 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > wide - .1;
+    if (wide > 2.6 || sun) { GLX.bind(A); GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); }
+    else {
+      const L = this.panoL, q = L.w, x = 2 * Math.floor(((c.yaw - wide) / 6.2831853 + .5) * q), n = 2 * Math.ceil(wide / 3.1415927 * q) + 2;   // even columns
+      GLX.bind(L); GLX.use(this.pr.pano, env, { uPx: .006 }); cols(q, L.h, (x + n) / 2 - 2, q - n / 2 + 4, () => GLX.tri());
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, L.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, A.f);
+      cols(W, H, x + n, W - n, () => gl.blitFramebuffer(0, 0, q, L.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR));
+      GLX.bind(A); gl.uniform1f(this.pr.pano.u.uPx.loc, .003); cols(W, H, x, n, () => GLX.tri());
+    }
+    GLX.mips(A.texs[0]);
+    GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: A, uSky: 1, uSpan: 1, uSpanX: 6.2832 });
+    // Only the sea reads this one, so it is drawn (every frame) for those directions alone.
     if (half > 3) return GLX.tri();
-    const x = Math.floor(((c.yaw - half) / 6.2831853 + .5) * w) - 2, n = Math.ceil(half / 3.1415927 * w) + 4, x0 = ((x % w) + w) % w;
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, 0, n, h); GLX.tri(); if (x0 + n > w) { gl.scissor(0, 0, x0 + n - w, h); GLX.tri(); } gl.disable(gl.SCISSOR_TEST);
+    const w = this.panoB.w; cols(w, this.panoB.h, Math.floor(((c.yaw - half) / 6.2831853 + .5) * w) - 2, Math.ceil(half / 3.1415927 * w) + 4, () => GLX.tri());
   }
   // The cheapest build of the sea that gives the same picture right now (see oceanF).
   seaProgram(e) {
-    const rare = e.uLev[3] > 0 || e.uDrm[3] > 0 || e.uBen[1] > 0 || e.uPlk[1] > 0 || e.uFlo[2] > 0 || e.uHush[1] > 0 || e.uHush[2] > 0 || this.far.some(f => f[3] > 0);
+    const rare = e.uLev[3] > 0 || e.uDrm[3] > 0 || e.uBen[1] > 0 || e.uHush[1] > 0 || e.uHush[2] > 0;
     return rare ? this.pr.ocean : e.uNight > .15 && e.uEcl < .1 ? this.pr.oceanCalm : this.pr.oceanDay;
   }
   simOcean() {
