@@ -192,27 +192,6 @@ function createSynth() {
       }
       return 0.12;
     },
-    // Dawn's voice: a breath with a pitch inside it, like air over a bottle.
-    air(mag, binHz, f0) {
-      [[1, 1], [2, 0.16], [3, 0.1], [4, 0.02]].forEach(([n, a]) => {
-        addPartial(mag, binHz, n * f0, a, 8);
-        addPartial(mag, binHz, n * f0, a * 0.5, 90);
-      });
-      for (let k = Math.floor(400 / binHz); k * binHz < 7000; k++) {
-        mag[k] += 0.0035 * (0.35 + bump(k * binHz, f0 * 2, f0) + 0.5 * bump(k * binHz, 3200, 1500));
-      }
-      return 0.2;
-    },
-    // Dusk's voice: a low, dark reed. Mostly odd harmonics, a little nasal.
-    reed(mag, binHz, f0) {
-      for (let n = 1; n * f0 < 5000 && n < 24; n++) {
-        const f = n * f0;
-        const a = Math.pow(n, -0.95) * (n % 2 ? 1 : 0.3) * (0.6 + 0.8 * bump(f, 950, 380)) / (1 + Math.pow(f / 2300, 3));
-        addPartial(mag, binHz, f, a, 8);
-        addPartial(mag, binHz, f, a * 0.3, 26);
-      }
-      return 0.35;
-    },
     // Round low end with enough overtones to survive small speakers.
     bass(mag, binHz, f0) {
       // One exact bin per partial: a low note that beats sounds like a fault.
@@ -419,8 +398,6 @@ function createSynth() {
     loops('choir', 17, [52, 58, 64, 70, 76], { key: 'choirOo', vowel: 'oo' });
     loops('choir', 17, [52, 58, 64, 70, 76], { key: 'choirAh', vowel: 'ah' });
     loops('glass', 17, [72, 80, 88]);
-    loops('air', 17, [70, 77, 84]);
-    loops('reed', 17, [51, 58, 65]);
     for (const midi of [36, 43, 50, 57, 64, 71, 78, 85]) list.push({ key: 'piano', kind: 'piano', midi, ghost: midi >= 57 && midi <= 78 });
     for (const midi of [62, 70, 78, 86, 94]) list.push({ key: 'bell', kind: 'bell', midi });
     list.forEach((job, i) => { job.seed = (seed + i * 7919) >>> 0; });
@@ -509,18 +486,6 @@ const ROOMS = {
       [9, [0, 4, 7, 2]],               // vi11
       [2, [5, 0, 4, 9]],               // ii9
     ] },
-    { name: 'heat shimmer', scale: LYDIAN, chords: [
-      [0, [4, 11, 6, 2]],              // Imaj9#11
-      [2, [6, 9, 4, 11]],              // II6/9
-      [9, [4, 11, 2, 7]],              // vi11
-      [4, [7, 2, 11, 6]],              // iii9
-    ] },
-    { name: 'two suns', scale: MAJOR, chords: [
-      [0, [4, 11, 2, 7]],              // Imaj9
-      [10, [2, 9, 0, 5], [0, 2, 4, 5, 7, 9, 10]],   // bVIImaj9, the same light one step lower
-      [5, [9, 4, 7, 0]],               // IVmaj9
-      [0, [7, 2, 9, 5]],               // Isus
-    ] },
     { name: 'glass bay', scale: MAJOR, chords: [
       [0, [4, 7, 2, 9]],               // I6/9
       [3, [7, 2, 10, 5], [0, 2, 3, 5, 7, 9, 10]],   // bIIImaj9, a cloud crossing
@@ -556,12 +521,6 @@ const ROOMS = {
       [2, [5, 0, 4, 9]],               // ii9
       [0, [4, 11, 2, 7]],              // Imaj9
     ] },
-    { name: 'ember', scale: MAJOR, chords: [
-      [2, [5, 0, 4, 9]],               // ii9
-      [9, [0, 7, 11, 4]],              // vi9
-      [5, [9, 0, 4, 7]],               // IVmaj9
-      [0, [4, 9, 2, 7]],               // I6/9
-    ] },
     { name: 'afterglow', scale: MAJOR, chords: [
       [0, [4, 7, 2, 0]],               // Iadd9
       [9, [0, 4, 7, 2]],               // vi11
@@ -590,18 +549,6 @@ const ROOMS = {
       [8, [0, 3, 7, 10], [0, 2, 3, 5, 7, 8, 10]],   // bVImaj9
       [3, [7, 10, 2, 5], [0, 2, 3, 5, 7, 8, 10]],   // bIIImaj9
     ] },
-    { name: 'far shore', scale: DORIAN, chords: [
-      [0, [3, 10, 2, 5]],              // i11
-      [3, [7, 2, 10, 0]],              // bIII6/maj7
-      [10, [5, 0, 2, 9]],              // bVIImaj9
-      [5, [0, 3, 7, 10]],              // IV9sus
-    ] },
-    { name: 'undertow', scale: MINOR, chords: [
-      [0, [7, 2, 3, 10]],              // i9
-      [0, [3, 8, 0, 7]],               // bVImaj7 over the tonic pedal
-      [0, [10, 2, 5, 7]],              // bVII6 over the pedal
-      [8, [0, 3, 7, 10]],              // bVImaj9: the pedal lets go
-    ] },
     { name: 'ring light', scale: MINOR, chords: [
       [8, [0, 3, 7, 2]],               // bVImaj7#11
       [10, [2, 5, 0, 7]],              // bVII6/9
@@ -613,32 +560,12 @@ const ROOMS = {
 
 /* What each part of the day asks of the players. `from` is the day phase. */
 const SECTIONS = {
-  dawn:    { from: 0.945, chord: [21, 27], centre: 67, low: 41, piano: 0.60, bell: 0.60, choir: 0.30, strings: 0.80, ghost: 0.4 },
-  day:     { from: 0.120, chord: [20, 27], centre: 66, low: 39, piano: 0.70, bell: 1.10, choir: 0.15, strings: 0.40, ghost: 0.5 },
-  eclipse: { from: 0.402, chord: [21, 25], centre: 62, low: 37, piano: 0.00, bell: 0.00, choir: 1.00, strings: 0.65, ghost: 0.0 },
-  dusk:    { from: 0.499, chord: [18, 24], centre: 63, low: 37, piano: 1.00, bell: 0.35, choir: 0.40, strings: 1.00, ghost: 0.7 },
-  night:   { from: 0.575, chord: [24, 32], centre: 60, low: 34, piano: 0.50, bell: 0.45, choir: 1.00, strings: 0.50, ghost: 1.0 },
+  dawn:    { from: 0.945, chord: [21, 27], centre: 65, piano: 0.70, bell: 0.80, choir: 0.35, strings: 0.55, ghost: 0.5 },
+  day:     { from: 0.120, chord: [20, 27], centre: 66, piano: 0.75, bell: 1.00, choir: 0.25, strings: 0.50, ghost: 0.6 },
+  eclipse: { from: 0.402, chord: [21, 25], centre: 62, piano: 0.00, bell: 0.00, choir: 1.00, strings: 0.65, ghost: 0.0 },
+  dusk:    { from: 0.499, chord: [18, 24], centre: 64, piano: 1.00, bell: 0.60, choir: 0.50, strings: 0.85, ghost: 0.8 },
+  night:   { from: 0.575, chord: [24, 32], centre: 61, piano: 0.55, bell: 0.60, choir: 0.80, strings: 0.65, ghost: 1.0 },
 };
-
-/*
- * The colour of each hour: bus levels, the pad filter (Hz), the choir filter,
- * the overall air (dB of high shelf), phaser depth and how far away it all is.
- * Neighbouring hours melt into each other over about a minute.
- *
- *   dawn   breath and glass over a light floor; everything high and thin
- *   day    clear and bright, bells in front, close
- *   dusk   low reed and piano, warm middle, the sea nearby
- *   night  voices, deep bass and long distances
- */
-const COLOURS = {
-  dawn:  { pad: 0.92, strings: 1.25, choir: 0.70, bass: 0.42, bell: 0.85, glass: 1.35, piano: 0.90, ocean: 0.85, wind: 0.09, tone: 2300, voice: 3000, air: 6.0, phaser: 0.42, space: 1.25 },
-  day:   { pad: 0.95, strings: 0.85, choir: 0.70, bass: 0.88, bell: 1.15, glass: 1.10, piano: 1.00, ocean: 1.00, wind: 0.04, tone: 3300, voice: 3300, air: 5.5, phaser: 0.50, space: 0.90 },
-  dusk:  { pad: 1.08, strings: 1.45, choir: 0.75, bass: 0.72, bell: 0.75, glass: 0.75, piano: 1.10, ocean: 1.10, wind: 0.05, tone: 1650, voice: 2300, air: 2.5, phaser: 0.40, space: 1.00 },
-  night: { pad: 0.82, strings: 0.90, choir: 1.10, bass: 0.98, bell: 0.70, glass: 0.90, piano: 0.85, ocean: 0.65, wind: 0.10, tone: 1200, voice: 2100, air: 3.0, phaser: 0.62, space: 1.45 },
-};
-// [phase, colour]: full strength here, blended in between.
-const COLOUR_WHEEL = [[0.0, 'dawn'], [0.09, 'dawn'], [0.15, 'day'], [0.47, 'day'], [0.515, 'dusk'], [0.56, 'dusk'], [0.625, 'night'], [0.92, 'night'], [0.975, 'dawn'], [1, 'dawn']];
-
 const DAY_SECONDS = 960;
 
 /* The eclipse is composed, not improvised: four chords, each with its own part
@@ -659,12 +586,6 @@ const MOTIFS = [
   [[0, 1], [2, 1], [1, 1], [3, 1], [2, 3.5]],
   [[3, 3], [2, 3.5]],
   [[1, 1.5], [0, 0.75], [1, 0.75], [3, 4]],
-  [[0, 1], [3, 1.5], [2, 0.75], [4, 1], [1, 1], [0, 3.5]],
-  [[2, 1.5], [0, 1], [-2, 3]],
-  [[5, 1.5], [3, 0.75], [4, 1], [2, 1], [0, 1], [1, 3.5]],
-  [[0, 0.75], [1, 0.75], [4, 2.5], [2, 1], [3, 3]],
-  [[3, 1], [0, 2], [2, 1], [1, 1], [4, 3.5]],
-  [[4, 2], [5, 1], [1, 3.5]],
 ];
 
 /* A phrase group: statement, answer, departure, return. */
@@ -792,6 +713,7 @@ const MIX = {
 const MASTER_TRIM = 1.0;
 const TRACK_TRIM = 0.62;       // commercial masters are far louder than this piece
 const REVERB_SECONDS = 7;      // must match the impulse rendered in createSynth
+const CLEARING = 15;           // seconds of near silence at the start of a thin chord
 const LOOKAHEAD = 2.5;         // seconds scheduled ahead while visible
 const LOOKAHEAD_HIDDEN = 80;   // background timers may fire only once a minute
 
@@ -1336,7 +1258,6 @@ class Music {
       night: clamp(w.night || 0, 0, 1),
       eclipse: clamp(w.eclipse || 0, 0, 1),
       sunset: clamp(w.sunset || 0, 0, 1),
-      whole: clamp(w.whole || 0, 0, 1),       // optional: the ring made whole
       at: now, rate: old.rate, seen: true,
     };
     // Learn how fast the day is passing, so chords can land on its landmarks.
@@ -1353,7 +1274,6 @@ class Music {
     if (next.eclipse > 0.95) this._total = true;
     if (this._total && next.eclipse < 0.85) { this._total = false; this._firstLightAt = now + 1; }
 
-    this._joinHalves(now, next.whole);
     if (now - (this._worldApplied || -9) > 0.9) this._applyWorld(now, 2.5);
   }
 
@@ -1371,94 +1291,35 @@ class Music {
     return 'night';
   }
 
-  /* The blend of hours at a given phase. */
-  _colour(phase) {
-    let i = 1;
-    while (i < COLOUR_WHEEL.length - 1 && phase > COLOUR_WHEEL[i][0]) i++;
-    const [p0, a] = COLOUR_WHEEL[i - 1], [p1, b] = COLOUR_WHEEL[i];
-    const x = smooth((phase - p0) / (p1 - p0)), mix = {};
-    for (const key in COLOURS[a]) mix[key] = lerp(COLOURS[a][key], COLOURS[b][key], x);
-    return mix;
-  }
-
   /* Continuous response to the light: tone, space and balance. */
   _applyWorld(t, glide) {
     this._worldApplied = t;
-    const hush = smooth(this._world.eclipse), phase = this._phaseAt(t);
+    const { night, eclipse, sunset } = this._world;
+    const hush = smooth(eclipse);
     // Totality is told through colour. A veil falls over everything as the sun
     // goes, holds through the strange part, and lifts slowly from the middle on,
     // so the light comes back as brightness before it comes back as loudness.
-    const through = (phase - ECLIPSE[HUSH]) / (ECLIPSE[RETURN] - ECLIPSE[HUSH]);
+    const through = (this._phaseAt(t) - ECLIPSE[HUSH]) / (ECLIPSE[RETURN] - ECLIPSE[HUSH]);
     const lift = through > -0.25 && through < 1.2 ? smooth((through - 0.5) / 0.5) : 0.5;
     const veil = hush * (1 - lift);
-    const c = this._colour(phase), B = this._bus;
+    const light = (1 - 0.8 * night) * (1 - 0.75 * hush);
     const set = (param, v) => param.setTargetAtTime(v, t, glide);
-    const shade = (1 - 0.5 * hush) * (1 - 0.5 * veil);
-    set(this._padTone.frequency, c.tone * shade);
-    set(this._choirTone.frequency, (c.voice + 2400 * (hush - veil)) * (1 - 0.5 * veil));
-    set(this._air.gain, c.air - (c.air + 8.5) * veil);
-    set(this._phaserDepth, c.phaser + 0.2 * veil);
-    set(B.pad.level, c.pad * (1 - 0.18 * hush));
-    set(B.strings.level, c.strings * (1 - 0.1 * hush));
-    set(B.choir.level, c.choir + 0.2 * veil + 0.5 * (hush - veil));
-    set(B.glass.level, c.glass);
-    set(B.bass.level, c.bass * (1 + 0.2 * hush));
-    set(B.bell.level, c.bell * (1 - 0.35 * hush));
-    set(B.piano.level, c.piano);
-    const space = c.space * (1 + 0.35 * hush);
-    for (const name of ['pad', 'piano', 'bell', 'strings']) set(B[name].send, B[name].wet * space);
+    const B = this._bus;
+    set(this._padTone.frequency, (1050 + 2100 * light + 450 * sunset) * (1 - 0.5 * veil));
+    set(this._air.gain, 4.5 - 13 * veil);
+    set(this._phaserDepth, 0.5 + 0.2 * veil);
+    set(this._choirTone.frequency, (2000 + 1200 * light + 2400 * (hush - veil)) * (1 - 0.5 * veil));
+    set(B.pad.level, 1 - 0.22 * hush);
+    set(B.strings.level, 0.85 + 0.25 * sunset - 0.1 * hush);
+    set(B.choir.level, 0.75 + 0.15 * night + 0.15 * veil + 0.45 * (hush - veil));
+    set(B.bass.level, 0.9 + 0.2 * hush);
+    set(B.bell.level, 1 - 0.3 * night - 0.35 * hush);
+    set(B.piano.level, 1 - 0.12 * night);
+    set(B.pad.send, B.pad.wet * (1 + 0.25 * night + 0.35 * hush));
+    set(B.piano.send, B.piano.wet * (1 + 0.4 * night));
     // The sea itself holds its breath during the eclipse.
-    set(B.ocean.level, c.ocean * (1 - 0.7 * hush));
-    set(this._wind.gain, c.wind + 0.07 * hush);
-  }
-
-  /*
-   * The broken ring. While it mends, two very quiet glass tones wait at opposite
-   * sides, a few notes apart. When it is whole they meet on one note in the
-   * middle, and stay until the reflection breaks again.
-   */
-  _joinHalves(t, whole) {
-    const h = this._halves;
-    if (!h) {
-      if (whole < 0.04 || whole > 0.5 || this.mode !== 'generative') return;
-      const list = this._pitches(t + 4, 74, 88, true, 30);
-      const pairs = [];
-      for (const a of list) for (const b of list) if (b - a >= 3 && b - a <= 7) pairs.push([a, b]);
-      if (!pairs.length) return;
-      const [a, b] = pairs[Math.floor(this._handRnd() * pairs.length)];
-      this._halves = { joined: false, a, b, voices: [this._tone(a, t, 9, 0.042, -0.8, 60), this._tone(b, t + 2, 9, 0.042, 0.8, 60)] };
-    } else if (!h.joined && whole > 0.93) {
-      h.joined = true;
-      const list = this._pitches(t + 2, h.a - 1, h.b + 1, true, 22);
-      const between = list.filter((p) => p > h.a && p < h.b);
-      const midi = between.length ? between[between.length >> 1] : list.includes(h.a) ? h.a : list[0];
-      h.voices.forEach((v) => this._let(v, t, 6));
-      if (midi) h.voices = [this._tone(midi, t, 5, 0.06, 0, 50), this._tone(midi - 12, t + 1, 6, 0.035, 0, 50)];
-      if (this.log) this.log.push({ t, kind: 'whole', from: [h.a, h.b], midi });
-    } else if (whole < (h.joined ? 0.5 : 0.02)) {
-      h.voices.forEach((v) => this._let(v, t, 6));
-      this._halves = null;
-    }
-  }
-
-  /* A glass tone with no fixed end; it lets go by itself after `longest`. */
-  _tone(midi, t, attack, level, pan, longest) {
-    if (this._pitches(t + attack / 2, midi, midi, true, 12).length === 0) return null;
-    const gain = this._gain(0);
-    const src = this._voice('glass', midi, t, [gain], this._place(this._bus.glass, pan), this._handRnd(), gain.gain);
-    ramp(gain.gain, t, 0, t + attack, level);
-    gain.gain.setTargetAtTime(0, t + longest, 2.5);
-    src.stop(t + longest + 16);
-    this._ring(midi, t, t + longest);
-    return { src, gain: gain.gain, midi };
-  }
-
-  _let(voice, t, seconds) {
-    if (!voice) return;
-    this._hold(voice.gain, t);
-    voice.gain.setTargetAtTime(0, t, seconds / 4);
-    voice.src.stop(t + seconds * 2);
-    this._ringing = this._ringing.filter((n) => n.midi !== voice.midi || n.end < t + 20);
+    set(B.ocean.level, (1 - 0.3 * night) * (1 - 0.7 * hush));
+    set(this._wind.gain, 0.05 + 0.05 * night + 0.07 * hush);
   }
 
   /* 0..1, the long arc of the piece: two slow waves that never line up. */
@@ -1504,7 +1365,6 @@ class Music {
   _resync(t, opening) {
     const r = this._rnd;
     this._chords = [];
-    this._halves = null;
     this._melody = { form: [], theme: null, anchor: 72 };
     this._memory = this._memory || [];
     this._planUntil(t + 1, t);
@@ -1545,35 +1405,6 @@ class Music {
 
   /* -------------------------------------------------------------- harmony */
 
-  /* Draws from a shuffled bag: everything is heard once before anything returns,
-   * and never twice in a row. */
-  _draw(name, items) {
-    const bags = this._bags || (this._bags = {}), r = this._rnd;
-    const bag = bags[name] || (bags[name] = { left: [], last: null });
-    if (!bag.left.length) {
-      bag.left = items.slice();
-      for (let i = bag.left.length - 1; i > 0; i--) {
-        const k = Math.floor(r() * (i + 1));
-        [bag.left[i], bag.left[k]] = [bag.left[k], bag.left[i]];
-      }
-      if (items.length > 1 && bag.left[bag.left.length - 1] === bag.last) bag.left.unshift(bag.left.pop());
-    }
-    return (bag.last = bag.left.pop());
-  }
-
-  /* The path through a room's chords. The first pass is as written. Later
-   * passes wander: they start elsewhere, turn back, trade two chords or skip one. */
-  _path(count, pass) {
-    const r = this._rnd, p = Array.from({ length: count }, (_, i) => i);
-    if (!pass) return p;
-    const way = r();
-    if (way < 0.3) { const k = 1 + Math.floor(r() * (count - 1)); return p.slice(k).concat(p.slice(0, k)); }
-    if (way < 0.5) return p.reverse();
-    if (way < 0.75) { const k = 1 + Math.floor(r() * (count - 2)); [p[k], p[k + 1]] = [p[k + 1], p[k]]; return p; }
-    p.splice(1 + Math.floor(r() * (count - 1)), 1);
-    return p;
-  }
-
   /* What the hour asks of the players during `chord`. */
   _asks(chord) {
     return chord.section === 'eclipse' && chord.index === RETURN ? RETURNING : SECTIONS[chord.section];
@@ -1582,7 +1413,7 @@ class Music {
   /* True if a clearing falls anywhere between the two times. */
   _inClearing(from, to = from) {
     this._planUntil(to + 0.01);
-    return this._chords.some((c) => c.thin && from < c.t0 + c.clear && to > c.t0 - 1);
+    return this._chords.some((c) => c.thin && from < c.t0 + CLEARING && to > c.t0 - 1);
   }
 
   /* The chord sounding at time t. */
@@ -1610,23 +1441,19 @@ class Music {
     const phase = this._phaseAt(t0 + 1), section = this._sectionAt(phase), S = SECTIONS[section];
 
     // Stay in this room, or move to another.
-    let room, tonic, index, path, step = 0, passes = 0;
+    let room, tonic, index, passes = 0;
     const eclipse = section === 'eclipse', still = this._world.rate < 1e-5;
     const stay = prev && prev.section === section && (eclipse ||
-      !(prev.step + 1 >= prev.path.length && prev.passes >= 1));
+      !(prev.index + 1 >= prev.room.chords.length && prev.passes >= 1));
     if (stay) {
-      room = prev.room; tonic = prev.tonic; passes = prev.passes; path = prev.path;
-      step = prev.step + 1;
-      if (step >= path.length) {
-        step = 0; passes++;
-        path = this._path(room.chords.length, passes);
-        // Do not open with the chord that is still sounding.
-        if (path[0] === prev.index) path.push(path.shift());
-      }
-      index = path[step];
+      room = prev.room; tonic = prev.tonic; passes = prev.passes;
+      index = prev.index + 1;
+      if (index >= room.chords.length) { index = 0; passes++; }
     } else {
-      room = this._draw(section, ROOMS[section]);
-      path = this._path(room.chords.length, 0);
+      const last = this._lastRoom || (this._lastRoom = {});
+      const options = ROOMS[section].filter((x) => x.name !== last[section]);
+      room = options[Math.floor(r() * options.length)];
+      last[section] = room.name;
       index = 0;
       tonic = this._chooseTonic(room, prev);
     }
@@ -1642,19 +1469,11 @@ class Music {
     const tones = steps.map((s) => mod12(tonic + s));
     const scale = (chordScale || room.scale).map((s) => mod12(tonic + s));
 
-    // On a return visit the same chord may stand on another of its notes, as long
-    // as nothing above sits a semitone over it.
-    let root = mod12(tonic + bassStep);
-    if (passes && !eclipse && r() < 0.35) {
-      const all = tones.concat(root);
-      const feet = tones.slice(0, 3).filter((pc) => pc !== root && !all.includes(mod12(pc + 1)) && !(prev && pc === mod12(prev.bass)));
-      if (feet.length) root = feet[Math.floor(r() * feet.length)];
-    }
-    // Bass: the octave nearest to the previous one and to the hour's own depth.
+    // Bass: the octave nearest to the previous one.
     let bass = 0, bestBass = Infinity;
     for (let p = 31; p <= 44; p++) {
-      if (mod12(p) !== root) continue;
-      const c = (prev ? Math.abs(p - prev.bass) * 0.6 : 0) + Math.abs(p - S.low);
+      if (mod12(p) !== mod12(tonic + bassStep)) continue;
+      const c = (prev ? Math.abs(p - prev.bass) : 0) + Math.abs(p - 38) * 0.4;
       if (c < bestBass) { bestBass = c; bass = p; }
     }
 
@@ -1672,15 +1491,14 @@ class Music {
       else if (toMark < length * 2.1) length = toMark / 2;
     }
 
-    const arch = 2.5 * Math.sin((passes * room.chords.length + step) / (room.chords.length * 2) * Math.PI);
+    const arch = 2.5 * Math.sin((passes * room.chords.length + index) / (room.chords.length * 2) * Math.PI);
     const v = voiceChord(prev ? prev.v : this._lastVoicing, tones, bass, S.centre + arch, 5, r, prev ? prev.stuck * 2.5 : 0);
     const stuck = prev && prev.v[4] === v[4] ? prev.stuck + 1 : 0;
     this._lastVoicing = v;
     // Now and then almost everything stops for one chord.
     const since = prev ? (prev.thin ? 0 : prev.since + 1) : 0;
-    const thin = !!prev && since > 3 && step > 0 && !eclipse && r() < 0.21;
-    const clear = lerp(10, 18, r());       // seconds it lasts
-    return { t0, t1: t0 + length, section, room, tonic, index, path, step, passes, bass, tones, scale, v, stuck, thin, clear, since, held: [], isNew: !stay };
+    const thin = !!prev && since > 3 && index > 0 && !eclipse && r() < 0.17;
+    return { t0, t1: t0 + length, section, room, tonic, index, passes, bass, tones, scale, v, stuck, thin, since, held: [], isNew: !stay };
   }
 
   /* A new key that shares as many notes as possible with where we are. */
@@ -1728,7 +1546,7 @@ class Music {
     const role = chord.section === 'eclipse' ? chord.index : -1;
     const shy = role === HUSH ? 0.5 : role === STRANGE ? 0.72 : 1;
     // In a clearing one voice is left standing.
-    const alone = (c, i) => c.thin && i !== 1 + Math.floor(c.clear) % 4;
+    const alone = (c, i) => c.thin && i !== 3;
     chord.v.forEach((midi, i) => {
       if (chord.held[i] || alone(chord, i)) return;
       let end = chord.t1;
@@ -1751,7 +1569,7 @@ class Music {
       this._note(t + 1.4, { midi: chord.bass, vel: 0.5, pan: 0, kind: 'bass' });
     }
 
-    if (chord.thin) this._emerge(t + chord.clear - 1, chord);
+    if (chord.thin) this._emerge(t + CLEARING - 1, chord);
     else { this._runChoir(t, chord); this._runLeftHand(t, chord); }
 
     // A swell that breathes in towards the next chord.
@@ -1803,21 +1621,13 @@ class Music {
     }
   }
 
-  /* Out of a clearing comes one quiet thing, a different one each time. */
+  /* Out of a clearing comes one quiet thing: a memory if there is one, or a
+   * single glass note. */
   _emerge(t, chord) {
-    const r = this._rnd, end = chord.t1;
-    const one = (lo, hi, ring) => { const l = this._pitches(t, lo, hi, true, ring); return l.length ? l[Math.floor(r() * l.length)] : 0; };
-    const what = this._draw('emerge', ['ghost', 'glass', 'low', 'voice', 'swell']);
-    let midi;
-    if (what === 'ghost' && this._spoken && this._spoken.length) {
-      this._layers.ghost.next = t - 5; this._layers.ghost.sure = true;
-    } else if (what === 'low') {
-      this._piano(t, chord.bass + (chord.v.some((q) => rubs(q, chord.bass + 12)) ? 0 : 12), 0.38, -0.2);
-      if ((midi = one(chord.bass + 19, chord.bass + 31, 6))) this._piano(t + 1.1 + r(), midi, 0.3, 0.1);
-    } else if (what === 'voice' && (midi = one(62, 74, 9))) {
-      this._sustain('choir', 'choirOo', midi, t - 2, Math.max(end - 1, t + 7), { attack: 6, release: 6, level: 0.12, pan: 0.2 });
-    } else if (what === 'swell') this._swell(t - 1);
-    else if ((midi = one(74, 88, 4))) this._bell(t, midi, 0.3, 0.3);
+    const ghost = this._layers.ghost;
+    if (this._spoken && this._spoken.length) { ghost.next = t - 5; ghost.sure = true; return; }
+    const list = this._pitches(t, 74, 86, true, 4);
+    if (list.length) this._bell(t, list[Math.floor(this._rnd() * list.length)], 0.3, 0.3);
   }
 
   /* Soft low piano notes that mark a new chord, like a hand coming to rest. */
@@ -1867,7 +1677,7 @@ class Music {
       list.push(p);
       if (!next || (fits(p, next) && next.scale.includes(pc))) safe.push(p);
     }
-    return safe.length > 1 || (ring > 6 && safe.length) ? safe : list;
+    return safe.length > 1 ? safe : list;
   }
 
   /* Remembers a sounding pitch for the check above. */
@@ -1895,27 +1705,18 @@ class Music {
     if (!m.form.length && this._tide(t) < 0.3 && t - this._t0 > 60) { layer.next = t + 9; return; }
 
     if (!m.form.length) {
-      m.form = this._draw('forms', FORMS).slice();
-      m.fresh = true;            // each group of phrases finds its own register
+      m.form = FORMS[Math.floor(r() * FORMS.length)].slice();
       if (!m.theme || m.section !== chord.section || r() < 0.25) {
-        if (this._memory.length > 2 && r() < 0.4) {
-          // An old theme, but time has passed: one inner note has moved for good.
-          const k = Math.floor(r() * (this._memory.length - 1));
-          m.theme = this._memory[k].map((x) => x.slice());
-          const n = Math.floor(r() * (m.theme.length - 1));
-          m.theme[n][0] += r() < 0.5 ? 1 : -1;
-          if (r() < 0.4) m.theme[n][1] *= r() < 0.5 ? 1.5 : 0.75;
-          this._memory.splice(k, 1);
-        } else m.theme = this._draw('motifs', MOTIFS);
-        this._memory.push(m.theme);
-        if (this._memory.length > 7) this._memory.shift();
+        const recall = this._memory.length > 2 && r() < 0.45;
+        m.theme = recall ? this._memory[Math.floor(r() * (this._memory.length - 1))]
+          : MOTIFS[Math.floor(r() * MOTIFS.length)];
+        if (!recall) { this._memory.push(m.theme); if (this._memory.length > 6) this._memory.shift(); }
         m.section = chord.section;
-        m.home = { dawn: 74, day: 74, dusk: 70, night: 67 }[chord.section] || 71;
+        m.anchor = { dawn: 72, day: 74, dusk: 70, night: 69 }[chord.section] || 71;
         m.beat = { dawn: 1.4, day: 1.3, dusk: 1.35, night: 1.7 }[chord.section] || 1.4;
       }
     }
 
-    if (m.fresh) { m.anchor = m.home + this._draw('register', [0, 0, 3, -5, 6]); m.fresh = false; }
     const role = m.form.shift();
     const cells = this._develop(m.theme, role);
     // Memory is never exact. When a theme comes back it may lose a note, take
@@ -1924,7 +1725,7 @@ class Music {
     const times = heard.get(m.theme) || 0;
     heard.set(m.theme, times + 1);
     const again = times > 0;
-    if (again && cells.length > 3 && r() < 0.4) {
+    if (again && cells.length > 2 && r() < 0.4) {
       const k = 1 + Math.floor(r() * (cells.length - 2));
       cells[k - 1][1] += cells[k][1] * 0.7;
       cells.splice(k, 1);
@@ -1937,8 +1738,8 @@ class Music {
     const line = [];
     cells.forEach(([step, length], i) => {
       const long = length >= 2 || i === cells.length - 1;
-      const scale = this._pitches(at, m.anchor - 13, Math.min(88, m.anchor + 15), false, 3);
-      const ladder = long ? this._pitches(at, m.anchor - 13, Math.min(88, m.anchor + 15), true, 6) : scale;
+      const scale = this._pitches(at, m.anchor - 13, m.anchor + 15, false, 3);
+      const ladder = long ? this._pitches(at, m.anchor - 13, m.anchor + 15, true, 6) : scale;
       if (!ladder.length || !scale.length) return;
       // Walk the contour on the open scale, then settle long notes on the chord.
       const home = nearestIndex(scale, m.anchor + shift);
@@ -1985,8 +1786,7 @@ class Music {
       }
     });
 
-    // Mostly a breath between phrases, now and then a long look out of the window.
-    layer.next = at + (m.form.length ? (r() < 0.2 ? 8 + r() * 6 : 2.8 + r() * 3.4) : (20 + r() * 26) / activity);
+    layer.next = at + (m.form.length ? 2.8 + r() * 3.4 : (20 + r() * 26) / activity);
   }
 
   _develop(theme, role) {
@@ -2115,29 +1915,19 @@ class Music {
     const S = this._asks(this._chordAt(t));
     layer.next = t + 19 + r() * 19;
     if (this._inClearing(t, t + 12) || r() > S.strings * (0.5 + 0.7 * this._tide(t))) return;
-    this._swell(t);
-  }
-
-  /* One long swell, and often a second note it leans into. The instrument and
-   * its register belong to the hour: breath at dawn, high strings by day, a low
-   * reed at dusk, low strings at night. */
-  _swell(t) {
-    const r = this._rnd, hour = this._chordAt(t).section;
-    const [name, lo, hi, level, bright] = {
-      dawn: ['air', 71, 86, 0.13, 4200], day: ['strings', 64, 81, 0.15, 3200],
-      dusk: ['reed', 53, 69, 0.12, 2200], night: ['strings', 50, 64, 0.16, 1500],
-    }[hour] || ['strings', 57, 74, 0.15, 2000];
-    const first = this._pitches(t, lo, hi, true, 9);
+    const first = this._pitches(t, 62, 79, true, 9);
     if (!first.length) return;
     const a = first[Math.floor(r() * first.length)];
-    const length = 7 + r() * 4, pan = r() < 0.5 ? -0.4 : 0.4;
-    if (!this._sustain('strings', name, a, t, t + length, { attack: 5.5, release: 5, level, pan, bright })) return;
+    const length = 7 + r() * 4;
+    const pan = r() < 0.5 ? -0.4 : 0.4;
+    this._sustain('strings', 'strings', a, t, t + length, { attack: 5.5, release: 5, level: 0.17, pan, bright: 3000 });
     this._note(t + 3, { midi: a, vel: 0.5, pan, kind: 'strings' });
+    // The line leans to a neighbour before it goes.
     if (r() < 0.65) {
       const second = this._pitches(t + length, a - 6, a + 6, true, 8).filter((p) => p !== a && !rubs(p, a));
       if (second.length) {
         const b = second[Math.floor(r() * second.length)];
-        this._sustain('strings', name, b, t + length - 1.5, t + length + 7, { attack: 4.5, release: 6, level: level * 0.82, pan: pan * 0.6, bright: bright * 0.8 });
+        this._sustain('strings', 'strings', b, t + length - 1.5, t + length + 7, { attack: 4.5, release: 6, level: 0.14, pan: pan * 0.6, bright: 2400 });
       }
     }
   }
