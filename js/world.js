@@ -572,17 +572,23 @@ class World {
     const nEarly = night * (1 - sm(.55, .66, this.phase)), nLate = night * sm(.76, .94, this.phase), moment = night * this.nightEv("aurora");
     zen = mix(zen, [.0024, .0046, .0165], nEarly); mid = mix(mid, [.0070, .0115, .0270], nEarly); hor = mix(hor, [.0250, .0190, .0300], nEarly * .8);
     zen = mix(zen, [.0022, .0080, .0125], nLate); mid = mix(mid, [.0050, .0190, .0250], nLate); hor = mix(hor, [.0110, .0350, .0400], nLate); anti = mix(anti, [.0160, .0380, .0420], nLate);
+    // The first hour: a deep, clean height, the haze drawn down to the sea, and one low light from the right ("uKey"). Nothing of it from .10 to .93.
+    const dawn = this.phase > .5 ? sm(.93, 1, this.phase) : 1 - sm(.034, .10, this.phase), dl = dawn * low;
+    zen = mix(zen, [.0125, .0330, .0930], dl * .85); mid = mix(mid, [.056, .128, .205], dl * .80); anti = mix(anti, [.225, .150, .215], dl * .70); hor = mix(hor, [.62, .27, .19], dl * .5);
     const sc = V3.mul(mix([3.2, .85, .30], [3.6, 3.1, 2.4], sm(.02, .5, e)), sm(-.055, .055, e) * (1.08 - .42 * pass) * veil);
+    sc.splice(0, 3, ...mix(sc, V3.mul([3.35, 1.62, .72], V3.dot(sc, [.3, .5, .2]) / 1.96), dawn * .7 * sm(.05, .22, e))); // the first hour's sun is gold
     zen = mix(zen, [.0030, .0085, .0200], dim); mid = mix(mid, [.0100, .0270, .0400], dim); hor = mix(hor, [.190, .066, .046], dim); anti = mix(anti, [.140, .052, .044], dim); glow = mix(glow, [.11, .040, .022], dim);
     const lit = .5 - .5 * V3.dot(sun, pl), shine = V3.mul([.16, .115, .085], lit * lit * (.25 + .75 * night) + .02);
     const ax = V3.norm([-.42, .55, .72]), t = this.time;
     // Ring plane: tilted open toward us and rolled so the arc sweeps the sky.
     const right = V3.norm(V3.cross(pl, [0, 1, 0])), up = V3.cross(right, pl), roll = .46, op = .235;
     const u2 = V3.add(V3.mul(up, Math.cos(roll)), right, Math.sin(roll)), ringN = V3.norm(V3.add(V3.mul(u2, Math.cos(op)), pl, -Math.sin(op)));
+    // The stone takes that light a little from the side, so its blocks have a lit and a shaded face; same height, same hour.
+    const turn = dawn * .95 * sm(0, .10, e), stone = [sun[0] * Math.cos(turn) + sun[2] * Math.sin(turn), sun[1], sun[2] * Math.cos(turn) - sun[0] * Math.sin(turn)], stoneC = mix(sc, V3.mul([3.5, 1.02, .30], V3.dot(sc, [.3, .5, .2]) / 1.62), dawn * .75 * sm(.03, .12, e));
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uDawn: dawn, uDawnL: dl, uDawnD: V3.norm(V3.add(sun, V3.norm(V3.cross(pl, [0, 1, 0])), 1.15)), uStone: stone, uStoneC: stoneC, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: Math.min(1, night * 5) * (.56 + .10 * moment - .12 * nLate + this.auroraSurge), // the curtains come, go and stir by themselves, part by part (SH.aurLine)
     };
@@ -758,19 +764,19 @@ class World {
       for (let c = 0; c < 4; c++) { vp[c * 4] *= sx; vp[c * 4 + 1] = (vp[c * 4 + 1] - cy * vp[c * 4 + 3]) * sy; }
       const mir = { ...env, uVP: vp, uF: V3.add(cam.F, cam.U, cy * cam.tan[1]), uTan: [cam.tan[0] / sx, cam.tan[1] / sy], uPx: env.uPx * this.h / this.refl.h / sy };
       env.uRVP = vp;
-      this.monuments(mir, -1); this.creatures(mir, -1); gl.disable(gl.DEPTH_TEST);
+      this.monuments({ ...mir, uSun: env.uStone, uSunCol: env.uStoneC }, -1); this.creatures(mir, -1); gl.disable(gl.DEPTH_TEST);
       GLX.mips(this.refl.texs[0]); GLX.bind(this.reflB); GLX.use(pr.smear, { uSrc: this.refl, uSky: 0, uSpan: 2 * cam.tan[1] / sy, uSpanX: 2 * cam.tan[0] / sx }); GLX.tri();
     }
 
     // Fine detail fades out by pixel size. Judge it closer to the canvas's pixels than the scene's, so carvings, ribs and stars survive a lower resolution.
     const fine = { uPx: env.uPx * (this.h / this.outH) ** .5 };
-    this.arch({ ...env, ...fine });
+    this.arch({ ...env, ...fine, uSun: env.uStone, uSunCol: env.uStoneC });
     GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     // the sea covers everything below the horizon, so the sky stops a little under it
     gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.48 - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
     GLX.use(pr.sky, env, fine); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
-    this.monuments({ ...env, ...fine }, 1);
+    this.monuments({ ...env, ...fine, uSun: env.uStone, uSunCol: env.uStoneC }, 1);
     const uFan = [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)];
     const drawSea = p => { GLX.use(p, env, { uFan }); gl.uniform2iv(p.u.uGrid.loc, this.gridO.dim); this.drawSeaGrid(this.gridO, uFan, cam.vp, cam.pos, env); };
     const sea = this.seaProgram(env);

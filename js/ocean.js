@@ -114,7 +114,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
 // Three builds of the same sea. RARE: the events under the water and the hush (what comes often, the far rings, the bloom and the answer to a note, is in all three: skipping it costs nothing); NIGHT: the softer night treatment. World.seaProgram
 // picks a build without them only while they would add exactly nothing, so the picture is the same and the common frame is cheaper.
-const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp,uDown;uniform vec4 uFlo;
+const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform float uDawnL;uniform vec3 uKey;uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole,uShp,uDown;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
@@ -291,5 +291,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
    dw*=1.+(wn+wv)*.35;c=mix(c,dw+re*.10+em*.35,win*.93);}}
  if(RARE&&uBen.y>0.){vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.30);vec2 g=normalize(uPl.xz);vec2 k=vec2(atan(e.z*g.x-e.x*g.y,dot(e.xz,g)),asin(clamp(-e.y,0.,1.)));
   vec4 b=beneath(k,uPx);b*=uBen.y*smoothstep(-.47,-.33,k.x)*smoothstep(.012,.045,k.y);float lr=dot(re,vec3(.3,.5,.2));c=c*(1.-b.a*.66/(1.+lr*1.6))+b.rgb*(1.-.45*F)/(1.+lr*2.2);}
+ // First light on the water: gold where a slope turns to it, a cool shade where the water lies low.
+ if(uDawnL>0.){vec2 kd=normalize(uKey.xz);float hw=smoothstep(-.35,.50,vH+(s1.w*lull*2.+s2.w*lull*lull*4.)*sea),fc=smoothstep(.0,.16,-dot(S,kd)),nd=smoothstep(420.,40.,dist);c*=mix(vec3(1.),mix(vec3(.70,.84,.96),vec3(1.04,1.,.97),hw),uDawnL*nd);c+=vec3(.52,.250,.085)*hw*fc*uDawnL*nd*(.35+.65*F);}
  float fog=1.-exp(-pow(dist/1500.,1.25));c=mix(c,hazeAt(eye),fog);o=vec4(min(max(c,0.),vec3(40.)),1.);}`;
 SH.oceanF = oceanF(true, true); SH.oceanCalmF = oceanF(false, true); SH.oceanDayF = oceanF(false, false);
