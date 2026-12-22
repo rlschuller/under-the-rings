@@ -35,32 +35,34 @@ vec3 gQ;float gI,gL,gE;// local coordinates, id and looseness of the nearest blo
 uniform float uWhole;float gW=0.;
 float loose(float A){return (1.-smoothstep(.14,.53,abs(A-BR)))*(1.-gW);}
 float vou(vec3 p,float id,out vec3 q,out float L,out float E){E=1.;float i=mod(id,SEG),h=h1(i),g=h1(i+40.),A=(id+.5)*ST;q=vec3(0);L=0.;
+ // healing: the three loose stones go home one after another
+ float hw=i>=7.&&i<=9.?smoothstep((9.-i)*.2,(9.-i)*.2+.6,gW):gW;
  float wA=A-6.2831853*floor(A/6.2831853);if(wA>3.5&&wA<5.9)return 1e3;
  float c=cos(A),s=sin(A);q=vec3(c*p.x+s*p.y-GR,-s*p.x+c*p.y,p.z);
  // Three broken voussoirs still belong to their slots, including their share of the lunar frieze.
  // Drift and turn about the original arc before unrolling it into carving coordinates.
  bool freeBlock=i>=7.&&i<=9.;
- if(freeBlock){float hm=1.-gW;L=.78*hm;float b=sin(uTime*(.021+g*.013)+i*2.3),t=sin(uTime*.018+i*4.);
+ if(freeBlock){float hm=1.-hw;L=.78*hm;float b=sin(uTime*(.021+g*.013)+i*2.3),t=sin(uTime*.018+i*4.);
   vec2 offset=i==7.?vec2(2.,3.8):i==8.?vec2(.8,1.6):vec2(.5,-2.3);
   vec3 tilt=i==7.?vec3(-.035,-.22,-.11):i==8.?vec3(-.31,-.52,.31):vec3(.12,-.19,-.11);
   q-=vec3(offset+vec2(b*1.2,t*.55),t*.8)*hm;tilt=(tilt+vec3(t*.074,b*.10,t*.11))*hm;
   q.xy=r2(tilt.x)*q.xy;q.yz=r2(tilt.y)*q.yz;q.xz=r2(tilt.z)*q.xz;}
  float w=max(q.x+GR,30.),k=q.y/w;q=vec3(length(vec2(w,q.y))-GR,GR*k*(1.-k*k*.333),q.z);
  vec3 bb=vec3(9.2+(h-.5)*.5,GR*ST*.5-.20,7.4+(g-.5)*.5);
- if(freeBlock)bb.y=mix(i==7.?8.5:i==8.?4.2:6.3,bb.y,gW);
+ if(freeBlock)bb.y=mix(i==7.?8.5:i==8.?4.2:6.3,bb.y,hw);
  float pan=smoothstep(6.3,5.4,abs(q.x));bb.z-=1.15*pan;bb.x-=1.0*smoothstep(3.4,.6,abs(q.z))*step(q.x,0.);
  vec3 ed=abs(q)-bb;E=smoothstep(-4.,-.3,ed.x+ed.y+ed.z-max(ed.x,max(ed.y,ed.z))-min(ed.x,min(ed.y,ed.z)));
  float d=box(q,bb,.6);
  // Paired fracture planes leave a broad carved face, a sliver of the outer lip and a split wedge.
- if(i==6.)d=max(d,max(q.y+.24*q.x+.23*q.z-7.6,q.y-.42*q.x-10.)*.87-gW*18.);
- if(i==7.){d=max(d,max(q.y-.38*q.x+.28*q.z-7.1,-q.y+.16*q.x-.08*q.z-7.2)*.89-gW*18.);
-  d=max(d,(-q.y-.62*q.x+.24*q.z-10.2)*.82-gW*18.);}
- if(i==8.)d=max(d,max(-q.x-.55*q.y-.12*q.z+.2,q.y+.58*q.x-.18*q.z-4.7)*.82-gW*18.);
- if(i==9.)d=max(d,max(q.x-.47*q.y+.32*q.z-6.6,-q.y-.29*q.x-.17*q.z-4.6)*.83-gW*18.);
- if(i==10.)d=max(d,max(-q.y-.34*q.x-.24*q.z-7.7,-q.y+.43*q.x-9.)*.86-gW*18.);
+ if(i==6.)d=max(d,max(q.y+.24*q.x+.23*q.z-7.6,q.y-.42*q.x-10.)*.87-hw*18.);
+ if(i==7.){d=max(d,max(q.y-.38*q.x+.28*q.z-7.1,-q.y+.16*q.x-.08*q.z-7.2)*.89-hw*18.);
+  d=max(d,(-q.y-.62*q.x+.24*q.z-10.2)*.82-hw*18.);}
+ if(i==8.)d=max(d,max(-q.x-.55*q.y-.12*q.z+.2,q.y+.58*q.x-.18*q.z-4.7)*.82-hw*18.);
+ if(i==9.)d=max(d,max(q.x-.47*q.y+.32*q.z-6.6,-q.y-.29*q.x-.17*q.z-4.6)*.83-hw*18.);
+ if(i==10.)d=max(d,max(-q.y-.34*q.x-.24*q.z-7.7,-q.y+.43*q.x-9.)*.86-hw*18.);
  // each block has lost a corner or two, the loose ones more
- vec3 n=normalize(vec3(h-.5+.01,(g-.5)*1.6,h1(i+7.)-.5));float hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.97-.20*L*g+gW));
- n=normalize(vec3(g-.5,.6*sign(h-.5),(h1(i+3.)-.5)*.9));hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.98-.2*L*h+gW));
+ vec3 n=normalize(vec3(h-.5+.01,(g-.5)*1.6,h1(i+7.)-.5));float hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.97-.20*L*g+hw));
+ n=normalize(vec3(g-.5,.6*sign(h-.5),(h1(i+3.)-.5)*.9));hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.98-.2*L*h+hw));
  return d;}
 float map(vec3 p){float a=atan(p.y,p.x),id=floor(a/ST),r=length(p.xy);float D=max(11.,abs(r-GR)*.7);gI=-1.;gL=0.;gE=1.;gQ=p;float side=fract(a/ST)<.5?-1.:1.;
  for(int j=0;j<2;j++){float k=j==0?0.:side;vec3 q;float L,E,d=vou(p,id+k,q,L,E);if(d<D){D=d;gE=E;gQ=q;gI=mod(id+k,SEG);gL=L;}}

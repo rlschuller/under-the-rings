@@ -148,6 +148,12 @@ class World {
   }
   // The swell breathes over five minutes; for a while in each round the sea lies almost still and becomes a mirror; it also hushes for the eclipse.
   seaState() { const c = .5 + .5 * Math.cos(this.time * 6.2831853 / 310 - .9); return this.seaLock ?? (.2 + .8 * c * c * (3 - 2 * c)) * (1 - .6 * (this.state?.eclipse || 0)); }
+  // The night's score: one quiet event at a time in the main view, as phases [begins, full, wanes, over]. Returns 0..1.
+  nightEv(name) {
+    const lock = this.evLock && this.evLock[name]; if (lock !== undefined) return lock;
+    const [a, b, c, d] = World.NIGHT[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
+    return sm(a, b, p) * (1 - sm(c, d, p));
+  }
   // "The reflection remembers": 0..1, rising over 30 s once totality has held for 15 s, falling over 8 s when the light returns. A jump in time clears it.
   wholeStep(dt) {
     const e = this.state.eclipse, hop = Math.abs(this.phase - (this.wholePh ?? this.phase)); this.wholePh = this.phase;
@@ -475,6 +481,14 @@ class World {
   }
 }
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.
+World.NIGHT = {
+  aurora: [.560, .590, .605, .635],   // the curtain swells over the arch
+  lanterns: [.640, .660, .690, .715], // small medusae rise from the sea
+  plankton: [.725, .750, .765, .790], // light crosses the water toward us
+  heroAway: [.795, .845, .870, .930], // the great medusa drifts off, and comes back from another depth
+  portalDawn: [.880, .940, .970, 1.0], // it is already morning on the other side
+  dreamSea: [.660, .690, .870, .900], // seen only when looking at the sleeper
+};
 World.MONUMENTS = [
   { prog: "gate", pos: [-205, -1, -430], yaw: -.08, half: [121, 17], top: 121 },
   { prog: "stair", pos: [748, 0, 135], yaw: -1.1, half: [150, 24], top: 232 },
