@@ -81,6 +81,7 @@
   // ---------- interface ----------
   const poke = () => { lastInput = performance.now(); body.classList.remove("idle"); };
   for (const ev of ["pointerdown", "keydown", "focusin"]) addEventListener(ev, poke);
+  addEventListener("keydown", e => { if (e.key === "Tab") body.classList.add("keys"); }, true); addEventListener("pointerdown", () => body.classList.remove("keys"), true);
   $("bar").addEventListener("pointermove", poke); $("music").addEventListener("pointermove", poke);
   function setPaused(p) {
     if (!started) return; paused = p; body.classList.toggle("paused", p); const b = $("play"); b.setAttribute("aria-label", p ? "Play" : "Pause"); b.title = (p ? "Play" : "Pause") + " (space)";
@@ -211,7 +212,7 @@
   async function stayAwake() { if (started && !paused && !document.hidden && navigator.wakeLock && (!awake || awake.released)) try { awake = await navigator.wakeLock.request("screen"); } catch {} }
   addEventListener("visibilitychange", stayAwake);
   async function enter() {
-    if (started) return; started = true; lastInput = lastLook = performance.now(); body.classList.remove("intro"); stayAwake(); canvas.focus({ preventScroll: true });
+    if (started) return; started = true; lastLook = performance.now(); body.classList.add("begin"); body.classList.remove("intro"); setTimeout(() => body.classList.remove("begin"), 4500); stayAwake(); canvas.focus({ preventScroll: true }); lastInput = lastLook + 4200;
     if (ctx) await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 1500))]); // may never answer without a sound device; wake() asks again
     try { await ready; } catch {}
     if (music) { music.setWorld(world.state || { phase: world.phase, night: 0, eclipse: 0, sunset: 0 }); music.setVolume(+$("volume").value); music.start(); } else toast("Sound isn't available in this browser");
