@@ -64,8 +64,8 @@
 <script src="js/life.js"></script>
 <script src="js/post.js"></script>
 <script src="js/world.js"></script>
-<!-- index.html?music=3 plays an experimental version of the score, for comparison -->
-<script>document.write('<script src="js/music' + (/[?&]music=3/.test(location.search) ? '-v3' : '') + '.js"><\/script>')</script>
+<!-- index.html?music=2 and ?music=3 play earlier versions of the score, for comparison -->
+<script>{ const v = /[?&]music=([23])(?!\d)/.exec(location.search); document.write('<script src="js/music' + (v ? '-v' + v[1] : '') + '.js"><\/script>'); }</script>
 <script src="js/main.js"></script>
 </body>
 </html>
