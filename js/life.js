@@ -32,6 +32,8 @@ float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75+uNoon*.
 // Pastel limit: pull saturation softly under a ceiling, and hold brightness below the giant and the sun.
 vec3 tame(vec3 c,float k){float m=max(max(c.r,c.g),max(c.b,1e-5)),n=min(c.r,min(c.g,c.b)),s=(m-n)/m,t=s/pow(1.+pow(s/k,4.),.25);return (m-(m-c)*(t/max(s,1e-4)))/pow(1.+pow(m/.80,3.),.3333);}
 float pairD(){return min(uLift*3.,1.)*(1.-uNight)*(1.-uEcl);} // the small pair by day and at sunset: a deeper body, less washed out by the air
+// 1 while the great medusa hangs in full daylight: thin tissue with the sun in it. Nothing is left of it at the eclipse, at sunset or by night, nor in the water, where the soft old mirror image is calmer.
+float heroD(){return uHero*step(0.,uFlip)*smoothstep(.06,.30,uSun.y)*(1.-smoothstep(0.,.45,uEcl))*(1.-smoothstep(0.,.10,uNight));}
 float wet(float y){return uWet>0.?smoothstep(0.,1.,y/uWet):1.;}
 float satK(){return dot(uSp,vec3(.72,.80,.77));}
 float pers(){return .5+.5*sin(uMedB.y*50.);}
@@ -72,7 +74,8 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
   float far=smoothstep(.009,.020,pr),ang=(fract(v/1.5707963+.28+atan(uMed.z,uMed.x)/1.5707963)-.5)*1.5707963;vec2 q=u*vec2(cos(ang),sin(ang))-vec2(.54,0.);
   float t=atan(q.y,q.x+1e-4),D=length(q)+(1.-far)*.020*sin(t*9.+n1*4.),z=(D-.23)/mix(.10,.16,far),loop=exp(-z*z)*(.55+.45*smoothstep(-1.,.1,cos(t))),I=mix(loop+.50*smoothstep(.40,.0,D)+.30*exp(-u*u*6.),.95*exp(-u*u*2.6)+.16*loop,uSp.x);
   I*=smoothstep(1.,.70,u)*(.75+.5*n2);float a=(1.-exp(-I*.85))*smoothstep(0.,.30,nv);
-  vec3 c=mix(W*vec3(1.10,.72,.60),W*mix(vec3(1.12,.96,.74),vec3(1.14,.84,.70),uSp.x),clamp(I,0.,1.))*(lightIn(d,N)*.5+(mix(.40,.16,uSp.x)+mix(.70,.90,uSp.x)*dk+.40*SETG())*(.85+.25*uBreath+gl*.3)+W*uAns.z*.34);c*=mix(vec3(1.),vec3(1.30,1.08,.52),SETG()*uSp.x);o=air(tame(c*1.25,.80)*a,a*mix(.62,.50,far),d,dist,.4);return;}
+  vec3 c=mix(W*vec3(1.10,.72,.60),W*mix(vec3(1.12,.96,.74),vec3(1.14,.84,.70),uSp.x),clamp(I,0.,1.))*(lightIn(d,N)*.5+(mix(.40,.16,uSp.x)+mix(.70,.90,uSp.x)*dk+.40*SETG())*(.85+.25*uBreath+gl*.3)+W*uAns.z*.34);c*=mix(vec3(1.),vec3(1.30,1.08,.52),SETG()*uSp.x);{float hd=heroD();a*=mix(1.,.50+.40*clamp(loop,0.,1.),hd);c*=mix(vec3(1.),vec3(1.12,.98,.98)*(.94+.14*loop),hd);} // by day the stomach is thin too: its folds hold the light, the rest lets the sky through
+  o=air(tame(c*1.25,.80)*a,a*mix(.62,.50,far),d,dist,.4);return;}
  float turn=mix(1.,smoothstep(1.2,.30,fwidth(vQ.y)*8.),smoothstep(.45,.65,u)*uSp.x),w=v+(n1-.5)*.10,eS=.5*nvR*nvR/max(px,1e-4)/(1.+2.2*smoothstep(.55,.85,u)),eH=(1.-u)/(fwidth(vQ.x)+1e-5),soft=mix(smoothstep(.04,.55,nv)*(1.-.85*smoothstep(.955,1.,u)),smoothstep(.2,3.4,eS)*smoothstep(.1,3.2,eH)*turn,uSp.x),thick=mix(.85,.30,smoothstep(0.,.9,u));
  // Fibres: broad pigment rays, fine canals, faint muscle rings. Each fades out before it gets thinner than a pixel.
  float fine=smoothstep(.10,.03,px),rays=.5+.5*cos(w*dot(uSp,vec3(8.,16.,24.))),can=mix(pow(.5+.5*cos(w*dot(uSp,vec3(48.,48.,24.))),6.),.23,min(uLift*1.4,1.)); // on the small far pair the canals melt into an even glow: at that size they would only sparkle
@@ -108,7 +111,15 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
  e+=mix(vec3(1.,.80,.70),vec3(.96,.86,1.),max(uDusk,day))*glR*(.34+.30*max(uDusk,day));
  float ds=uDusk*uSp.x,edge=clamp(limb+.5*rib,0.,1.);a=mix(a,1.-(1.-a)*(1.-a),ds*.65);edge=max(edge,min(glR*1.3,1.));a=mix(a,1.-(1.-a)*(1.-a),day*mix(.55,.95,pair));edge=max(edge,.55*rbs+.5*skt);vec3 dusk=mix(vec3(1.),mix(vec3(.52,.41,.66),vec3(1.56,1.42,1.32),edge),ds)*mix(vec3(1.),mix(mix(vec3(.86,.66,.74),mix(vec3(.74,.46,.60),vec3(.42,.58,.76),uSp.y),pair),vec3(1.40,1.36,1.32)*mix(1.,.84,pair),edge),day)*(1.+pair*dk*(.55*rbs+.35*skt-.28));
  float low=pair*SETG()*(1.-uNight);dusk*=mix(vec3(1.),mix(vec3(.43,.44,.58),vec3(.64,.61,.71),edge),low);   // against the glare of the low sun: a cooler, darker body inside a lit edge
- o=air(dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*(1.+uLift)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
+ // Full daylight in thin tissue: the wall is clear where we look straight through it and gathers toward its edge, along the hem and in the folds.
+ // The far wall is cooler and dimmer than the near one; the side turned to the sun glows, the other side keeps a soft mauve shade.
+ float hd=heroD();vec3 dayC=vec3(1.);if(hd>0.){float nr=gl_FrontFacing==(uFlip>0.)?1.:0.,out1=uPart>.5?1.:0.,fr=1.-nv,ga=smoothstep(.22,.86,fr),fold=.5+.5*cos(v*8.),hm=smoothstep(.66,.95,u);
+  vec3 sd=normalize(uSun+vec3(0.,.35,0.)),No=N*(dot(N,vW-coreP())<0.?-1.:1.);float su=smoothstep(-.45,.95,dot(No,sd)),dens=clamp(.32+.64*ga+.40*hm+.16*(1.-fold)*smoothstep(.2,.6,u)+.10*(n1-.5),0.,1.);dens=max(dens,min(limb+rib*.6,1.)*.95);
+  a*=mix(1.,dens*mix(.62,1.,nr),hd);
+  vec3 sh=mix(vec3(.62,.60,.92),vec3(1.02,.80,.82),nr),li=mix(vec3(1.10,1.06,1.16),vec3(1.95,1.68,1.42),nr);
+  dayC=mix(sh,li,clamp(su*.62+.55*ga*ga*out1*(.68+.32*su)+.30*hm*fold+.45*limb,0.,1.));dayC=mix(vec3(1.),dayC,hd);
+  e+=hd*soft*out1*mix(.35,1.,nr)*vec3(1.,.82,.64)*uSunVis*(.95*ga*ga*(.45+.55*su)+.30*limb+.30*hm*fold*(.4+.6*su));}
+ o=air(dayC*dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*(1.+uLift)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
 // Oral arms and veils: ruffled sheets, far richer along their free edges than at the root.
 SH.armV = ENV + MED + `uniform float uCnt;centroid out vec3 vN;out vec3 vW;centroid out vec3 vQ;
 vec3 arm(float w,float s,float n){float fine=1.-.75*smoothstep(.009,.022,distance(uMed.xyz,uCam)*uPxR/uMed.w),v=(n+.5)/uCnt*6.2831853+uMedB.y*7.,h=h1(n+uMedB.y*31.),ph=uMedB.x,aw=abs(w);float L=sel(3.0,4.3,1.35)*(.72+.45*h);
