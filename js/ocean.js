@@ -113,7 +113,7 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
 // Three builds of the same sea. RARE: the events under and on the water, and the far rings; NIGHT: the softer night treatment. World.seaProgram
 // picks a build without them only while they would add exactly nothing, so the picture is the same and the common frame is cheaper.
-const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing,uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole;uniform vec4 uFlo;
+const oceanF = (rare, night) => ENV + OCS + `const bool RARE=${rare},NIGHT=${night};uniform vec2 uAwake;centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing;uniform highp samplerCube uNeb;uniform float uDrmS;uniform vec4 uPlk,uBen;uniform float uWhole;uniform vec4 uFlo;
 // What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
 // px: footprint in the same units. Premultiplied light and coverage.
 vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
@@ -258,7 +258,7 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   if(win>.001){float rp=textureLod(uN2,vec2(az*.9+uTime*.0008,.16/max(dep,.02)-uTime*.0045),3.5).r-.5;   // long ripples on the surface above it, closing up toward the horizon
    vec2 p=k/RD+vec2(wv,wn)*.13+vec2(rp*.17,rp*.03);p.y+=.10*(uBreath-.5)-(1.-uDrm.w)*1.1;const float c0=.9553,s0=.2955;p=vec2(c0*p.x-s0*p.y,s0*p.x+c0*p.y);p.x+=uDrmS;   // it lies as in a mirror: below is above
    vec4 g=dreamt(p,uPx/RD+.05);g*=smoothstep(.15,.95,uDrm.w);   // a little out of focus: there is a lot of water in between
-   float far2=length(k/RD);vec3 neb=textureLod(uNeb,vec2(.18+k.x*.35,.62+k.y*.5)+vec2(wv,wn)*.02,3.).rgb;
+   float far2=length(k/RD);vec2 nq=(vec2(.18+k.x*.35,.12+k.y*.5)+vec2(wv,wn)*.02)*vec2(6.2831853,3.1415927);vec3 neb=textureLod(uNeb,vec3(cos(nq.y)*sin(nq.x),sin(nq.y),-cos(nq.y)*cos(nq.x)),1.).rgb;
    vec3 dw=vec3(.0045,.0190,.0290)*(1.2-.5*smoothstep(0.,.35,dep))+neb*vec3(.05,.11,.14)+vec3(.008,.040,.050)*exp(-far2*.55)*(.85+.3*uBreath)
     +vec3(.050,.058,.052)*exp(-pow(az/(.030+.16*dep),2.))*smoothstep(.15,.02,dep)*(.8+.4*uBreath);   // a thread of light from the closed eye down to its dream
    vec3 lt=mix(g.rgb,vec3(dot(g.rgb,vec3(.3,.5,.2)))*vec3(.26,.94,1.34),.66)*vec3(.165,.225,.255)*(1.+rp*1.7)*mix(1.10,.50,smoothstep(.05,.21,dep))*clamp(1.+dot(S,vec2(uDrm.x,uDrm.y))*14.,.45,1.6)*(.86+.14*uBreath+.25*uPulse);

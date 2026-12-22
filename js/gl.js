@@ -63,6 +63,7 @@ const GLX = {
         case gl.INT: gl.uniform1i(loc, v); break;
         case gl.SAMPLER_2D: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v.tex || v); gl.uniform1i(loc, unit++); break;
         case gl.SAMPLER_3D: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, v.tex || v); gl.uniform1i(loc, unit++); break;
+        case gl.SAMPLER_CUBE: gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_CUBE_MAP, v.tex || v); gl.uniform1i(loc, unit++); break;
       }
     }
   },
