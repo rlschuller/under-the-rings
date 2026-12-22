@@ -588,11 +588,13 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uDawn: dawn, uDawnL: dl, uDawnD: V3.norm(V3.add(sun, V3.norm(V3.cross(pl, [0, 1, 0])), 1.15)), uStone: stone, uStoneC: stoneC, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uNoon: noon, uLit: lit1, uKey: key1, uDawn: dawn, uDawnL: dl, uDawnD: V3.norm(V3.add(sun, V3.norm(V3.cross(pl, [0, 1, 0])), 1.15)), uStone: stone, uStoneC: stoneC, uAtm: this.atm ?? 0, uMoment: moment, uMomT: this.evLock?.aurora ? 46 : (this.phase - .548) * 960, uBankT: this.bankT, uHang: this.hang(), uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.9 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uFair: fair, uBank: Math.max(fair, +(this.phase > .25) * (1 - sm(.505, .560, this.phase)) * (1 - sm(.20, .42, e)) * rise), uAft: pm * (1 - .65 * pen) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: Math.min(1, night * 5) * (.56 + .10 * moment - .12 * nLate + this.auroraSurge), // the curtains come, go and stir by themselves, part by part (SH.aurLine)
     };
   }
+  // Resting place of the great medusa in the sky, in tenths of a radian (SH.bank keeps the cloud below it); on tall screens it hangs elsewhere.
+  hang() { const j = this.medusae[0]; return this.w < this.h || !j.dist0 ? [-99, 9] : [j.az0 * 10, Math.atan(j.y0 / j.dist0) * 10]; }
   // The nebula and the galaxies turn once in a little under three hours, round a pole beside the far galaxy so that it stays in the picture.
   starFrame() {
     const a = this.time * .00062, p = V3.dir(.56, .47), c = Math.cos(a), s = Math.sin(a), row = e => V3.add(V3.add(V3.mul(e, c), V3.cross(p, e), -s), p, V3.dot(p, e) * (1 - c));

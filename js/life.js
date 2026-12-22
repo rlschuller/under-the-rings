@@ -107,6 +107,7 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
  float day=max(uHero*smoothstep(.02,.16,uSun.y)*(1.-dk),pairD()),glR=max(uHero,pair*.55)*(uPart>.5?1.:0.)*pow(1.-nv,2.2)*soft*(gl_FrontFacing==(uFlip>0.)?1.:.45);
  e+=mix(vec3(1.,.80,.70),vec3(.96,.86,1.),max(uDusk,day))*glR*(.34+.30*max(uDusk,day));
  float ds=uDusk*uSp.x,edge=clamp(limb+.5*rib,0.,1.);a=mix(a,1.-(1.-a)*(1.-a),ds*.65);edge=max(edge,min(glR*1.3,1.));a=mix(a,1.-(1.-a)*(1.-a),day*mix(.55,.95,pair));edge=max(edge,.55*rbs+.5*skt);vec3 dusk=mix(vec3(1.),mix(vec3(.52,.41,.66),vec3(1.56,1.42,1.32),edge),ds)*mix(vec3(1.),mix(mix(vec3(.86,.66,.74),mix(vec3(.74,.46,.60),vec3(.42,.58,.76),uSp.y),pair),vec3(1.40,1.36,1.32)*mix(1.,.84,pair),edge),day)*(1.+pair*dk*(.55*rbs+.35*skt-.28));
+ float low=pair*SETG()*(1.-uNight);dusk*=mix(vec3(1.),mix(vec3(.43,.44,.58),vec3(.64,.61,.71),edge),low);   // against the glare of the low sun: a cooler, darker body inside a lit edge
  o=air(dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*(1.+uLift)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
 // Oral arms and veils: ruffled sheets, far richer along their free edges than at the root.
 SH.armV = ENV + MED + `uniform float uCnt;centroid out vec3 vN;out vec3 vW;centroid out vec3 vQ;
@@ -137,7 +138,7 @@ void main(){vec3 d=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(d);d/=d
  vec3 e=mix(mix(W,G,smoothstep(0.,.30,s)),vec3(1.,.70,.66),.25)*(.13+.36*(1.-facing)+.20*smoothstep(.45,.92,w)+.18*spine*(1.-s))+W*vec3(1.,.82,.80)*lm*.95+ir*film*(1.-nv)*.12+mix(G,vec3(1.,.9,.8),.35)*waveAt(1.+s*2.2)*.50;
  e*=(.14+1.0*dk+.26*SETG())*(.72+uMedB.w*.26+.12*uBreath)*(.55+.45*shade);e+=mix(W,G,.30+.25*s)*ansAt(1.+s*2.2)*(.30+.35*spine+.25*st);float hv=.62+.60*fract(vQ.z*.618+.2);
  float ds=uDusk*uSp.x;a=mix(a,1.-(1.-a)*(1.-a),max(ds*.6,.8*pairD()));
- o=air(mix(vec3(1.),mix(vec3(1.12,1.02,.98),vec3(.55,.42,.60),facing),ds)*mix(vec3(1.),mix(vec3(1.16,1.10,1.10),vec3(.80,.62,.70),facing),max(uHero*(1.-dk)*smoothstep(.02,.16,uSun.y),pairD()))*mix(vec3(1.),vec3(.88,.80,.86),pairD())*tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45)*wet(vW.y);}`;
+ o=air(mix(vec3(1.),mix(vec3(1.12,1.02,.98),vec3(.55,.42,.60),facing),ds)*mix(vec3(1.),mix(vec3(1.16,1.10,1.10),vec3(.80,.62,.70),facing),max(uHero*(1.-dk)*smoothstep(.02,.16,uSun.y),pairD()))*mix(vec3(1.),vec3(.88,.80,.86)*mix(vec3(1.),vec3(.80,.79,.90),SETG()),pairD())*tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45)*wet(vW.y);}`;
 // Marginal tentacles: hair-thin ribbons, never narrower than a pixel or so; thinner ones fade instead.
 SH.tentV = ENV + MED + `uniform float uCnt,uFirst,uSeg;out vec2 vQ;out float vA,vD,vL,vY;
 void main(){float k=float(gl_InstanceID)+uFirst,s=float(gl_VertexID/2)/uSeg,sd=float(gl_VertexID%2)*2.-1.;
