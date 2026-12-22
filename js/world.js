@@ -79,7 +79,7 @@ class World {
     this.buildOcean();
     // Index buffers for the ocean fan and the creature bells
     this.gridO = this.grid(360, 300, 30, 15); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
-    this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(150, 56);
+    this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(96, 40);
     this.lanM = [this.lanternMesh(14, 30, 48, 10, 4, 6, 44), this.lanternMesh(22, 50, 80, 16, 6, 10, 90), this.lanternMesh(28, 64, 128, 26, 6, 12, 110)];
   }
   // bx, by: the cells are listed block by block, so that a part of the grid can be drawn (see drawSeaGrid)
@@ -251,12 +251,13 @@ class World {
   // Its place follows the hour alone; its presence is eased, so scrubbing through its window never makes it jump into view. Test: evLock.whale = 0...84 is how far along it is (its window ends where the haze has taken it).
   levStep(dt) {
     const S = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, w = World.DAY.whale, lock = this.evLock && this.evLock.whale;
-    const u = lock ?? (this.phase - w[0]) / .1905, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow; const wide = Math.min(1, Math.tan(this.vfov0 / 2) * this.w / this.h / .82);
+    const u = lock ?? (this.phase - w[0]) / .1905, on = lock !== undefined || this.nightEv("whale") > 0; let L = this.levNow; const wide = Math.min(1, Math.max(.42, Math.tan(this.vfov0 / 2) * this.w / this.h) / .82);
     if (!L && on) L = this.levNow = { u, k: u < .03 || lock !== undefined ? 1 : 0, dir: -1, c: .10 };
     if (L) { const far = Math.abs(u - L.u) > .02 + dt * .02; if (on && !far) { L.u = u; L.k = Math.min(1, L.k + dt / 4); } else if ((L.k -= dt / 3) <= 0) L = this.levNow = null; }
     this.lev = null; if (!L) return;
-    const at = u => { const X = Math.max(-.2, u / .86), a = wide * (.17 - .80 * X), D = 2900 + 3600 * (1 - S(-.1, .62, u)) + 1500 * S(.62, 1, u); return [Math.sin(a) * D, D * Math.tan(.052 + (.20 + .13 * S(.55, .95, wide)) * Math.abs(X) ** 1.6 + .006 * Math.sin(u * 15)), -Math.cos(a) * D]; }; // out of the haze by the horizon, up between the arch and the rings, into the open sky on the left
-    const q = at(L.u), a = at(L.u - .004), b = at(L.u + .004), th = Math.atan2(q[0], -q[2]), vx = b[0] - a[0], vz = b[2] - a[2];
+    const up = S(.55, .95, wide) * .28 + .72, at = u => { const a = .14 * (1 - wide) + wide * (((((.027) * u + .786) * u - .827) * u - .857) * u + .205), e = .055 + up * ((((((.037) * u - .794) * u + 1.310) * u - .082) * u + .064) - .055), D = 2700 + 2900 * (1 - S(-.2, .5, u)) + 1500 * S(.62, 1, u); return [Math.sin(a) * D, D * e, -Math.cos(a) * D]; }; // out of the haze by the horizon, up between the arch and the rings and clear of both, then higher and slower on the left, where it fades before the edge of the picture
+    const q = at(L.u + .0022 * Math.sin((this.time % (400 * Math.PI)) * .60 - 1.2)), a = at(L.u - .004), b = at(L.u + .004), th = Math.atan2(q[0], -q[2]), vx = b[0] - a[0], vz = b[2] - a[2];
+    // It gathers way with each stroke of the tail and glides between them (the .0022 above, on the clock of SH.levV).
     // It never shows itself straight from behind or in front: the heading keeps to a three-quarter view.
     const side = Math.max(1e-3, L.dir * (vx * Math.cos(th) + vz * Math.sin(th))), ang = .85 * Math.tanh(Math.atan2(vx * Math.sin(th) - vz * Math.cos(th), side) / .95), turn = S(.42, .62, L.u) * (1 - S(.72, .95, L.u)); L.ang = L.ang === undefined ? ang : L.ang + (ang - L.ang) * (1 - Math.exp(-dt / 5));
     this.lev = { uLvP: Math.atan2(b[1] - a[1], Math.hypot(vx, vz)) * .85, uLvA: [...q, 1000], uLvB: [th + (L.dir > 0 ? -L.ang : Math.PI + L.ang), Math.min(1, L.k) * S(0, .10, L.u) * (1 - S(.76, .86, L.u)) * (.88 + .10 * (this.state?.night || 0)), -L.dir * (.36 + .10 * turn) * (1 - .85 * S(.54, .78, L.u))] };
@@ -595,7 +596,7 @@ class World {
       n ? gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n) : gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
+    if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 4, this.lev); gl.disable(gl.CULL_FACE); }
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
     // Distant animals would be smudges in daylight haze: they come out as the light goes.
     const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
