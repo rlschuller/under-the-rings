@@ -172,11 +172,17 @@
     if (L > 0 && perf.good >= 20 && !dark && now > perf.moved + 60000 && !(L - 1 <= perf.wall && now < perf.wallUntil)) { perf.rose = now; perf.from = null; setLevel(L - 1, now); }
   }
 
+  // One pixel of the picture on one pixel of the screen: with a zoom of 125 % the window is seldom a whole number of pixels wide, and the browser would stretch the picture a hair and blur it all.
+  function snap() {
+    const c = canvas.style, d = devicePixelRatio || 1; c.width = c.height = c.imageRendering = ""; world.resize();
+    const r = canvas.getBoundingClientRect(), W = canvas.width, H = canvas.height; if (Math.abs(r.width * d - W) < 1.5 && Math.abs(r.height * d - H) < 1.5 && (r.width * d !== W || r.height * d !== H)) { c.width = W / d + "px"; c.height = H / d + "px"; c.imageRendering = "pixelated"; }
+  }
+
   // ---------- loop ----------
   let worldTick = 0, seen = "", heard = 0, dpr = devicePixelRatio;
   function frame(now) {
     requestAnimationFrame(frame); const ms = now - last; last = now; const dt = Math.min(.05, Math.max(0, ms / 1000));
-    if (lost) return; if (devicePixelRatio !== dpr) { dpr = devicePixelRatio; world.resize(); } // moved to another screen, or zoomed
+    if (lost) return; if (devicePixelRatio !== dpr) { dpr = devicePixelRatio; snap(); } // moved to another screen, or zoomed
     if (!paused) adapt(ms, now);
     // Back from another tab: the music went on through the day, so the sky catches up with it.
     if (music && started && !paused) { const t = ctx.currentTime; if (ms > 1500 && targetPhase === null) world.phase = (world.phase + Math.max(0, t - heard) / CYCLE) % 1; heard = t; }
@@ -206,10 +212,10 @@
     clearTimeout(goneTimer); if (!world || !started) return location.reload();
     try {
       const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal", "totality", "wholeT", "whole", "hush", "bloomT", "bloomK", "bloomAz", "bloomSeed", "levNow", "dreamSeaT"]) if (old[k] !== undefined) w[k] = old[k];
-      w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
+      w.fade = 0; world = w; snap(); lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
     } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
   });
-  addEventListener("resize", () => { if (!lost) world?.resize(); });
+  addEventListener("resize", () => { if (!lost && world) snap(); });
 
   // Keep the screen from dimming while the piece plays; the browser drops the lock whenever the tab is hidden.
   let awake = null;
@@ -238,7 +244,7 @@
     const gl = GLX.init(canvas), info = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return fail("This browser is drawing without the graphics card, which is far too slow for this place. Turn on hardware acceleration in its settings, then reload.");
     try { world = await makeWorld(p => woken(p * .7)); } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
-    world.fade = 0; last = performance.now(); startLevel(last); requestAnimationFrame(frame);
+    world.fade = 0; snap(); last = performance.now(); startLevel(last); requestAnimationFrame(frame);
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
       music.onNote = n => world.note(n); music.onChange = drawTracks; music.onError = n => { toast(`Couldn't play ${n}`); drawTracks(); };

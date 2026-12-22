@@ -37,12 +37,22 @@ void main(){vec3 c=up(uT,vUv);if(uHeldK>0.){vec2 p=vUv*2.-1.;vec3 d=uF+uR*p.x*uT
  o=vec4(c,1.);}`;
 SH.final = HASH + `in vec2 vUv;out vec4 o;uniform sampler2D uT,uBloom,uEcho,uN2;uniform float uTime,uExpo,uFade,uDream,uBreath,uHue,uStill;uniform vec2 uRes;
 vec3 tm(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+// The picture between its pixels. The lens below moves it by fractions of a pixel, and plain filtering would soften every edge it moves. A cubic
+// keeps them: with this one the middle tap is the plain sample itself, and the four around it give back what filtering took, nothing where nothing
+// was moved and nothing in the middle of the view. The result may leave the range of its surroundings only where they are nearly even, so nothing gets a rim, and points of light
+// keep the plain sample, which twinkles least.
+vec3 crisp(vec2 u,vec3 c,float on){vec2 z=vec2(textureSize(uT,0)),p=u*z-.5,b=floor(p),f=p-b,g=1.-f,k=f*g;if(on*(k.x+k.y)<.02)return c;
+ vec2 m=1.+k,t0=(b-.5)/z,t3=(b+2.5)/z;vec4 w=-vec4(k*g*m.yx,k*f*m.yx);
+ vec3 l=textureLod(uT,vec2(t0.x,u.y),0.).rgb,r=textureLod(uT,vec2(t3.x,u.y),0.).rgb,d=textureLod(uT,vec2(u.x,t0.y),0.).rgb,h=textureLod(uT,vec2(u.x,t3.y),0.).rgb;
+ vec3 lo=min(c,min(min(l,r),min(d,h))),hi=max(c,max(max(l,r),max(d,h))),v=hi-lo,e=v/(1.+4.*v/(lo+.01));float pt=max(v.r,max(v.g,v.b))/(max(lo.r,max(lo.g,lo.b))+.02),q=m.x*m.y;
+ return mix(clamp((c*q+l*w.x+d*w.y+r*w.z+h*w.w)/(q+w.x+w.y+w.z+w.w),max(lo-e,0.),hi+e),c,1.-on*(1.-smoothstep(.5,1.5,pt)));}
 void main(){vec2 c=vUv-.5;float r=dot(c,c),as=uRes.x/uRes.y;
  // The periphery breathes: a slow liquid lens that leaves the centre of gaze untouched.
  vec2 q=c*vec2(as,1.);vec2 w=vec2(texture(uN2,q*.16+vec2(uTime*.0011,.2)).r,texture(uN2,q*.16+vec2(.6,-uTime*.0009)).g)-.5;
  vec2 eg=min(vUv,1.-vUv);eg=smoothstep(vec2(0.),vec2(.10),eg);
  vec2 u=vUv+eg*uStill*smoothstep(.02,.42,r)*uDream*(w*.026-c*(uBreath-.5)*.010);u=clamp(u,.0005,.9995);
- vec2 ca=c*smoothstep(.08,.5,r)*(.0004+.0007*uDream);vec3 s=vec3(textureLod(uT,u-ca,0.).r,textureLod(uT,u,0.).g,textureLod(uT,u+ca,0.).b);
+ vec2 ca=c*smoothstep(.08,.5,r)*(.0004+.0007*uDream);vec3 n=textureLod(uT,u,0.).rgb,s=crisp(u,n,smoothstep(.05,.10,r));
+ if(r>.08){s.r=max(s.r+textureLod(uT,u-ca,0.).r-n.r,0.);s.b=max(s.b+textureLod(uT,u+ca,0.).b-n.b,0.);} // the colour fringe towards the corners
  vec3 bl=textureLod(uBloom,u,0.).rgb,ec=textureLod(uEcho,u,0.).rgb;
  s+=bl*(.13+.06*uDream);float le=dot(ec,vec3(.3,.5,.2));
  ec=mix(vec3(le),ec,1.12);s+=max(ec,0.)*(.08+.27*uDream)*(.82+.18*uBreath)/(1.+le*1.2);
