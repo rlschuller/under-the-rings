@@ -194,15 +194,24 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  vec2 Sm=S-vd*mt*sg;vec3 Nm=normalize(vec3(-Sm.x,1.,-Sm.y)),R;
  // The mirror follows the long swell and only a part of the shorter waves, less the more steeply we look down (sq, lo: the share left out) and least of all sideways: images sway and stretch, but bell, arch and planet hold together.
  // What it leaves out softens their edges a little instead. Sx: the slopes left out.
+ // In the middle distance a wavelet is only a few rows tall. Were it to bend the image row by row, slanted lines (the rings, the planet's rim) would break into saw teeth.
+ // There most of it draws the image out along the line of sight instead, the way a rippled sea pulls every light into a soft ribbon. rib: how much, rs_: how far, in radians. Only round the mirrored planet and its rings, and only while the sun is hidden and its bright rim shows every tooth; at other hours the livelier water is the better one.
+ float rib=smoothstep(.20,.85,uEcl)*smoothstep(8.,17.,dist)*smoothstep(130.,60.,dist)*(1.-hu)*smoothstep(.76,.88,dot(vec3(-V.x,V.y,-V.z),uPl)),rs_=0.;vec2 Sw=Sx;
+ if(rib>0.){vec2 sh=(S-s0.xy*sea-Sx)*.62;Sx+=sh*rib;rs_=rib*.007;}
+ vec3 Ro;   // what floats and stands near us is mirrored as before
+ {vec2 cx=vec2(-vd.y,vd.x),So=Sm-Sw;So-=cx*dot(So,cx)*.35*nw;Ro=reflect(-V,normalize(vec3(-So.x,1.,-So.y)));}
  {vec2 Sr=Sm-Sx,cx=vec2(-vd.y,vd.x);Sr-=cx*dot(Sr,cx)*.35*nw;R=reflect(-V,normalize(vec3(-Sr.x,1.,-Sr.y)));}
- R.y*=1.+.075*hu;   // drawn up a little, so the lowest part of the mended circle stays inside a wide frame
+ R.y*=1.+.075*hu;Ro.y*=1.+.075*hu;   // drawn up a little, so the lowest part of the mended circle stays inside a wide frame
  float sel=sqrt(4.*var*vt*mix(1.,.25,sq)+.00004*nw),el=asin(clamp(R.y,-1.,1.));el=sqrt(el*el+.000009);
  // What one pixel spans of the sky on a bent facet: read no finer than that, or thin lines in the mirror sparkle as the water turns.
  {vec2 ds=vec2(dFdx(el),dFdy(el));sel=sqrt(sel*sel+dot(ds,ds)*mix(.4,1.,shp)+uShp*uShp*shp);}
  float F=.055+.945*pow(clamp(1.-max(dot(Nm,V),0.),0.,1.),mix(2.9,3.6,clamp(uNight+uEcl,0.,1.)));
  F+=(1.-F)*.64*hu*uEcl;   // the hushed sea gives back more of the sky than water should
  vec3 re=skyR(vec3(R.x,-sqrt(R.y*R.y+.000009),R.z),el,sel,shp);
- vec3 Rm=vec3(R.x,-abs(R.y),R.z),dm=normalize(mix(-V,Rm,clamp(1.-dist/600.,.12,1.)));vec4 cq=uRVP*vec4(uCam+dm*2000.,1.);vec2 q=cq.xy/max(cq.w,1.)*.5+.5;
+ if(rs_>.002&&sel<.022){vec3 d=vec3(R.x,-abs(R.y),R.z),c=vec3(dot(d,uR)/uTan.x,dot(d,uU)/uTan.y,dot(d,uF));
+  float cz=max(c.z,.02),l=clamp(log2(sel*uWin.z)-1.,0.,3.);vec2 p=c.xy/cz*uWin.xy,h=vec2(0.,rs_*1.15*uWin.y/(uTan.y*cz));float w=c.z<.05?0.:smoothstep(1.,.93,max(abs(p.x),abs(p.y)));
+  if(w>0.)re=mix(re,(textureLod(uWinT,(p+h)*.5+.5,l).rgb+textureLod(uWinT,(p-h)*.5+.5,l).rgb)*.5,w*.62*(1.-smK(sel,shp)));}
+ vec3 Rm=vec3(Ro.x,-abs(Ro.y),Ro.z),dm=normalize(mix(-V,Rm,clamp(1.-dist/600.,.12,1.)));vec4 cq=uRVP*vec4(uCam+dm*2000.,1.);vec2 q=cq.xy/max(cq.w,1.)*.5+.5;
  vec4 ob=objR(q,.007-.0050*shp*(1.-hu)-.0040*hu-.0024*hu*smoothstep(60.,260.,dist)+.0035*hu*smoothstep(40.,9.,dist)+sel*clamp(1.-dist/600.,.12,1.),shp);re=re*(1.-min(ob.a,1.))+ob.rgb;
  float rx=max(re.r,max(re.g,re.b)),rs=(rx-min(re.r,min(re.g,re.b)))/max(rx,1e-4);re=mix(re,vec3(dot(re,vec3(.3,.5,.2))),smoothstep(.5,.95,rs)*.42*smoothstep(500.,40.,dist));   // the sea mutes the loudest colours
  {float rl=max(re.r,max(re.g,re.b));re*=mix(1.,min(1.,(.45+.25*max(rl-.45,0.))/max(rl,1e-3)),shp*uNight*(1.-uEcl));}   // at night a bright light broken by the wavelets stays a soft glint
