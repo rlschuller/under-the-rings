@@ -261,10 +261,12 @@ void main(){vec3 q=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(q),l=cl
   SH.bloomV = ENV + MED.replace("uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;", "vec4 uMed,uMedB,uTilt;vec3 uSp;").replace("uniform vec2 uGridN;", "vec2 uGridN;") + `
 uniform vec4 uBod[${N * 4}],uLm,uLt;uniform float uOff;uniform vec4 uLg;
 centroid out vec3 oN,oW,oQ;centroid out vec3 oC;flat out vec4 oA,oB,oK;flat out int oP;
+// What trails is drawn together and straightened by every push, and opens again in the glide; the ends answer later. The bodies swim (World.lanternBodies), so this follows their speed.
+float flow(float s){return cos(6.2831853*(uMedB.x-.36-.30*s));}
 int iV,iI;float uPart,uCnt,uFirst,uSeg,thk;vec3 vN,vW,vP,aQ;vec3 tW;vec2 bQ,hQ,tQ;float vA,vD,vL,vY;
 ${part(SH.bellV, Vh, "bellM", "bQ")}
-${sharp(part(SH.armV, Vh, "armM", "aQ"))}
-${part(SH.tentV, Vh, "tentM", "tQ").replace("*uMed.w,mn=", "*uMed.w*thk,mn=").replace("gl_Position=place(W)","tW=W;gl_Position=place(W)")}
+${sharp(part(SH.armV, Vh, "armM", "aQ")).replace("-.07*bt*(1.-s);", "-.07*bt*(1.-s);float fw=flow(s);rr*=1.-.26*s*fw;").replace("am*=1.+.55*ak;", "am*=(1.+.55*ak)*(1.-.24*fw);").replace("-s*L+", "-s*L*(1.+.05*fw)+")}
+${part(SH.tentV, Vh, "tentM", "tQ").replace("p.xz*=mix(1.,sel(.62,.60,.88),S)", "float fw=flow(s);p.y-=.10*s*fw;p.xz*=mix(1.,sel(.62,.60,.88),S)*(1.-.24*s*fw)").replace("me=s*(", "me=(1.-.22*fw)*s*(").replace("*uMed.w,mn=", "*uMed.w*thk,mn=").replace("gl_Position=place(W)","tW=W;gl_Position=place(W)")}
 ${part(SH.haloV, Vh, "haloM", "hQ")}
 // uLm: where bell, stomach, arms and outer bell begin. uLt: tentacles, joints of each; arms, their width. uLg: grids of bell and stomach.
 void main(){int b=(gl_InstanceID+int(uOff+.5))*4,id=gl_VertexID;uMed=uBod[b];uMedB=uBod[b+1];uTilt=uBod[b+2];vec4 K=uBod[b+3];uSp=vec3(1.-K.x,K.x,0.);thk=K.w;

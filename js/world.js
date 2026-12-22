@@ -267,7 +267,7 @@ class World {
     const side = Math.max(1e-3, L.dir * (vx * Math.cos(th) + vz * Math.sin(th))), ang = .85 * Math.tanh(Math.atan2(vx * Math.sin(th) - vz * Math.cos(th), side) / .95), turn = S(.42, .62, L.u) * (1 - S(.72, .95, L.u)); L.ang = L.ang === undefined ? ang : L.ang + (ang - L.ang) * (1 - Math.exp(-dt / 5));
     this.lev = { uLvP: Math.atan2(b[1] - a[1], Math.hypot(vx, vz)) * .85, uLvA: [...q, 1180], uLvB: [th + (L.dir > 0 ? -L.ang : Math.PI + L.ang), Math.min(1, L.k) * S(0, .10, L.u) * (1 - S(.76, .86, L.u)) * (.88 + .10 * (this.state?.night || 0)), -L.dir * (.36 + .10 * turn) * (1 - .85 * S(.54, .78, L.u))] };
   }
-  // Lanterns: when the night's score calls them, some thirty small medusae surface one by one right of the gate and rise in one loose drift into the dark beside the rings.
+  // Lanterns: when the night's score calls them, eighteen small medusae surface one by one right of the gate and swim upward in one loose drift, past the dark beside the rings.
   // Their clock starts with the call and runs in seconds, so nobody hurries; leaving that hour by hand lets them fade. evLock shows them at their fullest.
   bloomStep(dt) {
     const D = 80, wide = Math.min(1, Math.max(.42, this.halfW() / .84)), ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .010;
@@ -281,28 +281,31 @@ class World {
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   // The lanterns, far to near, as pure functions of the seconds since their call: nothing is stored, so they move alike at every frame rate.
   static LANTERNS = 18;
-  static LANTERN_NIGHTS = [158.94, 170.75, 14.44, 116.21, 113.04, 150.69]; // seeds picked, out of six thousand, for drifts in which no two bodies knot, on wide and on tall frames; one a night
+  static LANTERN_NIGHTS = [35.8, 74.95, 38.72, 35.1, 37.82, 97.62]; // one a night
+  // who surfaces where, left (a) to right (r), body by body, on wide and on tall frames: searched so that no two bodies knot, neither with each other nor with the small pair
+  static LANTERN_LANES = { 35.8: ["fdechrgjkimqolnpab", "dcmqbjoklrenpgihfa"], 74.95: ["fnecdhqpgolirkjmab", "rfbgoiqcadehpmkljn"], 38.72: ["kpljmidqecrhnogfab", "dfiplnkbqrcogmhjea"], 35.1: ["cdiflmejhpkgronqab", "dbkphionqrelmfjgca"], 37.82: ["koepnlmfdrghiqjcab", "dhjmcplonreqgfikba"], 97.62: ["frghloknicpdejmqab", "gqldjahficbkrmnoep"] };
+  static STROKE = [-.3419, .3967, -.1879, -.0550, -.0155, -.0672]; // speed within a stroke, cosine and sine of three harmonics
   lanternBodies(T0, az0, seed, wide, k) {
-    const N = World.LANTERNS, out = new Float32Array(N * 16), fr = x => x - Math.floor(x), mix = (a, b, x) => a + (b - a) * x, st = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const N = World.LANTERNS, HX = World.STROKE, lanes = World.LANTERN_LANES[seed], out = new Float32Array(N * 16), fr = x => x - Math.floor(x), mix = (a, b, x) => a + (b - a) * x, st = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
     const h = n => fr(Math.sin(n * 12.9898 + seed * 7.31) * 4375.5453), tall = st(.68, .56, wide), sin = Math.sin;
     for (let i = 0; i < N; i++) {
       const a = h(i + .13), b = h(i + 37.7), c = h(i + 71.3), d = h(i + 113.9), e = h(i + 151.1), f = h(i + 197.7), gi = (i + .5) / N, big = st(.66, .97, gi), D = 1500 - 1230 * gi ** 1.5 + 90 * (d - .5);
       // They surface one by one: first one, then another, then many. Each keeps its own lane (neighbours in time are far apart in place), so the drift never knots.
-      const rk = (i * 5 + 3) % N, ln = fr(rk * .382 + .70) + .05 * (a - .5), start = mix(4, 6, tall) + mix(32 * (rk / (N - 1)) ** .85, 31 * (rk / (N - 1)) ** .70, tall) + 1.5 * b, life = mix(50 + 7 * c, 60, big), t = T0 - start, l = Math.max(0, t / life);
+      const rk = (i * 5 + 3) % N, ln = lanes ? mix(lanes[0].charCodeAt(i) - 97, lanes[1].charCodeAt(i) - 97, tall) / 17 + .02 * (a - .5) : fr(rk * .382 + .70), start = mix(4, 6, tall) + mix(32 * (rk / (N - 1)) ** .85, 31 * (rk / (N - 1)) ** .70, tall) + 1.5 * b, life = mix(56 + 6 * c, 62, big), t = T0 - start, l = Math.max(0, t / life);
       if (t <= -6 || l >= 1 || (tall && rk % 3 === 2)) continue;
-      const H = D * Math.tan(mix(mix(.46 + .34 * h(i + 233.3), .40 + .22 * c, big), .27 + .14 * c, tall)), size = (10 + 6 * c * c + 4 * b) * (.70 + D / 1500) * mix(1, 1.05, big) * mix(.74 + .62 * h(i + 311.7), 1.3, tall), rate = mix(.072 + .034 * b, .066 + .012 * b, big);
-      const from = mix(mix(-.020, .210, ln), mix(.05, .22, ln), tall), to = mix(wide * mix(-.74, -.48, ln), mix(-.35, -.08, ln), tall);
-      const at = (T, pulse) => { // one loose stream: from the open water right of the pair it bends left through the gap between arch and rings and curls upward in the dark beside them, and those who follow each other wind round its middle on opposite sides; tall screens have their own lanes, clear of the gate
-        const t = T - start, l = Math.max(0, t / life), ph = t * rate + a * 7, q = fr(ph), lift = q < .42 ? .5 - .5 * Math.cos(Math.PI * q / .42) : .5 + .5 * Math.cos(Math.PI * (q - .42) / .58);
-        const y = -1.3 * size + (H + 1.3 * size) * (.45 * l + .55 * l * l * (3 - 2 * l)) + pulse * lift * size * .30, up = Math.max(0, y / D), go = mix(st(0, mix(.48, .60, big), up), st(.09, .34, up), tall);
-        const az = az0 + mix(from, to, go) + (1 - tall) * (wide * .12 * st(.40, .80, up) + (.020 + .075 * Math.min(up, .7)) * Math.cos(rk * 2.2 + up * 6 + T * .035)) + .012 * sin(T * .055 + e * 6) * (.3 + up * 2);
-        return [sin(az) * D, y, -Math.cos(az) * D, ph, l];
-      };
-      // They lean into their way, and each also carries a slow turn of its own: some show the crown, some the open bell.
-      const lean = T => { const p = at(T + 3, 0), m = at(T - 3, 0), vy = Math.hypot(p[1] - m[1], size * .6) / st(-1, 9, T - start + .01), w = f * 6.283 + T * (e > .5 ? .055 : -.045), r = .26 + .42 * d; return [Math.max(-.5, Math.min(.5, (p[0] - m[0]) / vy * .5)) + r * sin(w), Math.max(-.4, Math.min(.4, (p[2] - m[2]) / vy * .4)) + r * Math.cos(w)]; };
-      const p = at(T0, 1), n0 = lean(T0), n1 = lean(T0 - 5), px = 2 * Math.tan(this.vfov0 / 2) / 900 * D / size, seen = st(0, .05, l) * (1 - st(.72, .97, l)) * k;
+      const size = (10 + 6 * c * c + 4 * b) * (.70 + D / 1500) * mix(1, 1.05, big) * mix(.74 + .62 * h(i + 311.7), 1.3, tall);
+      // They swim: every stroke is a soft push along the body's own axis and a long glide that slows down. The small beat faster, and nobody keeps strict time.
+      const rate = mix(.160, .116, st(9, 24, size)) + .012 * (b - .5), ph = t * rate + a * 7 + .14 * sin(t * .13 + e * 6.283), w = 6.2831853 * (ph - .06), V = rate * mix(2.75, 2.45, big);
+      // u: the way swum, in bell radii; its rate is V, a little less while they leave the water, times the speed within a stroke (push and drag, as three harmonics: from .45 to 1.7 times the mean).
+      const ease = .4 * Math.exp(-t / 8), u = V * (t - 3.2 * (1 - ease * 2.5)) + V * (1 - ease) / rate * ((HX[0] * sin(w) - HX[1] * Math.cos(w)) / 6.2831853 + (HX[2] * sin(2 * w) - HX[3] * Math.cos(2 * w)) / 12.566371 + (HX[4] * sin(3 * w) - HX[5] * Math.cos(3 * w)) / 18.849556);
+      // The path is a gentle curve, mostly upward: one loose stream leaning left, those on the left more, so that it opens like a fan into the dark beside the rings; tall screens have their own lanes, clear of the gate.
+      const az = az0 + mix(mix(mix(-.08, .29, ln), mix(-.17, .21, ln), big), mix(.045 + .8 * size / D, .37, ln), tall), m = mix(mix(-.46, -.16, ln), mix(-.26, -.10, ln), tall), A = .15 + .08 * d, wx = .22 + .05 * c, px0 = rk * 2.2 + e, B = .13, mz = .20 * (f - .5), wz = .19, pz0 = f * 6.283;
+      const slope = u => [m + A * sin(wx * u + px0), mz + B * sin(wz * u + pz0)], X = size * (m * u - A / wx * (Math.cos(wx * u + px0) - Math.cos(px0))), Z = size * (mz * u - B / wz * (Math.cos(wz * u + pz0) - Math.cos(pz0))), y = size * (u - 1.3);
+      // The axis is the direction of the path, and what trails behind still points along the way it has come. Some show the crown and some the open bell: a lean toward us or away, which the path does not show.
+      const cs = Math.cos(az), sn = sin(az), show = .72 * (h(i + 233.3) - .5) + .10 * sin(T0 * .05 + d * 6.283), tilt = u => { const [x, z] = slope(u); return [x * cs - (z + show) * sn, x * sn + (z + show) * cs]; };
+      const p = [sn * (D - Z) + cs * X, y, -cs * (D - Z) + sn * X, ph], n0 = tilt(u), n1 = tilt(u - 2.2), px = 2 * Math.tan(this.vfov0 / 2) / 900 * D / size, seen = st(0, .05, l) * (1 - st(.72, .97, l)) * k;
       let wave = fr((T0 + f * 45) / 45) * 45 * .36 - 1.4; if (wave > 5) wave = 9;
-      out.set([p[0], p[1], p[2], size, p[3], fr(.13 + i * .377 + seed * .31), wave, .2, n0[0], n0[1], (n0[0] - n1[0]) * .9, (n0[1] - n1[1]) * .9, (i * 5 + Math.floor(seed * 3)) % 6 === 0 ? 1 : 0, seen, st(-6, 0, t) * (1 - st(.03, .12, l)) * k, 1 + Math.min(5, px * 60)], i * 16);
+      out.set([p[0], p[1], p[2], size, p[3], fr(.13 + i * .377 + seed * .31), wave, .2, n0[0], n0[1], .4 * n0[0] - n1[0], .4 * n0[1] - n1[1], (i * 5 + Math.floor(seed * 3)) % 6 === 0 ? 1 : 0, seen, st(-6, 0, t) * (1 - st(-.4, 1.8, y / size)) * k, 1 + Math.min(5, px * 60)], i * 16);
     }
     return out;
   }
@@ -423,7 +426,7 @@ class World {
     else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
     // The small pair: the tall teal one leads, near and close by the arch; the rosy one is smaller, further out, and answers each of its strokes about two seconds later.
     // Both sway only as far as the open air between the arch and the outermost ring allows, and trail their arms in the sea.
-    [-.167, -.092].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .9; j.az0 = a + (tall ? .23 : 0) + [.004, .007][i] * sin(t * TAU / 290 + o) + .0045 * sin(t * TAU / 37 - o); j.y0 = [86, 69][i] * (1 + .035 * sin(t * TAU / 210 - o)); j.rate = .118; j.ph0 = 6.06 - .26 * i; j.bob = [.26, .24][i]; });
+    [-.167, -.092].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .9; j.az0 = a + (tall ? .23 : 0) + [.004, .007][i] * sin(t * TAU / 290 + o) + .0045 * sin(t * TAU / 37 - o); j.y0 = [86, 69][i] * (1 + .035 * sin(t * TAU / 210 - o)); j.rate = .118; j.ph0 = 6.06 - .26 * i; j.bob = [.26, .24][i]; j.swayA = [8.67, .67][i]; });
     // Once a night the hero drifts far out over the sea, always whole in the frame, and comes home. The filter absorbs any scrubbing.
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.06 : .03 - .10 * q3), away * 420, 0], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
@@ -443,7 +446,7 @@ class World {
       const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
       const lean = j === hero ? (tall ? .18 : -.26) : 0, lk = lean ? .4 : 1;
       j.tilt = [lean + lk * lx(t) + (j === hero ? Math.max(-.3, Math.min(.3, this.heroLean)) : 0), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
-      if (j.bob) j.tilt[0] += .10 * sin(t * TAU / 37 + j.seed * 9 + 1.2); // they lean into their sway
+      if (j.bob) j.tilt[0] += .10 * sin(t * TAU / 37 + j.swayA); // they lean into their sway
       if (j.sp === 2) { j.tilt[0] += .26 * sin(j.az); j.tilt[1] -= .26 * Math.cos(j.az); } // the flat ones lean their crown away from us, so the disc opens and never closes to a line
       const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
       if (j.wave > 4.6) j.wave = 9;
@@ -461,7 +464,7 @@ class World {
     {   // The passer follows a level line behind the arch while it is morning on the other side.
       const j = this.medusae[this.medusae.length - 1], g = World.MONUMENTS[0].pos, w = World.NIGHT.portalDawn, lock = this.evLock && this.evLock.portalDawn, s = lock !== undefined ? .5 : Math.min(1, Math.max(0, (this.phase - w[0]) / (w[3] - w[0])));
       const gd = Math.hypot(g[0], g[2]), ga = Math.atan2(g[0], -g[2]), half = 121 / gd; j.dist = gd * 1.32; j.az = ga + half * 2.6 * (s - .5);
-      j.vis = Math.min(1, this.nightEv("portalDawn") * 2) * Math.min(1, 5 * s, 5 * (1 - s)); j.pos = [sin(j.az) * j.dist, 74 + 10 * sin(s * 5) + 1.5 * sin(t * TAU / 11), -Math.cos(j.az) * j.dist];
+      j.vis = Math.min(1, this.nightEv("portalDawn") * 2) * Math.min(1, 5 * s, 5 * (1 - s)); j.pos = [sin(j.az) * j.dist, 74 + 10 * sin(s * 5) + 1.5 * sin(t * TAU / 11), -Math.cos(j.az) * j.dist]; j.tilt[0] += .35 * Math.cos(j.az); j.tilt[1] += .35 * sin(j.az); // and leans into its way
     }
     this.levStep(dt);
   }
