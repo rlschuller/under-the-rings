@@ -357,14 +357,16 @@ vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
  c+=uSunCol*uSunVis*(pow(max(s,0.),60.)*.035+pow(max(s,0.),420.)*.12+pow(max(s,0.),3200.)*.6);return c;}
 // One star per cell of a cube map; pw sets how rare the bright ones are.
 vec3 turn(vec3 v,vec3 p,vec2 a){return v*a.x+cross(p,v)*a.y+p*dot(p,v)*(1.-a.x);}
-vec3 stars(vec3 d,float n,float dens,float k,float pw){vec3 a=abs(d);int f=a.x>a.y&&a.x>a.z?0:a.y>a.z?1:2;vec2 p=(f==0?d.yz/a.x:f==1?d.zx/a.y:d.xy/a.z)*n,ip=floor(p);
- int sd=int(n)*8+f*2+(d[f]>0.?1:0);vec3 h=h3(ivec3(ivec2(ip),sd));if(h.x>dens)return vec3(0);k*=smoothstep(0.,.3,1.-h.x/dens); // a star fades in and out as the density around it drifts, never pops
-
- vec3 q=h3(ivec3(ivec2(ip),sd+4001));vec2 g=(ip+.5+(q.yz-.5)*.66)/n;vec3 s=normalize(f==0?vec3(sign(d.x),g):f==1?vec3(g.y,sign(d.y),g.x):vec3(g,sign(d.z)));
- float px=max(uPx,.0006);vec3 e=d-s;float r2=dot(e,e)/(px*px);if(r2>60.)return vec3(0);
- float m=pow(q.x,pw)*10.+.16,big=smoothstep(.8,4.,m),tw=1.+(.05+.15*big)*sin(uTime*(.32+.38*h.z)+h.y*90.); // each bright one breathes in its own time, 9 to 20 seconds
- vec2 cl=min(p-ip,1.-p+ip);k*=smoothstep(0.,.35*px*n,min(cl.x,cl.y));float w=mix(.52,.36,big);                        // soft at its cell's edge, and wide enough to glide from pixel to pixel
- vec3 c=mix(vec3(1.,.80,.66),vec3(.76,.87,1.),smoothstep(.15,.8,h.z));return c*m*k*tw*.60*(exp(-r2*w)*w*1.9+.03*smoothstep(2.,8.,m)*exp(-r2*.12));}
+// Its light falls off as a point's does: a small round core, and only the bright ones grow a soft halo.
+vec3 star(vec3 d,vec2 id,int f,int sd,float n,float dens,float pw,float jit,float px){vec3 h=h3(ivec3(ivec2(id),sd));if(h.x>dens)return vec3(0);
+ vec3 q=h3(ivec3(ivec2(id),sd+4001));vec2 g=(id+.5+(q.yz-.5)*jit)/n;if(max(abs(g.x),abs(g.y))>.996)return vec3(0);    // none across the seams of the cube
+ vec3 e=d-normalize(f==0?vec3(sign(d.x),g):f==1?vec3(g.y,sign(d.y),g.x):vec3(g,sign(d.z)));float r2=dot(e,e)/(px*px);if(r2>40.)return vec3(0);
+ float m=pow(q.x,pw)*10.+.16,big=smoothstep(.8,4.,m),w=mix(.95,.72,big),tw=1.+(.05+.15*big)*sin(uTime*(.32+.38*h.z)+h.y*90.); // each bright one breathes in its own time, 9 to 20 seconds
+ return mix(vec3(1.,.80,.66),vec3(.76,.87,1.),smoothstep(.15,.8,h.z))*(m*tw*smoothstep(0.,.3,1.-h.x/dens)*(exp(-r2*w)*w*1.25+.030*big*exp(-r2*.16)));} // fades in and out as the density around it drifts, never pops
+// wide: a star may lie anywhere in its cell, so that crowded ones show no rows or columns; hence the look into the three nearest neighbours.
+vec3 stars(vec3 d,float n,float dens,float k,float pw,bool wide){vec3 a=abs(d);int f=a.x>a.y&&a.x>a.z?0:a.y>a.z?1:2;vec2 p=(f==0?d.yz/a.x:f==1?d.zx/a.y:d.xy/a.z)*n,ip=floor(p),c=p-ip,o=vec2(c.x<.5?-1.:1.,c.y<.5?-1.:1.);
+ int sd=int(n)*8+f*2+(d[f]>0.?1:0);float px=max(uPx,.0006);if(!wide){c=min(c,1.-c);return star(d,ip,f,sd,n,dens,pw,.70,px)*k*smoothstep(0.,.35*px*n,min(c.x,c.y));}
+ return k*(star(d,ip,f,sd,n,dens,pw,1.,px)+star(d,ip+vec2(o.x,0.),f,sd,n,dens,pw,1.,px)+star(d,ip+vec2(0.,o.y),f,sd,n,dens,pw,1.,px)+star(d,ip+o,f,sd,n,dens,pw,1.,px));}
 // A far spiral galaxy, tipped well over. The arms are a density wave turning as one; the stars run through them on their own rigid annuli, so nothing winds up.
 vec3 galaxy(vec3 d,vec3 c,float R,float inc,float pa,float seed,float detail){vec3 e=d-c;float ee=dot(e,e)/(R*R);if(ee>9.)return vec3(0);vec3 X=normalize(cross(vec3(.13,.9,.41),c)),Y=cross(c,X);X=X*cos(pa)+Y*sin(pa);Y=cross(c,X);
  vec2 v=vec2(dot(e,X),dot(e,Y))/R,q=vec2(v.x,v.y/inc);float r=length(q),hr=length(v*vec2(1.,1./(inc*.45+.55)));
@@ -490,7 +492,7 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
   #define NEB(v) textureLod(uNeb,vec2(atan(v.x,-v.z)/6.2831853,asin(clamp(v.y,-1.,1.))/3.1415927+.5),0.)
   float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0016))).x;vec3 hide=exp(-du*vec3(2.55,2.6,2.65));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.35,1.22,1.),uNt.y);
   if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.)*hide.r*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
-   st=(stars(turn(s,uStP,uStA.xy),20.,.05+.07*k,.55,16.)+stars(turn(s,uStP,uStA.zw),57.,.010+.12*k,.17,9.)+stars(turn(s,uStP,uStB),141.,.30*k*k,.085,4.))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);}
+   st=(stars(turn(s,uStP,uStA.xy),20.,.05+.07*k,.55,16.,false)+stars(turn(s,uStP,uStA.zw),57.,.010+.12*k,.17,9.,false)+stars(turn(s,uStP,uStB),141.,.30*k*k,.085,4.,true))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);}
   far+=galaxy(s,vec3(.4422,.4176,-.7938),.074,.36,.95,.13,detail)*.52*mix(vec3(1),hide,.30)+galaxy(s,vec3(.5723,.5312,.6248),.034,.24,2.1,.57,detail)*.22;far*=dark*dark*ext;}
  float off=acos(clamp(dot(d,uPl),-1.,1.))-PA;vec3 X=normalize(cross(vec3(0,1,0),uPl)),Y=cross(uPl,X);
  float open=uSunVis,ec=uEcl;
