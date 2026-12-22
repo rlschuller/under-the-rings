@@ -227,38 +227,69 @@ void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos
   if(i==0)o1=k;else if(i==1){vec4 d=abs(k-o1);if(max(d.x,max(d.y,d.z))<.12*(o1.x+o1.y+o1.z)/3.+.0015&&d.a<.01)break;}}
  o/=max(ns,1.);o+=veil(p0,r)*(1.-o.a);{vec4 f=mist(p0,r);o=f+o*(1.-f.a);}if(o.a<.002)discard;gl_FragDepth=w>.45*ns?zAt(ro+rd*(zs/max(w,1e-3))):FARZ;}`;
 
-// A flight of worn steps climbing out of the sea to a slender arch of light with nothing behind it.
-SH.stair = RELIC(3800, `const float MOT=1.;const vec3 HB=vec3(150.,232.,24.);const float TR=9.,RS=6.;const vec2 DR=vec2(124.,168.);
-float arch(vec2 zy){return zy.y<44.?abs(zy.x):length(vec2(zy.x,zy.y-44.));}// distance from the axis of the threshold: straight jambs under a round head
-// broken stone: a tilted plane, stepped into facets and teeth
-float torn(vec2 q,float s){return q.x*.8*s+5.*abs(fract(q.x*.083+q.y*.05+s*.3)-.5)*2.+2.2*abs(fract(q.y*.13-q.x*.04+.2)-.5)*2.;}
-float map(vec3 p){float k=clamp(floor((p.x+134.)/TR),0.,26.),D=1e9;for(float i=-1.;i<=1.;i++){float s=clamp(k+i,0.,26.),h=h1(s+2.),g=h1(s+31.);
-  vec3 q=p-vec3(-134.+(s+.5)*TR,(s+1.)*RS-9.-h*.5,(g-.5)*1.6);float d=box(q,vec3(TR*.5+.1,9.,14.6+h*1.2),.35);
-  vec2 c=vec2(q.x+TR*.5,9.-q.y);d=max(d,(3.2+3.*g-(c.x+c.y)-(abs(q.z)-9.)*.0)*.7*step(.80,h)-step(h,.80)*9.);D=min(D,d);}
- D=min(D,box(p-vec3(DR.x-3.,DR.y-4.,0.),vec3(20.,4.,18.),.5));D=min(D,box(p-vec3(DR.x-3.,DR.y-10.,0.),vec3(16.,4.,14.),.5));
- vec3 q=p-vec3(DR.x,DR.y,0.);float a=arch(q.zy),door=max(max(abs(a-9.8)-1.5-.5*smoothstep(6.,0.,q.y),abs(q.x)-2.3),-q.y);D=min(D,door);
- for(int i=0;i<3;i++){float x=-46.+float(i)*66.,h=(x+134.)/TR*RS-13.;vec3 c=p-vec3(x,0.,0.);float hh=smoothstep(h-16.,h,p.y),w=6.2-1.0*smoothstep(0.,h,p.y)+3.4*hh*hh;
-  float col=max(box(c,vec3(w,400.,w+2.5),.8),p.y-h);
-  if(i==1)col=max(col,5.5-dot(vec2(c.x-w,abs(c.y-54.)*.45),vec2(-1.,1.))*.9-torn(c.zy,.2)*.3);
-  if(i==2){float up=(h-26.)-p.y-torn(c.xz,1.),dn=p.y-46.-torn(c.zx,-1.2);col=max(col,min(up,dn));}
-  D=min(D,col*.8);}
- // what fell, lying in the shallows beside its stump
- vec3 f=p-vec3(66.,1.5,7.);f.xy=r2(.30)*f.xy;f.xz=r2(.5)*f.xz;D=min(D,max(box(f,vec3(12.,5.4,6.),.8),abs(f.x)-9.-torn(f.yz,.4)*.5)*.8);
- f=p-vec3(112.,.5,-3.);f.xy=r2(-.5)*f.xy;D=min(D,max(box(f,vec3(7.,5.,6.),.8),f.x-3.-torn(f.zy,.8)*.5)*.8);
- return D;}
-float detail(vec3 p){float b=n3(p,.028,gPx);return n3(p,.007,gPx)*1.2+max(b+.02,0.)*1.5+n3(p,.10,gPx)*.4;}
-vec3 skin(vec3 p,vec3 n,vec3 al){return al*(1.+.55*smoothstep(.55,.9,n.y));}// treads are worn pale
-vec3 extra(vec3 p,vec3 n,vec3 al,float dk,vec3 r){vec3 q=p-vec3(DR.x,DR.y+22.,0.);float l=dot(q,q),pu=(.7+.3*uBreath+.6*uPulse);
- vec3 c=al*vec3(1.,.66,.40)*(.25+1.9*dk)*900./(900.+l*2.4)*max(dot(n,-q/sqrt(l+1.))*.7+.3,0.)*pu;
- // each nosing catches a line of light: sky by day, the threshold's own gold after dark, dying away down the flight
- float s=floor((p.x+134.)/TR),top=(s+1.)*RS-h1(s+2.)*.5-p.y,f=max(gPx*.7,.35),e=smoothstep(.9+f,.9-f,abs(top-.5))*step(p.x,DR.x-22.)*step(0.,s)*min(1.,1.3/f);
- return c+e*(uHor*.22*(1.-dk)*max(uSunVis,.3)+(vec3(.62,.38,.20)*exp((p.x-DR.x)/75.)*.42*pu+vec3(.05,.10,.12)*.35)*dk);}
+// A flight of worn steps on an arcade of tapering piers, sweeping up out of the sea to a slender arch of light with nothing behind it.
+// Drawn unrolled: s runs along the flight (0 at the water, 350 at the threshold), z across it. In plan it is one arc of a wide circle that turns
+// away from us, it steepens as it climbs and narrows as it goes, so it looks taller and further than it is.
+// One bay has fallen and its steps hold their places in the air, like the loose stones of the ring; the mirror remembers it whole too.
+SH.stair = RELIC(3800, `const float MOT=1.;const vec3 HB=vec3(192.,250.,37.);uniform float uWhole;
+const float stR=460.,stC=-441.7,stT=6.46,stTOP=165.,stDS=350.;// plan radius, its centre, tread, landing height, the threshold's place along the flight
+const vec3 stDP=vec3(170.2,165.,-14.3),stDN=vec3(.9290,0.,-.3700),stDZ=vec3(.3700,0.,.9290);// threshold: foot, way through, across
+vec3 stU(vec3 p){vec2 a=vec2(p.x,p.z-stC);return vec3(stR*atan(a.x,a.y)+176.,p.y,length(a)-stR);}
+float stY(float s){return s*(.34+.00045*s);}
+float stW(float s){return 16.5-.0235*clamp(s,0.,336.);}
+float stHeal(){return uFlip<0.?smoothstep(0.,1.,uWhole):0.;}
+float stArch(vec2 q){return (q.y<58.?abs(q.x):length(vec2(q.x,q.y-58.)))+clamp(q.y,0.,58.)*.036-.6;}// distance from the axis of the threshold: jambs leaning in to a round head
+float stTeeth(vec2 q){return 3.2*abs(fract(q.x*.071+q.y*.043)-.5)+2.2*abs(fract(q.y*.127-q.x*.05+.2)-.5);}
+// how far inside the fallen bay (positive) a point is; the two broken ends lean toward each other as they rise
+float stGap(vec3 q){float t=stTeeth(q.yz);float y=q.y;return min(q.x-max(184.+(y-76.)*.32+t*1.3,179.5),min(240.-(y-106.)*.42-t*1.4,249.)-q.x)-44.*stHeal();}
+float stNear=0.;// the last distance map() gave: the grain is only worth its texture reads close to the surface
+float map(vec3 p){vec3 q=stU(p);float s=q.x,y=q.y,z=abs(q.z),sc=clamp(s,-12.,336.),L=stY(sc),w=stW(s),D=1e9;
+ // well clear of the flight and of the threshold a bound is enough; so it is for the treads when far below them
+ float up=y-L,far=max((up-7.)*.8,z-w-2.),df=max(max(abs(s-350.)-16.,z-17.),stTOP-6.-y);stNear=min(far,df);if(stNear>9.)return stNear;
+ if(up<-14.)D=(-up-7.)*.8;else{// the tread we are at and the nearer neighbour; the bound stands in for the others
+ D=max((abs(up)-5.)*.85,2.6);
+ float k=clamp(floor(sc/stT),-1.,51.);float nb=s/stT-k<.5?-1.:1.;for(int j=0;j<2;j++){float jj=clamp(k+nb*float(j),-2.,51.),h=h1(jj+9.),m=(jj+.5)*stT;vec3 c=vec3(s-m,y-stY(m)-(h-.5)*.7,q.z-(h1(jj+40.)-.5)*1.1);
+  float fl=smoothstep(185.,190.,m)*smoothstep(244.,239.,m)*(1.-stHeal()),lost=fl*mod(jj,2.);// the ones that float, and every other one gone
+  if(lost>.98)continue;
+  if(fl>0.){float a=jj*2.4;c-=vec3(0.,1.2*sin(uTime*.11+a)+1.4,1.6*sin(uTime*.07+a*1.7))*fl;c.xy=r2(.05*sin(uTime*.083+a)*fl)*c.xy;}
+  c.y+=1.1*(1.-min(1.,z*z/(w*w)))+.4;float d=box(c,vec3(stT*.5+.55-.5*fl,1.25,(w+.9-h*.8)*(1.-.22*fl))*(1.-lost),.25);D=min(D,d);}}
+ // the wall under them, opened by rampant arches between piers at 40n+6nn
+ float n=floor((sqrt(1600.+24.*max(s,0.))-40.)/12.),a=40.*n+6.*n*n,H0=23.+6.*n,u=s-a-H0,pw=2.5+2.7*exp(-max(y,0.)/42.)+1.3*smoothstep(9.,6.,y),im=.9*smoothstep(1.9,1.2,abs(y-(stY(min(a+(u>0.?H0*2.:0.),336.))-H0-1.))),H=H0-pw-im,A=H*.98;
+ float v=y-(L-6.8-A),op=H-(v>0.?length(vec2(u,v)):abs(u)),bz=mix(w*.34+3.*exp(-max(y,0.)/40.)+1.3*smoothstep(9.,6.,y)+im,w-1.,smoothstep(-.25*A,.85*A,v));
+ float b=max(max((y-L+2.4)*.86,op*.84),max(z-bz,max(s-361.,-14.-s)));
+ float g=stGap(q);if(s>150.&&s<262.)b=max(b,g*.75);D=min(D,b);
+ // landing and threshold
+ vec3 c=vec3(s-348.,y-stTOP,q.z);D=min(D,box(c+vec3(0.,1.6,0.),vec3(14.,1.6,15.5),.4));D=min(D,box(c+vec3(0.,4.6,0.),vec3(12.6,1.6,13.4),.4));
+ c.x-=2.;float ar=stArch(c.zy);D=min(D,max(max(abs(ar-11.)-2.3-.7*smoothstep(4.6,4.,c.y)-.55*smoothstep(1.6,1.2,abs(c.y-57.)),abs(c.x)-2.8+.9*smoothstep(11.8,12.2,ar)),-c.y));
+ stNear=D;return D;}
+float detail(vec3 p){if(uFlip<0.||stNear>2.2)return 0.;float d=n3(p,.009,gPx)*.5+max(n3(p,.034,gPx)-.04,0.)*mix(1.,.45,smoothstep(150.,170.,p.y));if(gPx<.255)d+=n3(p,.11,gPx)*.22;return d;}
+// pale worn treads; two channels follow the flight like those of the ring, and over each pier stands the moon, fuller the higher you climb
+vec3 skin(vec3 p,vec3 n,vec3 al){vec3 q=stU(p);float s=q.x,L=stY(clamp(s,0.,336.)),f=max(gPx*.8,.15);al*=1.+.55*smoothstep(.55,.9,n.y);
+ float side=smoothstep(.5,.8,abs(dot(n,normalize(vec3(p.x,0.,p.z-stC)))));
+ float m=floor((sqrt(1600.+24.*max(s,0.))-40.)/12.+.5),a=40.*m+6.*m*m;vec2 e=vec2(s-a,q.y-(stY(min(a,336.))-14.));float R=3.9,d=length(e)-R,c=length(e-vec2(-(m-1.)*2.6,0.))-R*1.05;
+ float moon=m<1.5?0.:m>4.5?smoothstep(f,-f,d):smoothstep(f,-f,max(d,-c));
+ float ch=smoothstep(.35+f,max(.35-f,-.1),abs(q.y-L+5.))*min(1.,.6/f);
+ return al*(1.-.55*ch*side)+al*moon*side*1.3;}
+vec3 extra(vec3 p,vec3 n,vec3 al,float dk,vec3 r){vec3 q=stU(p),d=stDP+vec3(0.,26.,0.)-p;float l=dot(d,d),pu=.8+.2*uBreath+.3*uPulse,s=q.x;
+ // the threshold's own light on the stone around it
+ vec3 c=al*vec3(1.,.64,.37)*(1.1+2.0*dk)*1100./(700.+l)*(pow(max(dot(n,d/sqrt(l+1.)),0.),1.5)+.10*smoothstep(168.,160.,q.y))*pu;
+ // and running down the flight: every nosing keeps a line of it, sky by day, gold after dark
+ float j=floor(clamp(s,0.,335.)/stT),top=stY((j+.5)*stT)-q.y,f=max(gPx*.7,.4),e=smoothstep(1.+f,1.-f,abs(top-.6))*step(s,337.)*min(1.,1.3/f),run=exp((s-336.)/62.);
+ // it finds the edges of the tall piers from above; the aurora keeps the rest from going out
+ float fr=pow(1.-clamp(dot(n,-r),0.,1.),3.);c+=(vec3(1.,.60,.34)*fr*.16*pu*exp((s-348.)/40.)*exp((min(q.y,165.)-165.)/60.)*step(q.y,166.)+al*vec3(.10,.28,.30)*(.6+.4*n.y)*.7)*dk;
+ return c+al*vec3(1.,.62,.36)*run*(.35+1.25*dk)*pu*smoothstep(4.,0.,top)*step(q.y,stTOP+.5)+e*(uHor*.16*(1.-dk)*max(uSunVis,.3)+(vec3(.80,.48,.25)*run*.6*pu+vec3(.05,.10,.12)*.25)*dk);}
 // the threshold: a thin sheet of light, brightest along its axis and where it meets the floor
-vec4 veil(vec3 p0,vec3 r){float rx=abs(r.x)<1e-4?1e-4:r.x,t=(DR.x-p0.x)/rx;if(t<0.)return vec4(0);vec3 q=p0+r*t;q.y-=DR.y;float a=arch(q.zy);if(a>9.||q.y<-1.)return vec4(0);
- float dk=clamp(uNight+uEcl*.65,0.,1.),m=smoothstep(8.8,7.4,a)*smoothstep(-.5,.5,q.y),th=texture(uN3,vec3(q.zy*.012,uTime*.003)).x;
- float ax=exp(-pow(q.z/3.2,2.)),lo=exp(-max(q.y,0.)/16.);vec3 c=mix(vec3(.50,.30,.17),vec3(1.,.80,.55),clamp(ax*.7+lo*.5,0.,1.));
- float g=(.30+.75*ax+.45*lo)*(1.+.25*th)*(.85+.15*uBreath+.3*uPulse);return vec4(c*g*m*(.16+.62*dk),m*(.22+.55*dk));}
-vec4 mist(vec3 p0,vec3 r){return vec4(0);}
+vec4 veil(vec3 p0,vec3 r){float k=dot(r,stDN),t=dot(stDP-p0,stDN)/(abs(k)<1e-4?1e-4:k);if(t<0.)return vec4(0);vec3 h=p0+r*t-stDP;vec2 q=vec2(dot(h,stDZ),h.y);float a=stArch(q);if(a>9.6||q.y<-1.)return vec4(0);
+ float dk=clamp(uNight+uEcl*.65,0.,1.),m=smoothstep(9.5,8.3,a)*smoothstep(-.5,.5,q.y),th=texture(uN3,vec3(q*.012,uTime*.003)).x;
+ float ax=exp(-q.x*q.x/34.),lo=exp(-max(q.y,0.)/24.);vec3 c=mix(vec3(.66,.36,.24),vec3(1.,.82,.58),clamp(ax*.35+lo*.8,0.,1.));
+ float g=(.22+.38*ax+.95*lo)*(1.+.25*th)*(.88+.12*uBreath+.2*uPulse);return vec4(c*mix(vec3(1.28,.98,.70),vec3(1),dk)*g*m*(.50+.40*dk),m*(.44+.35*dk));}
+// in front: light hanging in the air over the upper steps, and a breath of mist on the water round the piers
+vec4 mist(vec3 p0,vec3 r){float dk=clamp(uNight+uEcl*.65,0.,1.);vec3 g=vec3(0);
+ vec3 A=stDP+vec3(0.,16.,0.),d=vec3(-62.,-40.,14.),w=A-p0;float b=dot(r,d),dd=dot(d,d),e=dot(w,r),k=clamp((b*e-dot(w,d))/max(dd-b*b,1.),0.,1.);
+ vec3 c=A+d*k-p0;c-=r*dot(c,r);float R=mix(13.,7.,k);g=vec3(1.,.60,.33)*exp(-dot(c,c)/(R*R))*(1.-k)*(1.-k)*.10*(.12+dk)*(.85+.15*uBreath+.25*uPulse);
+ float rz=abs(r.z)<1e-4?1e-4:r.z,t=(20.-p0.z)/rz;if(t<0.)return vec4(g,0.);vec3 q=p0+r*t;float n=textureLod(uN2,vec2(q.x*.0016+uTime*.0011,q.y*.006-uTime*.0004),1.5).g;
+ float a=exp(-max(q.y,0.)/(4.+16.*smoothstep(.35,.7,n)))*smoothstep(HB.x,HB.x*.55,abs(q.x))*smoothstep(90.,40.,q.y)*.5;
+ return vec4(g+(mix(uHor,uAmb,.5)+vec3(.012,.026,.032)*uNight)*a,a);}
 `);
 
 // Someone vast, asleep on their back in the shallows, drawn from one explicit human profile (there is only one place to see it from).
