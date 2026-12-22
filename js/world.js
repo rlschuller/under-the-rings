@@ -21,7 +21,7 @@ class World {
       giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
-      gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
+      gate: P("gate", SH.ray, SH.gate), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
@@ -50,8 +50,16 @@ class World {
     const f3 = gl.createFramebuffer(), p3 = P("noise3", SH.full, SH.noise3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f3); gl.viewport(0, 0, S, S);
     for (let z = 0; z < S; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, n3, 0, z); GLX.use(p3, { uZ: (z + .5) / S }); GLX.tri(); }
-    gl.deleteFramebuffer(f3);
     this.n3 = { tex: n3 };
+    { // its value alone, for the stone shaders, which read it dozens of times a pixel
+      const t = gl.createTexture(), p = P("noise3x", SH.full, "out vec4 o;uniform sampler3D uN3;uniform int uL;void main(){o=texelFetch(uN3,ivec3(gl_FragCoord.xy,uL),0);}");
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, t); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R16F, S, S, S);
+      for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, R);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      for (let z = 0; z < S; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, z); GLX.use(p, { uN3: this.n3, uL: z }); GLX.tri(); }
+      gl.deleteProgram(p.p); this.n3x = { tex: t };
+    }
+    gl.deleteFramebuffer(f3);
     this.neb = bake(SH.full, SH.nebula, GLX.tex(3072, 1536, { wrapS: R }), { uN3: this.n3 });
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
@@ -62,17 +70,34 @@ class World {
     this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
     this.buildOcean();
     // Index buffers for the ocean fan and the creature bells
-    this.gridO = this.grid(360, 300); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
+    this.gridO = this.grid(360, 300, 30, 15); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
     this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(260, 72);
     this.lanM = [this.lanternMesh(14, 30, 48, 10, 4, 6, 44), this.lanternMesh(22, 50, 80, 16, 6, 10, 90), this.lanternMesh(28, 64, 128, 26, 6, 12, 110)];
   }
-  grid(nx, ny) {
+  // bx, by: the cells are listed block by block, so that a part of the grid can be drawn (see drawSeaGrid)
+  grid(nx, ny, bx = nx, by = ny) {
     const gl = this.gl, a = new Uint32Array(nx * ny * 6); let k = 0;
-    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    for (let y0 = 0; y0 < ny; y0 += by) for (let x0 = 0; x0 < nx; x0 += bx) for (let y = y0; y < y0 + by; y++) for (let x = x0; x < x0 + bx; x++) {
       const i = y * (nx + 1) + x; a.set([i, i + 1, i + nx + 1, i + 1, i + nx + 2, i + nx + 1], k); k += 6;
     }
     const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW);
-    return { b, n: a.length, dim: [nx, ny] };
+    return { b, n: a.length, dim: [nx, ny], block: [bx, by] };
+  }
+  // The sea's fan reaches past every edge of the picture; only its blocks that can touch the picture are drawn. A block counts as outside when all of it,
+  // moved as far as the waves ever move it (their clock repeats after 900 s: at most .87 m sideways, 1.01 up, .95 down; a touch adds up to .5 near us, the
+  // returning swell uHush.z), lies beyond one side of the view. The radii are those of SH.oceanV.
+  drawSeaGrid(g, fan, vp, pos, env) {
+    const gl = this.gl, [nx, ny] = g.dim, [bx, by] = g.block, n = nx / bx, touch = this.awake[0] * .6, up = 1.15 + touch + 1.1 * env.uHush[2], down = -1.1 - touch - .4 * env.uHush[2], side = 1.1;
+    const rad = i => .35 * 40000 ** (i / ny), sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [0, 1, 2, 3].map(c => vp[c * 4 + 3] + x * vp[c * 4] + y * vp[c * 4 + 1]));
+    const past = (x0, r0, r1) => {      // the sector lies inside the hull of its inner corners and of its outer ones pushed out by the arc
+      const a0 = fan[0] + (x0 / n * 2 - 1) * fan[1], a1 = fan[0] + ((x0 + 1) / n * 2 - 1) * fan[1], R = r1 / Math.cos((a1 - a0) / 2), P = [[a0, r0], [a1, r0], [a0, R], [a1, R]].map(([a, r]) => [pos[0] + Math.sin(a) * r, pos[2] - Math.cos(a) * r]);
+      return sides.some(s => { const h = Math.max(s[1] * up, s[1] * down) + side * Math.hypot(s[0], s[2]) + s[3]; return P.every(p => s[0] * p[0] + s[2] * p[1] + h < 0); });
+    };
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b);
+    for (let y = 0; y < ny / by; y++) {
+      const r0 = rad(y * by), r1 = rad((y + 1) * by); let a = 0, b = n; while (a < b && past(a, r0, r1)) a++; while (b > a && past(b - 1, r0, r1)) b--;
+      if (b > a) gl.drawElements(gl.TRIANGLES, (b - a) * bx * by * 6, gl.UNSIGNED_INT, (y * n + a) * bx * by * 24);
+    }
   }
   drawGrid(g) { const gl = this.gl; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); }
 
@@ -113,8 +138,10 @@ class World {
         out: GLX.target([0, 1].map(() => GLX.tex(N, N, { mips: true, wrap: gl.REPEAT, aniso: 12 }))),
       };
     });
+    // the mesh reads its displacement no coarser than level 3.6 (SH.oceanV: each cascade has faded out by then)
+    for (const c of this.cas) { gl.bindTexture(gl.TEXTURE_2D, c.out.texs[0].tex); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4); }
     this.h0 = GLX.tex(N * 3, N, { fmt: gl.RGBA32F, nearest: true, data: sheet });
-    this.pp = [0, 1].map(() => GLX.target([0, 1].map(() => GLX.tex(N * 3, N, { fmt: gl.RGBA32F, nearest: true }))));
+    this.pp = [0, 1].map(() => GLX.target([0, 1].map(() => GLX.tex(N * 3, N, { nearest: true }))));
     this.fftN = N;
     this.buildLiving();
   }
@@ -128,7 +155,7 @@ class World {
     this.rd = [0, 1].map(() => GLX.target(GLX.tex(D, D, { fmt: gl.RG32F, nearest: true })));
     this.rdOut = GLX.target(GLX.tex(D, D, { fmt: gl.RG16F, mips: true, wrap: R, aniso: 8 }));
     const p = GLX.program("reactSeed", SH.full, SH.reactSeed); GLX.bind(this.rd[0]); GLX.use(p, { uN2: this.n2 }); GLX.tri(); gl.deleteProgram(p.p);
-    this.drops = []; this.far = Array.from({ length: 4 }, () => [0, 0, 99, 0]); this.farNext = 0; this.rdClock = 0; this.rdAcc = 0; this.ripQuiet = 99; this.deep = { t: -70, side: 1, yaw: 0 };
+    this.drops = []; this.far = Array.from({ length: 4 }, () => [0, 0, 99, 0]); this.farNext = 0; this.rdClock = 0; this.rdAcc = 0; this.ripQuiet = 150; this.deep = { t: -70, side: 1, yaw: 0 };
     this.simLiving(0, 900);   // grow the first pattern before anyone sees it
   }
   // Disturb the water: a soft push that the wave patch turns into dispersing rings.
@@ -320,7 +347,14 @@ class World {
   }
   renderPano(env) {
     GLX.bind(this.panoT); GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); GLX.mips(this.panoT.texs[0]);
-    GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 }); GLX.tri();
+    GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 });
+    // Only the sea reads this one, so it is drawn (every frame) for the directions that water in view can reflect: the view itself and what waves of slope .3 add.
+    // Looking further down, or with rings on the water: all round.
+    const gl = this.gl, c = this.cam, [tx, ty] = c.tan, w = this.panoB.w, h = this.panoB.h, low = Math.atan(ty) - c.pitch + .02, t = .6 * (Math.sin(low) + .3), fwd = Math.cos(low) - t * .3;
+    const half = low > .5 || this.awake[0] ? 9 : Math.atan2(tx, Math.cos(c.pitch) - ty * Math.abs(Math.sin(c.pitch))) + Math.atan(t / fwd) + .1;
+    if (half > 3) return GLX.tri();
+    const x = Math.floor(((c.yaw - half) / 6.2831853 + .5) * w) - 2, n = Math.ceil(half / 3.1415927 * w) + 4, x0 = ((x % w) + w) % w;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, 0, n, h); GLX.tri(); if (x0 + n > w) { gl.scissor(0, 0, x0 + n - w, h); GLX.tri(); } gl.disable(gl.SCISSOR_TEST);
   }
   // The cheapest build of the sea that gives the same picture right now (see oceanF).
   seaProgram(e) {
@@ -577,22 +611,40 @@ class World {
   }
 
   // Stone monuments: one premultiplied layer each, culled and scissored to their projected bounds.
+  // The part of a w x h picture that monument s can touch: x, y, width, height, or nothing.
+  bounds(s, m, flip, w, h) {
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const c = Math.cos(s.yaw), n = Math.sin(s.yaw), P = [], put = (X, Y, W) => { x0 = Math.min(x0, X / W); x1 = Math.max(x1, X / W); y0 = Math.min(y0, Y / W); y1 = Math.max(y1, Y / W); };
+    for (let i = 0; i < 8; i++) {
+      const a = i & 1 ? s.half[0] : -s.half[0], b = i & 2 ? s.top : -4, d = i & 4 ? s.half[1] : -s.half[1];
+      const X = s.pos[0] + c * a + n * d, Y = b * flip, Z = s.pos[2] - n * a + c * d, W = m[3] * X + m[7] * Y + m[11] * Z + m[15];
+      const q = P[i] = [m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], W]; if (W >= 1) put(...q);
+    }
+    // Edges that pass the viewer are cut where they leave the view, so something behind or beside us costs nothing.
+    for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) { const p = P[i], q = P[i | b]; if (p[2] < 1 !== q[2] < 1) { const t = (1 - p[2]) / (q[2] - p[2]); put(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 1); } }
+    x0 = Math.max(-1, x0); y0 = Math.max(-1, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1); if (x1 <= x0 || y1 <= y0) return null;
+    const X0 = Math.floor((x0 * .5 + .5) * w), Y0 = Math.floor((y0 * .5 + .5) * h);
+    return [X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1];
+  }
+  gateEnv(flip) { const s = World.MONUMENTS[0]; return { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco, ...GATE.env(this.time, flip < 0 ? this.whole : 0) }; }
+  // First half of the ring for the picture itself (see GATE_SRC): two samples a pixel, kept aside until monuments() lays them into the scene.
+  arch(env) {
+    const gl = this.gl, { gateA } = this.pr, B = this.archBox = this.eco || !gateA ? null : this.bounds(World.MONUMENTS[0], env.uVP, 1, this.w, this.h); if (!B) return;
+    B[2] += B[0] & 1; B[3] += B[1] & 1; B[0] &= ~1; B[1] &= ~1; B[2] = Math.min(this.w - B[0], B[2]) + 1 & ~1; B[3] = Math.min(this.h - B[1], B[3]) + 1 & ~1; // whole 2x2 blocks
+    let T = this.archT; if (!T || T.w < B[2] || T.h < B[3]) { const w = Math.max(T ? T.w : 0, B[2] + 63 & ~63), h = Math.max(T ? T.h : 0, B[3] + 63 & ~63); GLX.free(T); T = this.archT = GLX.target([GLX.tex(w, h, { nearest: true }), GLX.tex(w, h, { fmt: gl.RGBA32F, nearest: true })]); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.f); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, B[2], B[3]);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [-1, 0, 0, 0]);
+    gl.viewport(-B[0], -B[1], this.w, this.h); GLX.use(gateA, env, this.gateEnv(1)); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
+  }
   monuments(env, flip) {
-    const gl = this.gl, w = flip > 0 ? this.w : this.refl.w, h = flip > 0 ? this.h : this.refl.h, m = env.uVP; // the mirrored pass has its own projection
+    const gl = this.gl, w = flip > 0 ? this.w : this.refl.w, h = flip > 0 ? this.h : this.refl.h; // the mirrored pass has its own projection
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
     for (const s of World.MONUMENTS) {
-      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const c = Math.cos(s.yaw), n = Math.sin(s.yaw), P = [], put = (X, Y, W) => { x0 = Math.min(x0, X / W); x1 = Math.max(x1, X / W); y0 = Math.min(y0, Y / W); y1 = Math.max(y1, Y / W); };
-      for (let i = 0; i < 8; i++) {
-        const a = i & 1 ? s.half[0] : -s.half[0], b = i & 2 ? s.top : -4, d = i & 4 ? s.half[1] : -s.half[1];
-        const X = s.pos[0] + c * a + n * d, Y = b * flip, Z = s.pos[2] - n * a + c * d, W = m[3] * X + m[7] * Y + m[11] * Z + m[15];
-        const q = P[i] = [m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], W]; if (W >= 1) put(...q);
-      }
-      // Edges that pass the viewer are cut where they leave the view, so something behind or beside us costs nothing.
-      for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) { const p = P[i], q = P[i | b]; if (p[2] < 1 !== q[2] < 1) { const t = (1 - p[2]) / (q[2] - p[2]); put(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 1); } }
-      x0 = Math.max(-1, x0); y0 = Math.max(-1, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1); if (x1 <= x0 || y1 <= y0) continue;
-      const X0 = Math.floor((x0 * .5 + .5) * w), Y0 = Math.floor((y0 * .5 + .5) * h);
-      gl.scissor(X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1);
-      GLX.use(this.pr[s.prog], env, { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco }, s.prog === "gate" && GATE.env(this.time, flip < 0 ? this.whole : 0)); GLX.tri();
+      const gate = s.prog === "gate", B = gate && flip > 0 && this.archBox || this.bounds(s, env.uVP, flip, w, h); if (!B) continue; gl.scissor(...B);
+      if (gate && flip > 0 && this.archBox) {
+        const at = { uAt: [B[0], B[1]], uMark: this.archT.texs[1], uPic: this.archT.texs[0] };
+        GLX.use(this.pr.gateC, at); GLX.tri();
+        GLX.use(this.pr.gateB, env, this.gateEnv(1), at); gl.uniform1i(this.pr.gateB.u.uRow.loc, B[2] >> 1); gl.drawArrays(gl.POINTS, 0, (B[2] >> 1) * (B[3] >> 1));
+      } else { GLX.use(this.pr[s.prog], env, gate ? this.gateEnv(flip) : { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco }); GLX.tri(); }
     }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
   }
@@ -612,7 +664,7 @@ class World {
     const env = {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
-      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.sizePano(),
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.sizePano(),
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
@@ -656,16 +708,17 @@ class World {
       GLX.mips(this.refl.texs[0]); GLX.bind(this.reflB); GLX.use(pr.smear, { uSrc: this.refl, uSky: 0, uSpan: 2 * cam.tan[1] / sy, uSpanX: 2 * cam.tan[0] / sx }); GLX.tri();
     }
 
-    GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     // Fine detail fades out by pixel size. Judge it closer to the canvas's pixels than the scene's, so carvings, ribs and stars survive a lower resolution.
     const fine = { uPx: env.uPx * (this.h / this.outH) ** .5 };
+    this.arch({ ...env, ...fine });
+    GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     // the sea covers everything below the horizon, so the sky stops a little under it
     gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.48 - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
     GLX.use(pr.sky, env, fine); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     this.monuments({ ...env, ...fine }, 1);
-    const drawSea = p => { GLX.use(p, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
-      gl.uniform2iv(p.u.uGrid.loc, this.gridO.dim); this.drawGrid(this.gridO); };
+    const uFan = [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)];
+    const drawSea = p => { GLX.use(p, env, { uFan }); gl.uniform2iv(p.u.uGrid.loc, this.gridO.dim); this.drawSeaGrid(this.gridO, uFan, cam.vp, cam.pos, env); };
     const sea = this.seaProgram(env);
     if (!this.seaReady) {   // the driver finishes a program at its first draw: do that for all three now, into one pixel the real draw covers, not in mid-show
       this.seaReady = true; gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); gl.depthMask(false); for (const p of [pr.ocean, pr.oceanCalm, pr.oceanDay]) if (p !== sea) drawSea(p); gl.depthMask(true); gl.disable(gl.SCISSOR_TEST);
