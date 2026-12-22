@@ -3,7 +3,7 @@
 // ---- Post ----
 SH.down = `in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform float uFirst;
 vec3 s(vec2 u){vec3 c=min(textureLod(uT,u,0.).rgb,vec3(40.));if(uFirst>.5){float l=max(c.r,max(c.g,c.b));c*=1./(1.+l*.25);c*=smoothstep(.12,1.1,l);}return c;}
-void main(){vec2 p=1./vec2(textureSize(uT,0));vec3 c=s(vUv)*.25;c+=(s(vUv+p*vec2(1,1))+s(vUv+p*vec2(-1,1))+s(vUv+p*vec2(1,-1))+s(vUv+p*vec2(-1,-1)))*.125;
+void main(){vec2 p=.5*vUv/gl_FragCoord.xy;vec3 c=s(vUv)*.25;c+=(s(vUv+p*vec2(1,1))+s(vUv+p*vec2(-1,1))+s(vUv+p*vec2(1,-1))+s(vUv+p*vec2(-1,-1)))*.125;
  c+=(s(vUv+p*vec2(2,0))+s(vUv-p*vec2(2,0))+s(vUv+p*vec2(0,2))+s(vUv-p*vec2(0,2)))*.0625;o=vec4(max(c,0.),1.);}`;
 SH.up = `in vec2 vUv;out vec4 o;uniform sampler2D uT;void main(){vec2 p=1./vec2(textureSize(uT,0));vec3 c=vec3(0);
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)c+=textureLod(uT,vUv+p*vec2(x,y),0.).rgb*float((2-abs(x))*(2-abs(y)));o=vec4(c/16.,1.);}`;

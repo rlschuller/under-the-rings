@@ -342,18 +342,21 @@ class World {
 
   resize() {
     const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), cw = c.clientWidth || innerWidth, ch = c.clientHeight || innerHeight;
-    let w = cw * dpr, h = ch * dpr; const k = Math.min(1, Math.sqrt(this.maxPixels / (w * h))) * this.scale;
-    w = Math.max(64, Math.round(w * k)); h = Math.max(64, Math.round(h * k));
-    if (w === this.w && h === this.h) return;
+    const k = Math.min(1, Math.sqrt(this.maxPixels / (cw * dpr * ch * dpr))) * dpr, fit = (v, q) => Math.max(64, Math.round(v * k * q));
+    const W = fit(cw, 1), H = fit(ch, 1), w = fit(cw, this.scale), h = fit(ch, this.scale), gl = this.gl;
     World.MONUMENTS[0].pos = w / h < 1 ? [-117, -1, -609] : [-205, -1, -430]; // tall screens: bring the whole arch into frame
-    this.w = w; this.h = h; c.width = w; c.height = h;
-    [this.scene, this.hdr, this.refl, ...(this.bloom || []), ...(this.echo || [])].forEach(t => GLX.free(t));
+    // The canvas, bloom and echoes keep the full size, so that adapting the scene's resolution never changes the light.
+    if (W !== this.outW || H !== this.outH) {
+      this.outW = W; this.outH = H; this.canvas.width = W; this.canvas.height = H;
+      [...(this.bloom || []), ...(this.echo || [])].forEach(t => GLX.free(t));
+      this.bloom = []; for (let i = 0, bw = W >> 1, bh = H >> 1; i < 7 && bh > 4; i++, bw >>= 1, bh >>= 1) this.bloom.push(GLX.target(GLX.tex(bw, bh)));
+      this.echo = [0, 1].map(() => GLX.target(GLX.tex(Math.max(8, W >> 2), Math.max(8, H >> 2))));
+      for (const e of this.echo) { GLX.bind(e); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    }
+    if (w === this.w && h === this.h) return;
+    this.w = w; this.h = h; [this.scene, this.hdr, this.refl, this.reflB].forEach(t => GLX.free(t));
     this.scene = GLX.msaa(w, h); this.hdr = GLX.target(GLX.tex(w, h));
-    this.refl = GLX.target(GLX.tex(w >> 1, h >> 1, { mips: true }), true);
-    GLX.free(this.reflB); this.reflB = GLX.target(GLX.tex(w >> 1, 512));
-    this.bloom = []; for (let i = 0, bw = w >> 1, bh = h >> 1; i < 7 && bh > 4; i++, bw >>= 1, bh >>= 1) this.bloom.push(GLX.target(GLX.tex(bw, bh)));
-    this.echo = [0, 1].map(() => GLX.target(GLX.tex(Math.max(8, w >> 2), Math.max(8, h >> 2))));
-    for (const e of this.echo) { GLX.bind(e); this.gl.clearColor(0, 0, 0, 0); this.gl.clear(this.gl.COLOR_BUFFER_BIT); }
+    this.refl = GLX.target(GLX.tex(w >> 1, h >> 1, { mips: true }), true); this.reflB = GLX.target(GLX.tex(w >> 1, 512));
   }
 
   // --- sun, palette, camera ---
@@ -362,7 +365,7 @@ class World {
     const pl = V3.dir(.17, .355), setPt = V3.dir(.06, 0), e2 = V3.norm(V3.add(pl, setPt, -V3.dot(pl, setPt)));
     const a = Math.PI * (1 - 2 * this.phase), sun = V3.norm(V3.add(V3.mul(setPt, Math.cos(a)), e2, Math.sin(a))), e = sun[1];
     const sep = Math.acos(Math.min(1, V3.dot(sun, pl))), rad = Math.asin(.236);
-    const open = sm(rad - .016, rad + .016, sep), ecl = (1 - sm(rad - .025, rad + .075, sep)) * sm(-.02, .05, e);
+    const open = sm(rad - .024, rad + .046, sep), ecl = (1 - sm(rad - .03, rad + .10, sep)) * sm(-.02, .05, e);
     const day = sm(.05, .62, e), low = sm(-.05, .16, e), night = 1 - sm(-.24, .02, e);
     // Colours at night, twilight, low sun, and day; then "pen", the rich half-light as the sun nears the giant; then totality.
     const key = (n, d, l, h) => mix(mix(mix(n, d, sm(-.27, -.03, e)), l, low), h, day);
@@ -538,9 +541,9 @@ class World {
     const hop = Math.abs(this.phase - (this.echoPhase ?? this.phase)); this.echoPhase = this.phase; // clear old light when the hour is changed
     GLX.bind(this.echo[1]); GLX.use(pr.echo, env, { uPrev: this.echo[0], uT: this.bloom[Math.min(1, this.bloom.length - 1)], uCtr: this.echoC, uJump: Math.min(1, hop > .5 ? 0 : hop * 60), uDt: Math.min(dt, .1), uAsp: this.w / this.h }); GLX.tri();
     this.echo.reverse();
-    GLX.bind(null, this.w, this.h);
+    GLX.bind(null, this.outW, this.outH);
     const expo = .92 + cel.uNight * .75 + cel.uEcl * .25;
-    GLX.use(pr.final, env, { uEcho: this.echo[0], uStill: this.still ? 0 : 1, uT: this.hdr, uBloom: this.bloom[0], uTime: this.time, uExpo: expo, uFade: this.fade ?? 1, uRes: [this.w, this.h] }); GLX.tri();
+    GLX.use(pr.final, env, { uEcho: this.echo[0], uStill: this.still ? 0 : 1, uT: this.hdr, uBloom: this.bloom[0], uTime: this.time, uExpo: expo, uFade: this.fade ?? 1, uRes: [this.outW, this.outH] }); GLX.tri();
   }
 }
 // pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.

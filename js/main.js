@@ -147,9 +147,9 @@
     if (perf.bad >= 2 && world.scale > .45) { // two slow windows in a row: a real problem
       perf.from ??= { mid, scale: world.scale };
       if (now - perf.raised < 8000) { perf.ceil = world.scale * .97; perf.ceilUntil = now + perf.penalty; perf.penalty = Math.min(perf.penalty * 2, 3e5); }
-      setScale(world.scale * Math.max(.78, Math.sqrt(16 / mid)));
+      setScale(world.scale * Math.max(.85, Math.sqrt(16 / mid)));
     } else if (perf.good >= 3 && world.scale < 1) {
-      const to = Math.min(1, world.scale * 1.15); if (to > perf.ceil && now < perf.ceilUntil) return;
+      const to = Math.min(1, world.scale * 1.1); if (to > perf.ceil && now < perf.ceilUntil) return;
       perf.raised = now; perf.from = null; setScale(to);
     }
   }
