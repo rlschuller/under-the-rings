@@ -140,10 +140,13 @@ vec4 beneath(vec2 k,float px){float t=uBen.w,x=(k.x-uBen.x)/.80,y=k.y-uBen.z;if(
  return vec4(c*ends,in_);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 // shp: 1 near us. There the waves themselves are drawn, so only what is finer than they are may blur; a share of the wide smear laid over it all looked greasy.
+vec3 panS(vec2 uv,float l){if(uEcl<.01)return textureLod(uPano,uv,l).rgb;   // the thin ring of fire shows the grid of a plain read: draw it round
+ vec2 n=vec2(textureSize(uPano,0));float i=floor(l);vec4 q=vec4(0);for(int k=0;k<2;k++){float j=i+float(k);vec2 m=n*exp2(-j),x=uv*m-.5,f=fract(x),b=x-f,a=1.-f,w0=a*a*a/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w3=f*f*f/6.,g0=w0+w1,g1=1.-g0,h0=(b-.5+w1/g0)/m,h1=(b+1.5+w3/g1)/m;
+  q+=(k==0?1.-l+i:l-i)*(g0.y*(g0.x*textureLod(uPano,h0,j)+g1.x*textureLod(uPano,vec2(h1.x,h0.y),j))+g1.y*(g0.x*textureLod(uPano,vec2(h0.x,h1.y),j)+g1.x*textureLod(uPano,h1,j)));}return q.rgb;}
 vec3 skyR(vec2 az,float el,float sg,float shp){float u=atan(az.x,-az.y)/6.2831853+.5;el=abs(el);float t=log2(max(sg,.0001)/.022)/1.1375;
  float y=clamp(el/1.3,.004,.996)*.25;float b=clamp(t,0.,2.999),i=floor(b);
  vec3 B=mix(textureLod(uPanoB,vec2(u,y+i*.25),0.).rgb,textureLod(uPanoB,vec2(u,y+i*.25+.25),0.).rgb,b-i);if(t>=0.)return B;
- return mix(textureLod(uPano,vec2(u,sqrt(min(el/1.5707963,1.))),clamp(log2(sg/.004),0.,2.+shp)).rgb,B,mix(clamp(sg/.022,0.,1.),smoothstep(.014,.030,sg),shp));}
+ return mix(panS(vec2(u,sqrt(min(el/1.5707963,1.))),clamp(log2(sg/.004),0.,2.+shp)),B,mix(clamp(sg/.022,0.,1.),smoothstep(.014,.030,sg),shp));}
 vec4 objR(vec2 q,float sg,float shp){float t=log2(max(sg,.0001)/.022)/1.1375,b=clamp(t,0.,2.999),i=floor(b);q=clamp(q,.003,.997);float y=clamp(q.y,.01,.99)*.25;
  vec4 B=mix(textureLod(uReflB,vec2(q.x,y+i*.25),0.),textureLod(uReflB,vec2(q.x,y+i*.25+.25),0.),b-i);return t>=0.?B:mix(textureLod(uRefl,q,shp*clamp(log2(sg/.0029),0.,3.)),B,mix(clamp(sg/.022,0.,1.),smoothstep(.014,.030,sg),shp));}
 void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
