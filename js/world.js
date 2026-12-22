@@ -1,0 +1,480 @@
+// The world: owns GPU resources, celestial mechanics, creatures, and the frame graph.
+"use strict";
+class World {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = GLX.init(canvas);
+    if (!gl) throw new Error("This piece needs WebGL2 with floating-point render targets.");
+    this.scale = 1; this.maxPixels = 3.2e6;
+    this.phase = 0.385; this.time = 40; this.frame = 0;
+    this.yaw = 0; this.pitch = this.pitch0 = 0.20; this.vfov = this.vfov0 = 0.86;
+    this.pulse = 0; this.bass = 0; this.level = 0; this.whole = this.wholeT = 0;
+    this.ripples = Array.from({ length: 28 }, () => [0, 0, 99, 0]); this.ripNext = 0;
+    this.meteors = Array.from({ length: 3 }, () => ({ a: [0, 1, 0], b: [0, 1, 0], k: 1, dur: 1, s: 0 }));
+    this.nextMeteor = 9; this.auroraSurge = 0;
+    this.build(); this.spawn(); this.resize();
+  }
+  build() {
+    const gl = this.gl, P = (n, v, f) => GLX.program(n, v, f);
+    this.pr = {
+      spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), pack: P("pack", SH.full, SH.pack),
+      giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), sky: P("sky", SH.ray, SH.skyView),
+      ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), copy: P("copy", SH.full, SH.copy), stir: P("stir", SH.full, SH.stir),
+      react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
+      gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF),
+      bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
+      arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF),
+      down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final),
+    };
+    // Noise bakes
+    const R = gl.REPEAT, bake = (vs, fs, tex, u) => {
+      const p = P("bake", vs, fs), t = GLX.target(tex); GLX.bind(t); GLX.use(p, u); GLX.tri();
+      gl.deleteFramebuffer(t.f); gl.deleteProgram(p.p); if (tex.mips) GLX.mips(tex); return tex;
+    };
+    const n2 = GLX.tex(1024, 1024, { mips: true, wrap: R, aniso: 8 }); n2.mips = true;
+    this.n2 = bake(SH.full, SH.noise2, n2);
+    const S = 96, n3 = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_3D, n3); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, S, S, S);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, R);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const f3 = gl.createFramebuffer(), p3 = P("noise3", SH.full, SH.noise3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f3); gl.viewport(0, 0, S, S);
+    for (let z = 0; z < S; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, n3, 0, z); GLX.use(p3, { uZ: (z + .5) / S }); GLX.tri(); }
+    gl.deleteFramebuffer(f3);
+    this.n3 = { tex: n3 };
+    this.neb = bake(SH.full, SH.nebula, GLX.tex(3072, 1536, { wrapS: R }), { uN3: this.n3 });
+    const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
+    this.giant = GLX.target(GLX.tex(1152, 1152, { mips: true })); // the visible face, see SH.giant
+    this.weather = new Weather(this.n3);
+    this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1;
+    this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
+    this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
+    this.prof = GLX.tex(SLEEPER.N, 1, { data: SLEEPER.data() }); // the sleeper's profile curve
+    this.buildOcean();
+    // Index buffers for the ocean fan and the creature bells
+    this.gridO = this.grid(540, 420); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
+    this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(140, 40);
+  }
+  grid(nx, ny) {
+    const gl = this.gl, a = new Uint32Array(nx * ny * 6); let k = 0;
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const i = y * (nx + 1) + x; a.set([i, i + 1, i + nx + 1, i + 1, i + nx + 2, i + nx + 1], k); k += 6;
+    }
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW);
+    return { b, n: a.length, dim: [nx, ny] };
+  }
+  drawGrid(g) { const gl = this.gl; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); }
+
+  // Three overlapping wave cascades, each a 256x256 inverse FFT on the GPU every frame.
+  buildOcean() {
+    const gl = this.gl, N = 256, L = [423, 61.7, 9.1], cut = [0, 0.42, 2.8, 1e9];
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + .5) / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.2831853 * rnd());
+    const wd = V3.norm([0.55, 0, 0.83]), Lw = 8.5;
+    // Slope steepness (rms) of each cascade is set directly: long lazy swell, a silky mid range, and almost no chop.
+    const steep = [.026, .030, .013], roll = [1e9, 2.6, 7];
+    const maps = L.map((len, c) => {
+      const dk = 6.2831853 / len, amp = new Float32Array(N * N); let total = 0;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const kx = (x < N / 2 ? x : x - N) * dk, ky = (y < N / 2 ? y : y - N) * dk, k = Math.hypot(kx, ky);
+        if (k < 1e-4 || k < cut[c] || k >= cut[c + 1] || x === N / 2 || y === N / 2) continue;
+        const cs = (kx * wd[0] + ky * wd[2]) / k, sp = [.05, .30, .6][c], spread = sp + (1 - sp) * cs * cs * (cs > 0 ? 1 : .12);
+        const p = Math.exp(-1 / (k * k * Lw * Lw)) / (k ** 4.3) * spread * dk * dk * Math.exp(-((k / roll[c]) ** 2));
+        amp[y * N + x] = p; total += 2 * p * k * k;
+      }
+      return amp.map(p => p * steep[c] ** 2 / total);
+    });
+    this.cas = maps.map((amp, c) => {
+      const h = new Float32Array(N * N * 2), d = new Float32Array(N * N * 4);
+      for (let i = 0; i < N * N; i++) { const a = Math.sqrt(amp[i] / 2); h[i * 2] = gauss() * a; h[i * 2 + 1] = gauss() * a; }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x, j = ((N - y) % N) * N + (N - x) % N;
+        d.set([h[i * 2], h[i * 2 + 1], h[j * 2], -h[j * 2 + 1]], i * 4);
+      }
+      return {
+        L: L[c], h0: GLX.tex(N, N, { fmt: gl.RGBA32F, nearest: true, data: d }),
+        out: GLX.target([0, 1].map(() => GLX.tex(N, N, { mips: true, wrap: gl.REPEAT, aniso: 12 }))),
+      };
+    });
+    this.pp = [0, 1].map(() => GLX.target([0, 1].map(() => GLX.tex(N, N, { fmt: gl.RGBA32F, nearest: true }))));
+    this.fftN = N;
+    this.buildLiving();
+  }
+  // The living layer: touch waves (spectral), disturbed plankton, and the reaction-diffusion pattern.
+  // All cover one 128 m patch fixed around the viewer (the camera only turns), so touches land exactly where they are made.
+  buildLiving() {
+    const gl = this.gl, R = gl.REPEAT, M = 512, D = 1024, f32 = { fmt: gl.RGBA32F, nearest: true }, one = o => GLX.target(GLX.tex(M, M, o));
+    const clear = t => { GLX.bind(t); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return t; };
+    this.ripW = [0, 1].map(() => clear(GLX.target([GLX.tex(M, M, f32), GLX.tex(M, M, f32)]))); this.ripF = [0, 1].map(() => one(f32));
+    this.ripOut = clear(one({ wrap: R })); this.stirT = [0, 1].map(() => clear(one({ wrap: R })));
+    this.rd = [0, 1].map(() => GLX.target(GLX.tex(D, D, { fmt: gl.RG32F, nearest: true })));
+    this.rdOut = GLX.target(GLX.tex(D, D, { fmt: gl.RG16F, mips: true, wrap: R, aniso: 8 }));
+    const p = GLX.program("reactSeed", SH.full, SH.reactSeed); GLX.bind(this.rd[0]); GLX.use(p, { uN2: this.n2 }); GLX.tri(); gl.deleteProgram(p.p);
+    this.drops = []; this.far = Array.from({ length: 4 }, () => [0, 0, 99, 0]); this.farNext = 0; this.rdClock = 0; this.rdAcc = 0; this.ripQuiet = 99; this.deep = { t: -70, side: 1, yaw: 0 };
+    this.simLiving(0, 900);   // grow the first pattern before anyone sees it
+  }
+  // Disturb the water: a soft push that the wave patch turns into dispersing rings.
+  drop(x, z, s, size = 1) {
+    const d = Math.hypot(x, z);
+    if (d > 54) { if (size >= 1) { this.far[this.farNext] = [x, z, 0, s]; this.farNext = (this.farNext + 1) % 4; } return; }   // outside the wave patch: a simpler ring, drawn where it was aimed
+    const r = (.27 + d * .0095) * size, a = -s * r * .21;
+    // a touch keeps bobbing for a moment, which gives a train of rings instead of one
+    [[0, 1], [.95, -.75], [1.9, .5], [2.85, -.3]].slice(0, size < 1 ? 1 : 4).forEach(([t, k]) => { if (this.drops.length < 96) this.drops.push([x, z, r, a * k, t * (1 + d * .008)]); });
+  }
+  simLiving(dt, warm = 0) {
+    const gl = this.gl, pr = this.pr, uDrop = new Float32Array(48); let n = 0;
+    if (dt > 0) this.drops = this.drops.filter(v => { if ((v[4] -= dt) > 0 || n > 11) return true; uDrop.set(v.slice(0, 4), 4 * n++); return false; });
+    this.ripQuiet = n ? 0 : this.ripQuiet + dt;
+    if (dt > 0 && this.ripQuiet < 45) {      // the wave patch sleeps once it has been still for a while
+      const [a, b] = this.ripW; GLX.bind(b); GLX.use(pr.ripStep, { uSt: a.texs[0], uDt: dt, uDropN: n, uDrop }); GLX.tri(); this.ripW = [b, a];
+      let src = b.texs[1], [f, g] = this.ripF;
+      for (const uVert of [0, 1]) for (const uNs of [2, 8, 32, 128, 512]) { GLX.bind(f); GLX.use(pr.fft1, { uA: src, uNs, uVert, uRad: uNs > 2 ? 4 : 2 }); GLX.tri(); src = f.texs[0]; [f, g] = [g, f]; }
+      GLX.bind(this.ripOut); GLX.use(pr.copy, { uA: src }); GLX.tri();
+    }
+    if (dt > 0) {
+      const [a, b] = this.stirT; GLX.bind(b); GLX.use(pr.stir, { uG: a, uW: this.ripOut, uN2: this.n2, uDt: dt, uTime: this.time, uDropN: n, uDrop }); GLX.tri(); this.stirT = [b, a];
+    }
+    for (const f of this.far) if ((f[2] += dt) > 14) f[3] = 0;
+    // Fixed-rate chemistry: 150 steps a second whatever the frame rate, never more than 6 in one frame.
+    if (!warm) this.rdAcc = Math.min(6, this.rdAcc + dt * 150);
+    let k = warm || Math.floor(this.rdAcc); if (!warm) this.rdAcc -= k; if (!k) return;
+    while (k-- > 0) {
+      this.rdClock += 1 / 150; const uSeed = new Float32Array(12);
+      if (Math.random() < .012) for (let i = 0; i < 3; i++) uSeed.set([Math.random(), Math.random(), .004 + Math.random() * .006, .35], i * 4);
+      const [a, b] = this.rd; GLX.bind(b); GLX.use(pr.react, { uA: a, uG: this.stirT[0], uN2: this.n2, uClock: this.rdClock, uSeed }); GLX.tri(); this.rd = [b, a];
+    }
+    GLX.bind(this.rdOut); GLX.use(pr.reactPack, { uA: this.rd[0] }); GLX.tri(); GLX.mips(this.rdOut.texs[0]);
+  }
+  // The swell breathes over five minutes; for a while in each round the sea lies almost still and becomes a mirror; it also hushes for the eclipse.
+  seaState() { const c = .5 + .5 * Math.cos(this.time * 6.2831853 / 310 - .9); return this.seaLock ?? (.2 + .8 * c * c * (3 - 2 * c)) * (1 - .6 * (this.state?.eclipse || 0)); }
+  // "The reflection remembers": 0..1, rising over 30 s once totality has held for 15 s, falling over 8 s when the light returns. A jump in time clears it.
+  wholeStep(dt) {
+    const e = this.state.eclipse, hop = Math.abs(this.phase - (this.wholePh ?? this.phase)); this.wholePh = this.phase;
+    if (Math.min(hop, 1 - hop) > .004 + dt * .01) { this.totality = 0; this.wholeT = 0; this.hush = null; }
+    this.totality = e > .97 ? (this.totality || 0) + dt : e < .6 ? 0 : this.totality || 0;
+    const up = this.totality > 15, k = this.wholeT = Math.min(1, Math.max(0, (this.wholeT || 0) + (up ? dt / 30 : e < .6 ? -dt / 8 : 0)));
+    this.whole = this.wholeLock ?? k * k * (3 - 2 * k);
+    // The sea's side of it: the calm runs a little ahead of the change; when the light returns a single swell comes in from the horizon and wakes the water behind it.
+    const calm = 1 - (1 - this.whole) ** 2;
+    if (up || this.wholeLock !== undefined) this.hush = { t: -1, a: calm };
+    else if (this.hush) { const h = this.hush; if (e < .6 || h.t >= 0) h.t = Math.max(0, h.t) + dt; if (h.t > 48) this.hush = null; }
+    const h = this.hush; if (!h) return this.uHush = [0, 0, 0, 0];
+    const t = h.t, x = t < 0 ? 1e5 : 13 * (8 - t) + 1396 * Math.exp(-t / .7) - (t > 8 ? 1.4 * (t - 8) ** 2 : 0);   // crosses the arch's reflection just as uWhole falls
+    return this.uHush = [x, h.a, t < 0 ? 0 : .95 * h.a * Math.min(1, t / 2), 0];
+  }
+  // The four near medusae closest to where we look: position on the sea, size, colour, strength.
+  medusaLight() {
+    const C = [[1, .46, .36], [.16, .66, .78], [.52, .46, .92]], P = [], Q = [], off = a => Math.abs(Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)));
+    const near = this.medusae.filter(m => m.dist0 < 1100 && m.pos).sort((a, b) => off(a.az) - off(b.az)).slice(0, 4);
+    for (let i = 0; i < 4; i++) { const m = near[i]; if (!m) { P.push(0, 0, 0, 0); Q.push(0, 0, 0, 0); continue; } P.push(m.pos[0], m.pos[2], m.pos[1], m.size * 2.3); Q.push(...C[m.sp], .075 * Math.min(1, 520 / m.dist) * (1 + .9 * m.glow)); }
+    return { uGlwP: P, uGlwC: Q };
+  }
+  // Every few minutes something vast crosses beneath the surface. Returns x, z, heading, presence.
+  deepOne(dt) {
+    const l = this.deep, T = 75; l.t += dt;
+    if (l.t > T) { l.t = -210 - Math.random() * 90; l.side = -l.side; }
+    if (l.t < 0) { l.yaw = this.yaw; return [0, 0, 0, 0]; }
+    const u = l.t / T, x = (u * 2 - 1) * 46 * l.side, z = -(23 + 6 * Math.cos(u * 5)), c = Math.cos(l.yaw), s = Math.sin(l.yaw), dx = 92 * l.side, dz = 30 * Math.sin(u * 5);
+    return [x * c - z * s, x * s + z * c, Math.atan2(dx * s + dz * c, dx * c - dz * s), Math.max(0, Math.sin(Math.PI * u)) ** .6];
+  }
+  // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
+  renderPano(env) {
+    const gl = this.gl, all = this.frame < 3 || Math.abs(this.phase - this.panoPhase) > .002, q = this.panoN++ % 4;
+    this.panoPhase = this.phase; gl.enable(gl.SCISSOR_TEST);
+    GLX.bind(this.panoT); if (all) gl.scissor(0, 0, 2048, 1024); else gl.scissor(q * 512, 0, 512, 1024);
+    GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); GLX.mips(this.panoT.texs[0]);
+    GLX.bind(this.panoB); if (all) gl.scissor(0, 0, 1024, 512); else gl.scissor(0, q * 128, 1024, 128);
+    GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 }); GLX.tri();
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  simOcean() {
+    for (const c of this.cas) {
+      let [a, b] = this.pp;
+      GLX.bind(a); GLX.use(this.pr.spectrum, { uH0: c.h0, uL: c.L, uTime: (this.time * .62) % 900 }); GLX.tri();
+      for (const uVert of [0, 1]) for (let uNs = 4; uNs <= this.fftN; uNs *= 4) {      // 256 = 4^4
+        GLX.bind(b); GLX.use(this.pr.fft, { uA: a.texs[0], uB: a.texs[1], uNs, uVert, uRad: 4 }); GLX.tri(); [a, b] = [b, a];
+      }
+      GLX.bind(c.out); GLX.use(this.pr.pack, { uA: a.texs[0], uB: a.texs[1] }); GLX.tri();
+      c.out.texs.forEach(t => GLX.mips(t));
+    }
+  }
+
+  // Creatures. Species: 0 mane, 1 lantern, 2 comb. Everything except glow is a function of time, so the
+  // composition holds for hours: each medusa wanders slowly around its own anchor.
+  spawn() {
+    const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
+    this.medusae = [
+      m(0, .59, 440, 128, 56, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
+      m(2, -.155, 1050, 118, 38, .61), m(1, -.075, 1600, 130, 46, .83), m(0, -.005, 2300, 130, 58, .29), // a procession into the haze
+      m(1, 1.18, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, .97, 1500, 330, 60, .55),
+      m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
+      m(0, 3.02, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
+    ];
+  }
+  stepCreatures(dt) {
+    const t = this.time, TAU = 6.2831853, sin = Math.sin;
+    // A slow wave of light is handed from neighbour to neighbour, one way and then back.
+    // Composition at rest: gate, giant and hero make one falling diagonal. Narrower frames push the hero lower and further off,
+    // so its bell stays clear of the giant's limb; on tall screens it rises above the ring.
+    const hero = this.medusae[0], asp = this.w / this.h, tx = Math.tan(this.vfov0 / 2) * asp, n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
+    if (!tall) { hero.az0 = Math.atan(.81 * tx) + .075 * n; hero.dist0 = 440 + 200 * n; hero.y0 = hero.dist0 * (.29 - .125 * n); }
+    else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
+    [-.155, -.075, -.005].forEach((a, i) => { this.medusae[1 + i].az0 = a + (tall ? .18 : 0); }); // keep the procession out of the portal
+    const per = 34, turn = Math.floor(t / per), k = t - turn * per, back = turn % 2 ? -1 : 1;
+    for (const j of this.medusae) {
+      const s = j.seed * 40, st = [sin(t * TAU / 1130 + s), sin(t * TAU / 830 + s * 1.7), sin(t * TAU / 1490 + s * 2.3)];
+      j.ph = (j.ph0 + t * j.rate) % 1024;
+      const f = j.ph % 1, lift = f < .42 ? .5 - .5 * Math.cos(Math.PI * f / .42) : .5 + .5 * Math.cos(Math.PI * (f - .42) / .58);
+      const cal = j === hero ? .4 : 1; // the hero keeps closer to its place
+      j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * 3 / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
+      const y = j.y0 * (1 + .03 * st[2]) + (lift - .5) * j.size * .16 + sin(t * TAU / 71 + s * 3) * j.size * .06;
+      j.pos = [sin(j.az) * j.dist, y, -Math.cos(j.az) * j.dist];
+      const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
+      const lean = j === hero ? (tall ? .18 : -.40) : 0, lk = lean ? .4 : 1;
+      j.tilt = [lean + lk * lx(t), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
+      const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
+      if (j.wave > 4.6) j.wave = 9;
+      // Notes ask for light; the body answers softly.
+      j.want *= Math.exp(-dt * .55); j.glow += (j.want - j.glow) * (1 - Math.exp(-dt * 1.6));
+    }
+    const h = n => { const x = sin(n * 91.7 + 3.1) * 4375.85; return x - Math.floor(x); };
+    // The leviathan: once in about thirteen minutes, for under three.
+    const lp = 790, lt = t - 165, lk = Math.floor(lt / lp), lu = (lt - lk * lp) / 170; this.lev = null;
+    if (lt > 0 && lu < 1) {
+      const dir = !lk || h(lk + 21) < .5 ? -1 : 1, c = lk ? (h(lk + 11) - .5) * 5 : .33, az = c + dir * (lu - .5) * .72, D = 2900;
+      this.lev = { uLvA: [sin(az) * D, 430 + 70 * sin(lu * 3), -Math.cos(az) * D, 1150], uLvB: [az + (dir > 0 ? 0 : Math.PI) + dir * .22, Math.min(1, 4 * lu * (1 - lu)) ** 1.5 * .88, -dir * .42] };
+    }
+  }
+
+  // The dream swells and recedes over minutes; deeper at night and during the eclipse.
+  dreamStep(dt) {
+    const t = this.time, s = this.state || { night: 0, eclipse: 0 };
+    this.breath = this.breathIn ?? .5 - .5 * Math.cos(t * 6.2831853 / 12.5);
+    this.hue = t / 210 + (this.hueShift || 0);
+    const tide = .5 + .5 * Math.sin(t * 6.2831853 / 190 - 1);
+    this.dream = this.dreamLock ?? Math.min(1, .22 + .38 * tide + .30 * s.night + .35 * s.eclipse);
+  }
+
+  // --- things the outside world can do ---
+  // kind "hover" is the faint pointer wake: it stirs the water but never takes a ripple slot.
+  ripple(x, z, s = 1, kind) { this.drop(x, z, s, kind === "hover" ? .7 : 1); if (kind === "hover") return; this.ripples[this.ripNext] = [x, z, 0, s]; this.ripNext = (this.ripNext + 1) % 28; }
+  meteor(dir, s = 1) {
+    const right = V3.norm(V3.cross(dir, [0, 1, 0])), a = Math.random() * .8 + .25, sg = Math.random() < .5 ? -1 : 1, l = .22 + Math.random() * .3;
+    const off = V3.add(V3.mul(right, sg * Math.cos(a) * l), [0, -Math.sin(a) * l, 0]);
+    let i = this.meteors.findIndex(m => m.k >= 1); if (i < 0) i = 0;
+    this.meteors[i] = { a: V3.norm(V3.add(dir, off, -.5)), b: V3.norm(V3.add(dir, off, .5)), k: .001, dur: .9 + Math.random() * .9, s };
+  }
+  note(n) {
+    this.pulse = Math.min(1, this.pulse + (n.vel || .5) * .55);
+    // Notes light whichever creatures are in view.
+    let see = this.medusae; if (this.cam) { const F = this.cam.F, v = see.filter(m => m.pos && (m.pos[0] * F[0] + m.pos[1] * F[1] + m.pos[2] * F[2]) / Math.hypot(...m.pos) > .72); if (v.length) see = v; }
+    const j = see[Math.floor(((n.midi || 60) * 7) % see.length)]; j.want = Math.min(.95, j.want + (n.vel || .5) * .8);
+    if (n.kind === "piano" || n.kind === "bell" || n.kind === "ghost" || n.kind === "track") { // slow swells (bass, choir, strings) only light the creatures
+      const d = 9 + Math.random() ** 2 * 85, a = this.yaw + (n.pan || 0) * .5 + (Math.random() - .5) * .5;
+      this.ripple(Math.sin(a) * d, -Math.cos(a) * d, .25 + .5 * (n.vel || .5));
+    }
+  }
+  rayAt(nx, ny) {
+    const { R, U, F, tan } = this.cam;
+    return V3.norm(V3.add(V3.add(F, R, nx * tan[0]), U, ny * tan[1]));
+  }
+  waterAt(nx, ny) { const d = this.rayAt(nx, ny), y = this.cam.pos[1]; if (d[1] > -.008) return null; const t = y / -d[1]; return { x: d[0] * t + this.cam.pos[0], z: d[2] * t + this.cam.pos[2], dist: t }; }
+
+  resize() {
+    const c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2), cw = c.clientWidth || innerWidth, ch = c.clientHeight || innerHeight;
+    let w = cw * dpr, h = ch * dpr; const k = Math.min(1, Math.sqrt(this.maxPixels / (w * h))) * this.scale;
+    w = Math.max(64, Math.round(w * k)); h = Math.max(64, Math.round(h * k));
+    if (w === this.w && h === this.h) return;
+    World.MONUMENTS[0].pos = w / h < 1 ? [-117, -1, -609] : [-205, -1, -430]; // tall screens: bring the whole arch into frame
+    this.w = w; this.h = h; c.width = w; c.height = h;
+    [this.scene, this.hdr, this.refl, ...(this.bloom || []), ...(this.echo || [])].forEach(t => GLX.free(t));
+    this.scene = GLX.msaa(w, h); this.hdr = GLX.target(GLX.tex(w, h));
+    this.refl = GLX.target(GLX.tex(w >> 1, h >> 1, { mips: true }), true);
+    GLX.free(this.reflB); this.reflB = GLX.target(GLX.tex(w >> 1, 512));
+    this.bloom = []; for (let i = 0, bw = w >> 1, bh = h >> 1; i < 7 && bh > 4; i++, bw >>= 1, bh >>= 1) this.bloom.push(GLX.target(GLX.tex(bw, bh)));
+    this.echo = [0, 1].map(() => GLX.target(GLX.tex(Math.max(8, w >> 2), Math.max(8, h >> 2))));
+    for (const e of this.echo) { GLX.bind(e); this.gl.clearColor(0, 0, 0, 0); this.gl.clear(this.gl.COLOR_BUFFER_BIT); }
+  }
+
+  // --- sun, palette, camera ---
+  celestial() {
+    const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, mix = V3.mix;
+    const pl = V3.dir(.17, .355), setPt = V3.dir(.06, 0), e2 = V3.norm(V3.add(pl, setPt, -V3.dot(pl, setPt)));
+    const a = Math.PI * (1 - 2 * this.phase), sun = V3.norm(V3.add(V3.mul(setPt, Math.cos(a)), e2, Math.sin(a))), e = sun[1];
+    const sep = Math.acos(Math.min(1, V3.dot(sun, pl))), rad = Math.asin(.236);
+    const open = sm(rad - .016, rad + .016, sep), ecl = (1 - sm(rad - .025, rad + .075, sep)) * sm(-.02, .05, e);
+    const day = sm(.05, .62, e), low = sm(-.05, .16, e), night = 1 - sm(-.24, .02, e);
+    // Colours at night, twilight, low sun, and day; then "pen", the rich half-light as the sun nears the giant; then totality.
+    const key = (n, d, l, h) => mix(mix(mix(n, d, sm(-.27, -.03, e)), l, low), h, day);
+    const pen = (1 - sm(rad + .02, rad + .30, sep)) * sm(.02, .25, e), twi = sm(-.24, -.04, e) * (1 - sm(.06, .34, e));
+    let zen = key([.0011, .0038, .0085], [.012, .024, .062], [.030, .070, .150], [.018, .098, .178]);
+    let mid = key([.0024, .0100, .0165], [.035, .108, .145], [.200, .225, .260], [.115, .290, .350]);
+    let hor = key([.0050, .0185, .0250], [.400, .105, .070], [.860, .350, .180], [.500, .455, .350]);
+    let anti = key([.0040, .0160, .0230], [.060, .070, .120], [.250, .210, .270], [.330, .490, .490]);
+    let glow = key([0, 0, 0], [.95, .29, .095], [1.45, .56, .20], [.62, .54, .36]);
+    // The long middle of the day: it opens clear and cool, then pales and warms; now and then a cloud crosses the sun.
+    const pm = day * sm(.16, .36, this.phase), pass = day * (1 - pen) * (.5 + .5 * Math.sin(this.time * .056 + 1.6 * Math.sin(this.time * .021)));
+    zen = mix(zen, [.050, .118, .170], pm); mid = mix(mid, [.215, .325, .335], pm); hor = mix(hor, [.640, .480, .320], pm); anti = mix(anti, [.450, .480, .420], pm); glow = mix(glow, [.86, .62, .34], pm);
+    zen = mix(zen, [.013, .070, .130], pen); mid = mix(mid, [.050, .170, .245], pen); hor = mix(hor, [.580, .240, .130], pen); anti = mix(anti, [.300, .285, .300], pen); glow = mix(glow, [1.25, .64, .27], pen);
+    const sc = V3.mul(mix([3.2, .85, .30], [3.6, 3.1, 2.4], sm(.02, .5, e)), sm(-.035, .03, e) * (1.08 - .42 * pass));
+    zen = mix(zen, [.0030, .0085, .0200], ecl); mid = mix(mid, [.0100, .0270, .0400], ecl); hor = mix(hor, [.190, .066, .046], ecl); anti = mix(anti, [.140, .052, .044], ecl); glow = mix(glow, [.11, .040, .022], ecl);
+    const lit = .5 - .5 * V3.dot(sun, pl), shine = V3.mul([.16, .115, .085], lit * lit * (.25 + .75 * night) + .02);
+    const ax = V3.norm([-.42, .55, .72]), t = this.time;
+    // Ring plane: tilted open toward us and rolled so the arc sweeps the sky.
+    const right = V3.norm(V3.cross(pl, [0, 1, 0])), up = V3.cross(right, pl), roll = .46, op = .235;
+    const u2 = V3.add(V3.mul(up, Math.cos(roll)), right, Math.sin(roll)), ringN = V3.norm(V3.add(V3.mul(u2, Math.cos(op)), pl, -Math.sin(op)));
+    this.sunDir = sun;
+    this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase };
+    return {
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
+      uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
+      uAur: night * (.35 + .4 * Math.max(0, Math.sin(t * .017)) + this.auroraSurge),
+    };
+  }
+  // The stars turn once in about four hours, round a pole beside the far galaxy so that it stays in the picture.
+  starFrame() {
+    const a = this.time * .00042, p = V3.dir(.56, .47), c = Math.cos(a), s = Math.sin(a), row = e => V3.add(V3.add(V3.mul(e, c), V3.cross(p, e), -s), p, V3.dot(p, e) * (1 - c));
+    return { uStX: row([1, 0, 0]), uStY: row([0, 1, 0]), uStZ: row([0, 0, 1]) };
+  }
+  camera() {
+    const t = this.time, asp = this.w / this.h, sway = this.still ? 0 : 1;
+    const y = this.yaw + Math.sin(t * .021) * .012 * sway, p = this.pitch + Math.sin(t * .034 + 1) * .006 * sway, r = Math.sin(t * .11) * .004 * sway;
+    const F = V3.dir(y, p); let R = V3.norm(V3.cross(F, [0, 1, 0])), U = V3.cross(R, F);
+    [R, U] = [V3.add(V3.mul(R, Math.cos(r)), U, Math.sin(r)), V3.add(V3.mul(U, Math.cos(r)), R, -Math.sin(r))];
+    let ty = Math.tan(this.vfov / 2), tx = ty * asp; if (tx < .42) { tx = .42; ty = tx / asp; if (ty > .95) { ty = .95; tx = ty * asp; } }
+    const pos = [Math.sin(t * .05) * .25 * sway, 3.4 + Math.sin(t * .42) * .10 * sway + Math.sin(t * .27) * .07 * sway, 0];
+    const n = .15, f = 24000, a = (f + n) / (n - f), b = 2 * f * n / (n - f);
+    const row = (v, k) => [v[0] * k, v[1] * k, v[2] * k, -V3.dot(v, pos) * k], X = row(R, 1 / tx), Y = row(U, 1 / ty), Z = row(F, -1);
+    const vp = new Float32Array(16);
+    for (let c = 0; c < 4; c++) { vp[c * 4] = X[c]; vp[c * 4 + 1] = Y[c]; vp[c * 4 + 2] = a * Z[c] + (c === 3 ? b : 0); vp[c * 4 + 3] = -Z[c]; }
+    this.cam = { R, U, F, tan: [tx, ty], pos, vp, yaw: y, pitch: p };
+  }
+
+  // Alpha-blended, far to near; inside one body: far tentacles, far wall, organs, veils, near wall, near tentacles.
+  creatures(env, flip) {
+    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx };
+    const mesh = (p, g, n, ...u) => {
+      GLX.use(p, env, base, { uGridN: g.dim }, ...u); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b);
+      n ? gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n) : gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+    };
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
+    const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
+    const list = [...this.medusae].sort((a, b) => b.dist - a.dist);
+    for (const j of list) {
+      const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
+      if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700)) continue;
+      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uTilt: j.tilt, uSp: [0, 1, 2].map(i => +(i === j.sp)) };
+      const far = j.dist > 1200, nt = [64, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = [8, 4, 4][j.sp], big = !lo && j.size / d > .085, seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
+      const tent = (uFirst, n) => { GLX.use(pr.tent, env, base, u, { uCnt: nt, uFirst, uSeg: seg - 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, seg * 2, n); };
+      const wall = (g, uPart, face) => { gl.enable(gl.CULL_FACE); gl.cullFace((face > 0) === (flip > 0) ? gl.BACK : gl.FRONT); mesh(pr.bell, g, 0, u, { uPart }); gl.disable(gl.CULL_FACE); };
+      if (env.uNight + env.uEcl > .01) { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      tent(0, nt / 2); wall(bell, 1, -1); if (!lo) wall(this.gridBs, 0, -1);
+      mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, far ? this.gridAs : big ? this.gridAh : A, na, u, { uCnt: na });
+      if (!lo) wall(this.gridBs, 0, 1); wall(bell, 1, 1); tent(nt / 2, nt / 2);
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+
+  // Stone monuments: one premultiplied layer each, culled and scissored to their projected bounds.
+  monuments(env, flip) {
+    const gl = this.gl, w = flip > 0 ? this.w : this.refl.w, h = flip > 0 ? this.h : this.refl.h, m = env.uVP; // the mirrored pass has its own projection
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.SCISSOR_TEST);
+    for (const s of World.MONUMENTS) {
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9, near = 0; const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
+      for (let i = 0; i < 8; i++) {
+        const a = i & 1 ? s.half[0] : -s.half[0], b = i & 2 ? s.top : -4, d = i & 4 ? s.half[1] : -s.half[1];
+        const X = s.pos[0] + c * a + n * d, Y = b * flip, Z = s.pos[2] - n * a + c * d, W = m[3] * X + m[7] * Y + m[11] * Z + m[15];
+        if (W < 1) { near++; continue; }
+        const px = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / W, py = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / W;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      }
+      if (near === 8) continue; if (near) { x0 = y0 = -1; x1 = y1 = 1; }
+      x0 = Math.max(-1, x0); y0 = Math.max(-1, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1); if (x1 <= x0 || y1 <= y0) continue;
+      const X0 = Math.floor((x0 * .5 + .5) * w), Y0 = Math.floor((y0 * .5 + .5) * h);
+      gl.scissor(X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1);
+      GLX.use(this.pr[s.prog], env, { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw }); GLX.tri();
+    }
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
+  }
+
+  render(dt) {
+    const gl = this.gl, pr = this.pr;
+    this.time += dt; this.frame++;
+    this.pulse *= Math.exp(-dt * 1.1); this.auroraSurge *= Math.exp(-dt * .05);
+    for (const r of this.ripples) r[2] += dt;
+    for (const m of this.meteors) if (m.k < 1) m.k += dt / m.dur;
+    this.dreamStep(dt); this.stepCreatures(dt); this.camera(); const cel = this.celestial(), { cam } = this;
+    if ((this.nextMeteor -= dt * (.2 + this.state.night + this.state.eclipse)) < 0) {
+      this.nextMeteor = 6 + Math.random() * 34; this.meteor(V3.dir(cam.yaw + (Math.random() - .5) * 1.4, .25 + Math.random() * .5), .5 + Math.random() * .8);
+    }
+    // "The reflection remembers": 15 s into totality the sea's mirror begins to show the arch unbroken; it lets go when the sun returns.
+    const met = i => this.meteors.flatMap(m => i ? [...m.b, m.s] : [...m.a, m.k]);
+    const env = {
+      ...cel, uProf: this.prof, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole,
+      uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uGiant: this.giant, uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.panoT,
+      uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
+      uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
+      uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
+    };
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight() });
+    // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
+    const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
+    this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
+    this.weather.step(dt);
+    gl.enable(gl.SCISSOR_TEST);
+    for (const [p, t, n] of [[pr.giant, this.giant, 4], [pr.veil, this.veil, 8]]) {
+      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); GLX.use(p, env, this.weather.env); GLX.tri();
+    }
+    gl.disable(gl.SCISSOR_TEST); if (jump || this.skyStrip % 4 === 3) GLX.mips(this.giant.texs[0]);
+    this.renderPano(env);
+
+    // Mirrored objects, for the water to pick up
+    GLX.bind(this.refl); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    {   // window from just above the horizon to far below the frame, so tilted waves can see tall things
+      const hz = -Math.tan(cam.pitch) / cam.tan[1], top = Math.min(1.6, hz + .12), sy = 2 / Math.max(.8 / cam.tan[1], top + 1.15), sx = 1 / 1.12, cy = top - 1 / sy, vp = new Float32Array(cam.vp);
+      for (let c = 0; c < 4; c++) { vp[c * 4] *= sx; vp[c * 4 + 1] = (vp[c * 4 + 1] - cy * vp[c * 4 + 3]) * sy; }
+      const mir = { ...env, uVP: vp, uF: V3.add(cam.F, cam.U, cy * cam.tan[1]), uTan: [cam.tan[0] / sx, cam.tan[1] / sy], uPx: env.uPx * 2 / sy };
+      env.uRVP = vp;
+      this.monuments(mir, -1); this.creatures(mir, -1); gl.disable(gl.DEPTH_TEST);
+      GLX.mips(this.refl.texs[0]); GLX.bind(this.reflB); GLX.use(pr.smear, { uSrc: this.refl, uSky: 0, uSpan: 2 * cam.tan[1] / sy, uSpanX: 2 * cam.tan[0] / sx }); GLX.tri();
+    }
+
+    GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    GLX.use(pr.sky, env); GLX.tri();
+    gl.enable(gl.DEPTH_TEST);
+    this.monuments(env, 1);
+    GLX.use(pr.ocean, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
+    gl.uniform2iv(pr.ocean.u.uGrid.loc, this.gridO.dim); this.drawGrid(this.gridO);
+    this.creatures(env, 1);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+    GLX.use(pr.mote, env, { uLT: this.time % (400 * Math.PI) }); gl.drawArrays(gl.POINTS, 0, 3600);
+    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.scene.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.hdr.f);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+
+    let src = this.hdr; this.bloom.forEach((b, i) => { GLX.bind(b); GLX.use(pr.down, { uT: src, uFirst: i ? 0 : 1 }); GLX.tri(); src = b; });
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = this.bloom.length - 1; i > 0; i--) { GLX.bind(this.bloom[i - 1]); GLX.use(pr.up, { uT: this.bloom[i] }); GLX.tri(); }
+    gl.disable(gl.BLEND);
+    // Echoes stream away from the giant when it is in view, otherwise from the middle of the frame.
+    const pz = V3.dot(cel.uPl, cam.F), pc = pz > .3 ? [.5 + V3.dot(cel.uPl, cam.R) / pz / cam.tan[0] * .5, .5 + V3.dot(cel.uPl, cam.U) / pz / cam.tan[1] * .5] : [.5, .6];
+    this.echoC = this.echoC ? this.echoC.map((v, i) => v + (Math.min(1.2, Math.max(-.2, pc[i])) - v) * (1 - Math.exp(-dt * .8))) : pc;
+    const hop = Math.abs(this.phase - (this.echoPhase ?? this.phase)); this.echoPhase = this.phase; // clear old light when the hour is changed
+    GLX.bind(this.echo[1]); GLX.use(pr.echo, env, { uPrev: this.echo[0], uT: this.bloom[Math.min(1, this.bloom.length - 1)], uCtr: this.echoC, uJump: Math.min(1, hop > .5 ? 0 : hop * 60), uDt: Math.min(dt, .1), uAsp: this.w / this.h }); GLX.tri();
+    this.echo.reverse();
+    GLX.bind(null, this.w, this.h);
+    const expo = .92 + cel.uNight * .75 + cel.uEcl * .25;
+    GLX.use(pr.final, env, { uEcho: this.echo[0], uStill: this.still ? 0 : 1, uT: this.hdr, uBloom: this.bloom[0], uTime: this.time, uExpo: expo, uFade: this.fade ?? 1, uRes: [this.w, this.h] }); GLX.tri();
+  }
+}
+// pos: base in the sea, half: half extents in the monument's own x and z, top: height above the water.
+World.MONUMENTS = [
+  { prog: "gate", pos: [-205, -1, -430], yaw: -.08, half: [121, 17], top: 121 },
+  { prog: "stair", pos: [748, 0, 135], yaw: -1.1, half: [150, 24], top: 232 },
+  { prog: "sleeper", pos: [-718, 0, 961], yaw: 2.55, half: [345, 150], top: 172 },
+];

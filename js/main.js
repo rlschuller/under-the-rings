@@ -1,0 +1,191 @@
+// Glue: input, interface, music-to-image coupling, and adaptive quality.
+"use strict";
+{
+  const $ = id => document.getElementById(id), body = document.body, canvas = $("view");
+  const store = { get(k, d) { try { return localStorage.getItem("rings." + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("rings." + k, v); } catch {} } };
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const CYCLE = 960; // seconds for a full day
+  let world, music, ctx, started = false, paused = false, last = 0, lastInput = performance.now(), lastLook = -1e9, scrub = 0;
+
+  const toast = (() => { let h; return (msg, ms = 4200) => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(h); h = setTimeout(() => t.classList.remove("on"), ms); }; })();
+  const fail = msg => { $("lede").textContent = msg; $("enter").hidden = true; document.querySelector(".hint").hidden = true; };
+
+  // ---------- time of day ----------
+  const HOURS = [[.03, "Dawn"], [.15, "Morning"], [.33, "Midday"], [.405, "Late day"], [.475, "Eclipse"], [.515, "Sunset"], [.58, "Dusk"], [.70, "Evening"], [.86, "Midnight"], [.96, "Small hours"], [1.01, "Dawn"]];
+  const hourName = p => HOURS.find(h => p < h[0])[1];
+  let targetPhase = null;
+  $("phase").addEventListener("input", e => { targetPhase = +e.target.value; scrub = performance.now(); $("hour").textContent = hourName(targetPhase); });
+  const nudge = d => { targetPhase = ((targetPhase ?? world.phase) + d + 1) % 1; scrub = performance.now(); poke(); };
+  function stepPhase(dt) {
+    const w = world; let nat = dt / CYCLE;
+    if (targetPhase !== null) {
+      // Glide to the chosen hour instead of jumping, taking the short way round.
+      let d = targetPhase - w.phase; d -= Math.round(d);
+      const v = d * (1 - Math.exp(-dt * 1.8)); w.phase = (w.phase + v + 1) % 1;
+      if (Math.abs(d) < .0004 && performance.now() - scrub > 600) targetPhase = null;
+    } else w.phase = (w.phase + nat) % 1;
+    if (performance.now() - scrub > 1500 && targetPhase === null) $("phase").value = w.phase;
+    const name = hourName(targetPhase ?? w.phase); if ($("hour").textContent !== name) $("hour").textContent = name;
+  }
+
+  // ---------- pointer: drag looks, tap touches, hover leaves a wake ----------
+  const ptr = new Map(); let vel = [0, 0], home = { yaw: 0, pitch: .20 }, trail = null, pinch = 0;
+  const ndc = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; };
+  const clampPitch = p => Math.min(1.15, Math.max(-.30, p));
+  function touchAt(x, y, s = 1) {
+    const hit = world.waterAt(x, y);
+    if (hit) { world.ripple(hit.x, hit.z, s); music?.touch?.(x, Math.min(1, Math.log(hit.dist / 6 + 1) / 4), s); }
+    else { world.meteor(world.rayAt(x, y), 1.1); music?.skyTouch?.(x); }
+  }
+  canvas.addEventListener("pointerdown", e => {
+    if (!started) return; canvas.setPointerCapture(e.pointerId);
+    ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: ptr.size > 0 }); vel = [0, 0];
+    if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); a.moved = b.moved = true; }
+  });
+  canvas.addEventListener("pointermove", e => {
+    poke(); if (!started) return; const p = ptr.get(e.pointerId), [nx, ny] = ndc(e);
+    if (p) {
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (Math.hypot(p.x - p.x0, p.y - p.y0) > 7) p.moved = true;
+      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoom(pinch / Math.max(d, 1)); pinch = d; return; }
+      if (p.moved) { const k = 2 * world.cam.tan[1] / canvas.clientHeight; vel = [-dx * k, dy * k]; world.yaw += vel[0]; world.pitch = clampPitch(world.pitch + vel[1]); lastLook = performance.now(); canvas.classList.add("drag"); }
+    } else if (e.pointerType === "mouse") {
+      const hit = world.waterAt(nx, ny); canvas.classList.toggle("touch", !!hit);
+      if (hit && hit.dist < 90) {
+        const now = performance.now(), d = trail ? Math.hypot(hit.x - trail.x, hit.z - trail.z) : 9;
+        if (d > .7 + hit.dist * .09 && now - (trail?.t || 0) > 170) { world.ripple(hit.x, hit.z, .16, "hover"); trail = { ...hit, t: now }; }
+      }
+    }
+  });
+  const up = e => {
+    const p = ptr.get(e.pointerId); ptr.delete(e.pointerId); canvas.classList.remove("drag");
+    if (p && !p.moved && e.type === "pointerup" && started) { const [x, y] = ndc(e); touchAt(x, y, Math.min(1.25, .75 + (performance.now() - p.t) / 900)); }
+  };
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  const zoom = k => { world.vfov = Math.min(1.15, Math.max(.32, world.vfov * k)); lastLook = performance.now(); };
+  canvas.addEventListener("wheel", e => { e.preventDefault(); if (started) { zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0012)); poke(); } }, { passive: false });
+  function stepLook(dt) {
+    if (!ptr.size) { world.yaw += vel[0]; world.pitch = clampPitch(world.pitch + vel[1]); const k = Math.exp(-dt * 3.2); vel = [vel[0] * k, vel[1] * k]; }
+    const idle = (performance.now() - lastLook) / 1000;
+    if (idle > 45) { // after a while, drift back toward the giant
+      const k = 1 - Math.exp(-dt * .05 * Math.min(1, (idle - 45) / 20)); world.yaw -= Math.atan2(Math.sin(world.yaw - home.yaw), Math.cos(world.yaw - home.yaw)) * k;
+      world.pitch += (home.pitch - world.pitch) * k; world.vfov += (.86 - world.vfov) * k;
+    }
+  }
+
+  // ---------- interface ----------
+  const poke = () => { lastInput = performance.now(); body.classList.remove("idle"); };
+  for (const ev of ["pointerdown", "keydown", "focusin"]) addEventListener(ev, poke);
+  $("bar").addEventListener("pointermove", poke); $("music").addEventListener("pointermove", poke);
+  function setPaused(p) {
+    if (!started) return; paused = p; body.classList.toggle("paused", p); const b = $("play"); b.setAttribute("aria-label", p ? "Play" : "Pause"); b.title = (p ? "Play" : "Pause") + " (space)";
+    if (!music) return;
+    // Fade out before suspending; if play is pressed mid-fade, don't suspend.
+    if (p) Promise.resolve(music.pause()).then(() => paused && ctx.suspend()); else ctx.resume().then(() => music.resume());
+  }
+  $("play").onclick = () => setPaused(!paused);
+  $("volume").value = store.get("volume", .8);
+  $("volume").addEventListener("input", e => { music?.setVolume(+e.target.value); store.set("volume", e.target.value); });
+  const canFull = document.fullscreenEnabled || document.webkitFullscreenEnabled; $("full").hidden = !canFull;
+  const toggleFull = () => { const d = document, el = d.documentElement; const r = (d.fullscreenElement || d.webkitFullscreenElement) ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (el.requestFullscreen || el.webkitRequestFullscreen).call(el); r?.catch?.(() => toast("Full screen isn't available here")); };
+  $("full").onclick = toggleFull;
+  const panel = open => { $("music").hidden = !open; $("musicBtn").setAttribute("aria-expanded", open); };
+  $("musicBtn").onclick = () => panel($("music").hidden);
+  $("add").onclick = () => $("files").click();
+  const addFiles = async fs => {
+    fs = [...fs].filter(f => /^(audio|video)\//.test(f.type) || /\.(mp3|wav|flac|ogg|oga|m4a|aac|opus|webm)$/i.test(f.name));
+    if (!fs.length) return toast("Those don't look like audio files"); if (!music) return;
+    const at = music.tracks.length; await music.addFiles(fs); if (music.useTracks(at) === false) toast("That file couldn't be played"); drawTracks(); if (paused) setPaused(false);
+  };
+  $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+  $("srcGen").onclick = () => { music.useGenerative(); drawTracks(); };
+  $("prev").onclick = () => music.prev(); $("next").onclick = () => music.next();
+  function drawTracks() {
+    if (!music) return; const own = music.mode === "tracks"; $("srcGen").setAttribute("aria-pressed", !own);
+    $("tracks").replaceChildren(...music.tracks.map((t, i) => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.textContent = t.bad ? `${t.name} (can't be played)` : t.name; b.disabled = !!t.bad; b.setAttribute("aria-pressed", own && i === music.current); b.onclick = () => { music.useTracks(i); drawTracks(); }; li.append(b); return li; }));
+    $("prev").hidden = $("next").hidden = !own || music.tracks.length < 2;
+    $("nowPlaying").textContent = own ? music.tracks[music.current]?.name ?? "Your tracks" : "Living music";
+  }
+  let dragDepth = 0; const hasFiles = e => e.dataTransfer?.types?.includes("Files");
+  addEventListener("dragenter", e => { if (hasFiles(e)) { e.preventDefault(); dragDepth++; body.classList.add("dropping"); } });
+  addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+  addEventListener("dragleave", e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; body.classList.remove("dropping"); } });
+  addEventListener("drop", async e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; body.classList.remove("dropping"); const fs = [...e.dataTransfer.files]; if (!started) await enter(); addFiles(fs); });
+  addEventListener("keydown", e => {
+    if (!started || e.ctrlKey || e.metaKey || e.altKey) return; const inUi = e.target.closest?.("button,input"), k = e.key.toLowerCase();
+    if (k === " " && !inUi) { e.preventDefault(); setPaused(!paused); }
+    else if (k === "f") toggleFull(); else if (k === "m") panel($("music").hidden); else if (k === "escape") panel(false);
+    else if (inUi?.matches?.("input")) return;
+    else if (k === "arrowleft") { vel[0] = -.012; lastLook = performance.now(); } else if (k === "arrowright") { vel[0] = .012; lastLook = performance.now(); }
+    else if (k === "arrowup") { vel[1] = .008; lastLook = performance.now(); } else if (k === "arrowdown") { vel[1] = -.008; lastLook = performance.now(); }
+    else if (k === "[") nudge(-.03); else if (k === "]") nudge(.03);
+    else if (k === "enter" && !inUi) touchAt((Math.random() - .5) * 1.2, -.35 - Math.random() * .4, .9);
+  });
+
+  // ---------- adaptive quality: protect smoothness, but win sharpness back quickly ----------
+  // Judges the typical (median) frame in short windows, so loading, tab switches and stray hiccups don't count.
+  const perf = { t: [], good: 0, bad: 0, ceil: 1, ceilUntil: 0, raised: 0, penalty: 20000, warm: performance.now() + 2500 };
+  function setScale(k) { world.scale = Math.min(1, Math.max(.45, k)); world.resize(); perf.t.length = 0; perf.good = perf.bad = 0; }
+  function adapt(ms, now) {
+    if (now < perf.warm || document.hidden || ms > 200) { perf.t.length = 0; return; }
+    perf.t.push(ms); if (perf.t.length < 40) return;
+    const mid = perf.t.sort((a, b) => a - b)[20]; perf.t.length = 0;
+    if (mid > 20) { perf.good = 0; perf.bad++; } else if (mid < 17.6) { perf.bad = 0; perf.good++; } else perf.good = perf.bad = 0;
+    if (perf.bad >= 2 && world.scale > .45) { // two slow windows in a row: a real problem
+      if (now - perf.raised < 8000) { perf.ceil = world.scale * .97; perf.ceilUntil = now + perf.penalty; perf.penalty = Math.min(perf.penalty * 2, 3e5); }
+      setScale(world.scale * Math.max(.78, Math.sqrt(16 / mid)));
+    } else if (perf.good >= 3 && world.scale < 1) {
+      const to = Math.min(1, world.scale * 1.15); if (to > perf.ceil && now < perf.ceilUntil) return;
+      perf.raised = now; setScale(to);
+    }
+  }
+
+  // ---------- loop ----------
+  let worldTick = 0;
+  function frame(now) {
+    requestAnimationFrame(frame); const ms = now - last; last = now; const dt = Math.min(.05, Math.max(0, ms / 1000));
+    if (lost) return; if (!paused) adapt(ms, now);
+    world.fade = Math.min(1, (world.fade || 0) + dt / 2.6);
+    if (paused) return; // hold the last image
+    world.still = calm.matches;
+    if (started) { stepPhase(dt); stepLook(dt); }
+    if (music && started) {
+      music.update?.(); const l = music.levels(), k = 1 - Math.exp(-dt * 2.2); world.bass += (l.bass - world.bass) * k; world.level += (l.level - world.level) * k;
+      if (typeof music.breath === "number") world.breathIn = music.breath;
+      if (music.chord) { world.hueGoal = (music.chord.hue || 0) * .22; }
+      if (now - worldTick > 250) { worldTick = now; music.setWorld(world.state); }
+    }
+    world.hueShift = (world.hueShift || 0) + ((world.hueGoal || 0) - (world.hueShift || 0)) * (1 - Math.exp(-dt * .12));
+    world.render(dt);
+    if (started && now - lastInput > 4200 && !$("music").matches(":not([hidden])") && !$("bar").contains(document.activeElement?.matches?.(":focus-visible") ? document.activeElement : null)) body.classList.add("idle");
+  }
+  let lost = false;
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; });
+  canvas.addEventListener("webglcontextrestored", () => location.reload());
+  addEventListener("resize", () => world?.resize());
+
+  async function enter() {
+    if (started) return; started = true; lastInput = lastLook = performance.now(); body.classList.remove("intro"); canvas.focus({ preventScroll: true });
+    if (ctx) { try { await ctx.resume(); } catch {} }
+    try { await ready; } catch {}
+    if (music) { music.setWorld(world.state || { phase: world.phase, night: 0, eclipse: 0, sunset: 0 }); music.setVolume(+$("volume").value); music.start(); } else toast("Sound isn't available in this browser");
+  }
+  $("enter").onclick = enter;
+
+  // ---------- boot ----------
+  let ready = Promise.resolve();
+  const boot = async () => {
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // let the title paint first
+    try { world = new World(canvas); } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
+    world.fade = 0; last = performance.now(); requestAnimationFrame(frame);
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
+      music.onNote = n => world.note(n); music.onChange = drawTracks; music.onError = n => { toast(`Couldn't play ${n}`); drawTracks(); };
+      ready = music.prepare(p => { $("enterText").textContent = p < 1 ? `Waking the sea ${Math.round(p * 100)}%` : "Begin"; });
+      await ready;
+    } catch (e) { console.error(e); music = null; }
+    $("enterText").textContent = "Begin"; $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
+  };
+  boot();
+  window.rings = { get world() { return world; }, get music() { return music; }, touchAt, enter };
+}
