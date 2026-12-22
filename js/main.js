@@ -112,7 +112,8 @@
   $("prev").onclick = () => music.prev(); $("next").onclick = () => music.next();
   function drawTracks() {
     if (!music) return; const own = music.mode === "tracks"; $("srcGen").setAttribute("aria-pressed", !own);
-    $("tracks").replaceChildren(...music.tracks.map((t, i) => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.textContent = t.bad ? `${t.name} (can't be played)` : t.name; b.disabled = !!t.bad; b.setAttribute("aria-pressed", own && i === music.current); b.onclick = () => { music.useTracks(i); drawTracks(); }; li.append(b); return li; }));
+    const at = [...$("tracks").querySelectorAll("button")].indexOf(document.activeElement); // the list is rebuilt: keep the keyboard where it was
+    $("tracks").replaceChildren(...music.tracks.map((t, i) => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button"; b.textContent = t.bad ? `${t.name} (can't be played)` : t.name; b.disabled = !!t.bad; b.setAttribute("aria-pressed", own && i === music.current); b.onclick = () => { music.useTracks(i); drawTracks(); if (paused) setPaused(false); }; li.append(b); return li; })); if (at >= 0) $("tracks").querySelectorAll("button")[at]?.focus();
     $("prev").hidden = $("next").hidden = !own || music.tracks.length < 2;
     $("nowPlaying").textContent = own ? music.tracks[music.current]?.name ?? "Your tracks" : "Living music";
   }
@@ -120,10 +121,10 @@
   addEventListener("dragenter", e => { if (hasFiles(e)) { e.preventDefault(); dragDepth++; body.classList.add("dropping"); } });
   addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
   addEventListener("dragleave", e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; body.classList.remove("dropping"); } });
-  addEventListener("drop", async e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; body.classList.remove("dropping"); const fs = [...e.dataTransfer.files]; if (!started) await enter(); addFiles(fs); });
+  addEventListener("drop", async e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; body.classList.remove("dropping"); const fs = [...e.dataTransfer.files]; if (!started) { if ($("enter").disabled) return toast("One moment, the sea is still waking"); await enter(); } addFiles(fs); });
   addEventListener("keydown", e => {
-    if (!started || e.ctrlKey || e.metaKey || e.altKey) return; const inUi = e.target.closest?.("button,input"), k = e.key.toLowerCase();
-    if (k === " " && !inUi) { e.preventDefault(); setPaused(!paused); }
+    if (!started || e.ctrlKey || e.metaKey || e.altKey) return; const inUi = e.target.closest?.("button,input"), k = e.key.toLowerCase(); if (e.repeat && !k.startsWith("arrow")) return;
+    if (k === " " && !(inUi && inUi.matches("button"))) { e.preventDefault(); setPaused(!paused); }
     else if (k === "f") toggleFull(); else if (k === "m") panel($("music").hidden); else if (k === "escape") panel(false);
     else if (inUi?.matches?.("input")) return;
     else if (k === "arrowleft") { vel[0] = -.012; lastLook = performance.now(); } else if (k === "arrowright") { vel[0] = .012; lastLook = performance.now(); }
@@ -137,12 +138,12 @@
   // A short ladder: first cheaper in ways nobody can see, then fewer pixels. It finds its rung in the first seconds and then stays;
   // later it moves only for a lasting problem, and climbs back at most once a minute. World.resize dissolves every change.
   const RUNGS = [[1, 0], [1, 1], [.87, 1], [.74, 1], [.62, 1], [.47, 1]], LOW = 4, LAST = RUNGS.length - 1; // [resolution, eco]; the last rung is for emergencies
-  const perf = { level: 0, base: 16.7, from: null, t: [], good: 0, bad: 0, flat: 0, moved: -1e9, rose: -1e9, wall: -1, wallUntil: 0, penalty: 3e5, start: 0, pick: store.get("quality", "auto") };
+  const perf = { level: 0, base: 16.7, from: null, t: [], good: 0, bad: 0, flat: 0, moved: -1e9, rose: -1e9, wall: -1, wallUntil: 0, penalty: 3e5, start: 0, pick: ["fine", "light"].find(k => k === store.get("quality")) || "auto" };
   function setLevel(l, now) {
-    if (l === perf.level) return; perf.level = l; [world.scale, world.eco] = RUNGS[l]; world.resize(); perf.moved = now; perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; store.set("level", l);
+    if (l === perf.level) return; perf.level = l; [world.scale, world.eco] = RUNGS[l]; world.resize(); perf.moved = now; perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; store.set("level", l); if (paused) { world.heldK = 0; seen = ""; } // a held picture has no time to dissolve
   }
   function startLevel(now) { // begin one rung above where the last visit settled: that machine may have been busy
-    perf.start = now; const l = perf.pick === "fine" ? 0 : perf.pick === "light" ? 3 : Math.min(LOW, Math.max(0, (+store.get("level", 0) || 0) - 1)); setLevel(l, now);
+    perf.start = now; const l = perf.pick === "fine" ? 0 : perf.pick === "light" ? 3 : Math.min(LOW, Math.max(0, Math.floor(+store.get("level", 0) || 0) - 1)); setLevel(l, now);
   }
   const PICKS = { auto: "automatic", fine: "finest", light: "light" };
   function nextPick() {
@@ -170,16 +171,17 @@
   }
 
   // ---------- loop ----------
-  let worldTick = 0, seen = "", heard = 0;
+  let worldTick = 0, seen = "", heard = 0, dpr = devicePixelRatio;
   function frame(now) {
     requestAnimationFrame(frame); const ms = now - last; last = now; const dt = Math.min(.05, Math.max(0, ms / 1000));
-    if (lost) return; if (!paused) adapt(ms, now);
+    if (lost) return; if (devicePixelRatio !== dpr) { dpr = devicePixelRatio; world.resize(); } // moved to another screen, or zoomed
+    if (!paused) adapt(ms, now);
     // Back from another tab: the music went on through the day, so the sky catches up with it.
     if (music && started && !paused) { const t = ctx.currentTime; if (ms > 1500 && targetPhase === null) world.phase = (world.phase + Math.max(0, t - heard) / CYCLE) % 1; heard = t; }
     world.fade = Math.min(1, (world.fade || 0) + dt / 2.6);
     if (paused) { // hold the last image, but redraw it when the window, the view or the hour changes
       coast(dt); if (targetPhase !== null) stepPhase(dt);
-      const is = [canvas.width, canvas.height, world.yaw, world.pitch, world.vfov, world.phase, world.fade].join(); if (is !== seen) { seen = is; world.render(0); } return;
+      const is = [canvas.width, canvas.height, world.yaw, world.pitch, world.vfov, world.phase, world.fade].join(); if (is !== seen) { seen = is; world.heldK = 0; world.render(0); } return;
     }
     seen = "";
     world.still = calm.matches;
@@ -199,13 +201,13 @@
   const GONE = "The graphics card stopped answering. Reload the page to bring the picture back."; let goneTimer;
   canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); if (!world) return; lost = true; toast("The picture slipped away for a moment. It should come back by itself.", 9000); goneTimer = setTimeout(() => fail(GONE), 9000); });
   canvas.addEventListener("webglcontextrestored", async () => {
-    clearTimeout(goneTimer); if (!world) return location.reload();
+    clearTimeout(goneTimer); if (!world || !started) return location.reload();
     try {
       const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal"]) if (old[k] !== undefined) w[k] = old[k];
       w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
     } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
   });
-  addEventListener("resize", () => world?.resize());
+  addEventListener("resize", () => { if (!lost) world?.resize(); });
 
   // Keep the screen from dimming while the piece plays; the browser drops the lock whenever the tab is hidden.
   let awake = null;

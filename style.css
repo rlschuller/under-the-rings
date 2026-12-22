@@ -57,3 +57,4 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 @media(max-width:560px){.vol{display:none!important}#bar{width:calc(100vw - 32px);justify-content:space-between}.time{flex:1}.time input{width:100%;flex:1}}
 @media(max-height:430px){#intro{padding-bottom:24px}#lede{margin:8px 0 14px}.hint{display:none}}
 #music button:disabled{color:rgba(226,240,236,.5);cursor:default;background:none}
+@media(max-width:420px){#hour{display:none}} /* narrow phones: the slider needs the room, and its colours tell the hour */

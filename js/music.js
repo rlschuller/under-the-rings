@@ -1325,7 +1325,8 @@ class Music {
     if (old.seen && now > old.at) {
       let d = next.phase - old.phase;
       if (d < -0.5) d += 1;
-      if (Math.abs(d) < 0.02) next.rate = lerp(old.rate, clamp(d / (now - old.at), 0, 1 / 60), 0.1);
+      const v = d / (now - old.at) * DAY_SECONDS;   // 1 is the natural pace; a struggling machine runs a little below it
+      if (Math.abs(d) < 0.02 && v >= 0 && v < 2.5) next.rate = lerp(old.rate, v / DAY_SECONDS, 0.1);
       else this._replan = true;      // the listener moved the sun
     }
     this._world = next;
