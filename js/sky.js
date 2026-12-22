@@ -520,6 +520,7 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   // By night: blue-green depths, a little light from the curtains overhead, and silent warmth far down that swells and fades over many seconds
   vec3 na=mix(vec3(dot(al,K)),al,.66);
   c+=na*mix(vec3(.027,.062,.086),vec3(.072,.036,.052),.85*uEcl)*(.35+.65*mu)*(1.+.25*uBreath)+(vec3(.0008,.0026,.0056)*mu+na*vec3(.006,.040,.042)*uAur*(.25+.75*smoothstep(-.5,.9,n.y)))*nt*dark*(1.-uEcl);
+  if(uMoment>.002){float sl=smoothstep(.05,1.,dot(n,normalize(U*.62-R*.66+F*.42))),lm=dot(na,K);c+=(na+lm)*mix(vec3(.022,.092,.096),vec3(.056,.050,.128),smoothstep(-.1,.85,dot(n,U)))*sl*(.55+.9*fr)*nt*uMoment;} // the great curtain lies as a soft sheen on the side that faces it
   c+=ec*vec3(1.05,1.20,1.10)*mix(t.a,B.a,.65)*(.55+1.5*hB)*nt*(.095+.03*uPulse)*(.3+.7*mu);
   float cs=max(dot(d,uSun),0.);if(cs>.15)c+=mix(vec3(1.,.30,.13),vec3(1.,.74,.50),pow(cs,12.))*(pow(1.-min(mu,1.),7.)*1.5+pow(1.-min(mu,1.),2.6)*.42*smoothstep(-.75,.35,nl)*(1.-uEcl))*pow(cs,7.); // light bent round the limb
   float co=acos(clamp(dot(n,uRingN),-1.,1.));if(co<.78&&nt*dark>.001){vec3 e1=normalize(cross(uRingN,F)),e2=cross(e1,uRingN);float ph=atan(dot(n,e1),dot(n,e2))/6.2831853; // only round the pole
@@ -618,7 +619,10 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
   vec3 P=mix(A,B,h),Q=mix(A,B,l),e=P-Q;float u=clamp(dot(d-Q,e)/max(dot(e,e),1e-6),0.,1.);float r=length(d-Q-e*u);float w=max(uPx*.8,.0007);
   col+=mix(vec3(.2,.75,.8),vec3(1.,.9,.75),u)*exp(-r*r/(w*w*(.3+u)))*u*u*u*uMetB[i].w*7.*sin(k*3.14159)*(.2+.8*dark);}
  if(dark>.003){vec2 vu=panoUv(d);vec3 ve=vec3(0);for(int i=0;i<4;i++){vec2 k=vec2(i<2?.75:-.75,(i&1)==0?.75:-.75);ve+=.25*textureLod(uVeil,vu+k/vec2(2048.,420.),0.).rgb;} // a soft tent: slanting rays stay smooth
-  vec3 gr=vec3(0);if(uOwn>0.){gr=own(d,detail<.5?3.:0.)*mix(.10,.62,uOwn)+glow(d,22.)*.72*mix(1.25,1.,uOwn);if(detail<.5)for(float i=1.;i<5.;i++)gr+=(.52-.08*i)*own(normalize(d+vec3(0,i*.085,0)),4.);gr/=1.+.60*max(gr.g,gr.b);}          // for the sea: swell draws the great curtain's light down into a long path
+  vec3 gr=vec3(0);if(uOwn>0.){vec3 ow=own(d,detail<.5?3.:0.),wi=glow(d,22.);gr=ow*mix(.10,.62,uOwn)+wi*.72*mix(1.25,1.,uOwn);if(detail<.5)for(float i=1.;i<5.;i++)gr+=(.52-.08*i)*own(normalize(d+vec3(0,i*.085,0)),4.);gr/=1.+.60*max(gr.g,gr.b);          // for the sea: swell draws the great curtain's light down into a long path
+   if(detail<.5)gr*=vec3(1.08,1.06,1.24);                                   // portal and water take it a little cooler
+   else{float q=max(wi.g,wi.b),k=smoothstep(.10,.40,q);gr=max(gr+(ow-wi)*uOwn*.14*k,0.)*(1.-.60*k);                                   // only the brightest part is held back, by its wide glow and not pixel by pixel, so that the rays in it stay clear
+    gr*=mix(vec3(1.),vec3(1.40,.40,1.28),1.*k*smoothstep(.34,.66,d.y-.20*(2.7-uArch.y)));}}   // and it passes into violet overhead
  // Over the rings the curtain thins to a breath, evenly and whatever the ringlet, and the ice answers with a little of its colour: so every line keeps its contrast.
  float ov=0.;if(dot(d,uPl)>.70){float rt=dot(uPl,uRingN)/dot(d,uRingN)*PD,rr=length(d*rt-uPl*PD)/PR;if(rt>0.)ov=smoothstep(.95,1.45,rr)*(1.-smoothstep(2.3,3.1,rr));}ve/=1.+1.3*max(ve.g,ve.b);ve+=gr*(1.-.45*ov);
  col+=ve*(1.-.86*mix(g.a,max(g.a,.80),ov))*ext+col*ve*ov*.9;}
