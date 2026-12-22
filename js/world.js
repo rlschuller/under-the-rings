@@ -23,7 +23,7 @@ class World {
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
-      arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF),
+      arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final),
     };
   }
@@ -64,7 +64,7 @@ class World {
     this.buildOcean();
     // Index buffers for the ocean fan and the creature bells
     this.gridO = this.grid(540, 420); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
-    this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(140, 40);
+    this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(260, 72);
   }
   grid(nx, ny) {
     const gl = this.gl, a = new Uint32Array(nx * ny * 6); let k = 0;
@@ -194,6 +194,17 @@ class World {
     this.dreamSea = ss(.3, 1);   // the calm comes first, the planet after it
     return { uDrm: [X / D, Z / D, ss(0, .6), this.dreamSea], uDrmS: Math.sin(.24 + .30 * Math.sin((this.weather.t || 0) * .0041 - .9)) };
   }
+  // Lanterns: when the night's score calls them, a couple of hundred small medusae leave the water ahead of us and rise into the stars.
+  // Their clock starts with the call and runs in seconds, so nobody hurries; leaving that hour by hand lets them fade. evLock shows them at their fullest.
+  bloomStep(dt) {
+    const D = 92, ev = this.nightEv("lanterns"), lock = this.evLock && this.evLock.lanterns, w = World.NIGHT.lanterns, here = this.phase > w[0] - .001 && this.phase < w[3] + .035;
+    if (lock !== undefined) { this.bloomers = lock > 0 ? { uBl: [(this.bloomAt ?? .50) * D, 0, 0, 27], uBk: lock } : null; return; }
+    if (this.bloomT == null && ev > 0) { this.bloomT = 0; this.bloomK = 1; this.bloomAz = this.yaw; this.bloomSeed = ((this.bloomSeed ?? 0) + 1.7) % 100; }
+    if (this.bloomT == null) return this.bloomers = null;
+    this.bloomT += dt; this.bloomK = Math.max(0, Math.min(1, this.bloomK + (here ? dt : -dt) / 4));
+    if (this.bloomK <= 0 || (this.bloomT > D && ev <= 0)) return this.bloomers = this.bloomT = null;
+    this.bloomers = { uBl: [this.bloomT, this.bloomAz, this.bloomSeed, 27], uBk: this.bloomK };
+  }
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   medusaLight() {
     const C = [[1, .46, .36], [.16, .66, .78], [.52, .46, .92]], P = [], Q = [], off = a => Math.abs(Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)));
@@ -236,11 +247,12 @@ class World {
   spawn() {
     const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
     this.medusae = [
-      m(0, .59, 440, 128, 56, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
-      m(2, -.155, 1050, 118, 38, .61), m(1, -.075, 1600, 130, 46, .83), m(0, -.005, 2300, 130, 58, .29), // a procession into the haze
+      m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
+      m(2, -.155, 1050, 122, 44, .61), m(1, -.075, 1600, 150, 58, .83), m(0, -.005, 2300, 165, 78, .29), // a procession into the haze
       m(1, 1.18, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, .97, 1500, 330, 60, .55),
       m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
       m(0, 3.02, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
+      m(1, 0, 1200, 60, 17, .38), // the passer: crosses behind the arch once a night (placed in stepCreatures)
     ];
   }
   stepCreatures(dt) {
@@ -249,9 +261,13 @@ class World {
     // Composition at rest: gate, giant and hero make one falling diagonal. Narrower frames push the hero lower and further off,
     // so its bell stays clear of the giant's limb; on tall screens it rises above the ring.
     const hero = this.medusae[0], asp = this.w / this.h, tx = Math.tan(this.vfov0 / 2) * asp, n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
-    if (!tall) { hero.az0 = Math.atan(.81 * tx) + .075 * n; hero.dist0 = 440 + 200 * n; hero.y0 = hero.dist0 * (.29 - .125 * n); }
+    if (!tall) { hero.az0 = Math.atan(.765 * tx) + .075 * n; hero.dist0 = 440 + 200 * n; hero.y0 = hero.dist0 * (.275 - .115 * n); }
     else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
     [-.155, -.075, -.005].forEach((a, i) => { this.medusae[1 + i].az0 = a + (tall ? .18 : 0); }); // keep the procession out of the portal
+    // Once a night the hero drifts off past the frame edge, changes depth out there, and comes home from the nearer side. The filter absorbs any scrubbing.
+    const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
+    const goal = [away * (tall ? -.36 : .42), away * (330 - 440 * q3), away * 26], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
+    this.heroLean = (goal[0] - go[0]) * 5; goal.forEach((g, i) => go[i] += (g - go[i]) * ek);
     const per = 34, turn = Math.floor(t / per), k = t - turn * per, back = turn % 2 ? -1 : 1;
     for (const j of this.medusae) {
       const s = j.seed * 40, st = [sin(t * TAU / 1130 + s), sin(t * TAU / 830 + s * 1.7), sin(t * TAU / 1490 + s * 2.3)];
@@ -259,22 +275,28 @@ class World {
       const f = j.ph % 1, lift = f < .42 ? .5 - .5 * Math.cos(Math.PI * f / .42) : .5 + .5 * Math.cos(Math.PI * (f - .42) / .58);
       const cal = j === hero ? .4 : 1; // the hero keeps closer to its place
       j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * 3 / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
-      const y = j.y0 * (1 + .03 * st[2]) + (lift - .5) * j.size * .16 + sin(t * TAU / 71 + s * 3) * j.size * .06;
+      if (j === hero) { j.az += go[0]; j.dist += go[1]; }
+      const y = (j === hero ? go[2] * j.dist / 440 : 0) + j.y0 * (j === hero ? j.dist / j.dist0 : 1) * (1 + .03 * st[2]) + (lift - .5) * j.size * .16 + sin(t * TAU / 71 + s * 3) * j.size * .06;
       j.pos = [sin(j.az) * j.dist, y, -Math.cos(j.az) * j.dist];
       const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
       const lean = j === hero ? (tall ? .18 : -.40) : 0, lk = lean ? .4 : 1;
-      j.tilt = [lean + lk * lx(t), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
+      j.tilt = [lean + lk * lx(t) + (j === hero ? Math.max(-.3, Math.min(.3, this.heroLean)) : 0), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
       const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
       if (j.wave > 4.6) j.wave = 9;
       // Notes ask for light; the body answers softly.
       j.want *= Math.exp(-dt * .55); j.glow += (j.want - j.glow) * (1 - Math.exp(-dt * 1.6));
+    }
+    {   // The passer follows a level line behind the arch while it is morning on the other side.
+      const j = this.medusae[this.medusae.length - 1], g = World.MONUMENTS[0].pos, w = World.NIGHT.portalDawn, lock = this.evLock && this.evLock.portalDawn, s = lock !== undefined ? .5 : Math.min(1, Math.max(0, (this.phase - w[0]) / (w[3] - w[0])));
+      const gd = Math.hypot(g[0], g[2]), ga = Math.atan2(g[0], -g[2]), half = 121 / gd; j.dist = gd * 1.32; j.az = ga + half * 2.6 * (s - .5);
+      j.vis = Math.min(1, this.nightEv("portalDawn") * 2) * Math.min(1, 5 * s, 5 * (1 - s)); j.pos = [sin(j.az) * j.dist, 74 + 10 * sin(s * 5) + 1.5 * sin(t * TAU / 11), -Math.cos(j.az) * j.dist];
     }
     const h = n => { const x = sin(n * 91.7 + 3.1) * 4375.85; return x - Math.floor(x); };
     // The leviathan: once in about thirteen minutes, for under three.
     const lp = 790, lt = t - 165, lk = Math.floor(lt / lp), lu = (lt - lk * lp) / 170; this.lev = null;
     if (lt > 0 && lu < 1) {
       const dir = !lk || h(lk + 21) < .5 ? -1 : 1, c = lk ? (h(lk + 11) - .5) * 5 : .33, az = c + dir * (lu - .5) * .72, D = 2900;
-      this.lev = { uLvA: [sin(az) * D, 430 + 70 * sin(lu * 3), -Math.cos(az) * D, 1150], uLvB: [az + (dir > 0 ? 0 : Math.PI) + dir * .22, Math.min(1, 4 * lu * (1 - lu)) ** 1.5 * .88, -dir * .42] };
+      this.lev = { uLvA: [sin(az) * D, 430 + 70 * sin(lu * 3), -Math.cos(az) * D, 1150], uLvB: [az + (dir > 0 ? 0 : Math.PI) + dir * .22, Math.min(1, 4 * lu * (1 - lu)) ** 1.5 * (.88 + .10 * (this.state?.night || 0)), -dir * .42] };
     }
   }
 
@@ -395,16 +417,20 @@ class World {
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     if (this.lev) { gl.enable(gl.CULL_FACE); gl.cullFace(lo ? gl.BACK : gl.FRONT); mesh(pr.lev, this.gridL, 0, this.lev); gl.disable(gl.CULL_FACE); }
+    if (this.bloomers) { GLX.use(pr.bloomers, env, base, this.bloomers); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 220); }
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
+    // Distant animals would be smudges in daylight haze: they come out as the light goes.
+    const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
     const list = [...this.medusae].sort((a, b) => b.dist - a.dist);
     for (const j of list) {
       const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
       if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700)) continue;
-      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uTilt: j.tilt, uSp: [0, 1, 2].map(i => +(i === j.sp)) };
+      const vis = (j.vis ?? 1) * (1 - cl((j.dist0 - 700) / 150) * (1 - dark)); if (vis < .004) continue;
+      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uVis: vis, uTilt: j.tilt, uSp: [0, 1, 2].map(i => +(i === j.sp)) };
       const far = j.dist > 1200, nt = [64, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = [8, 4, 4][j.sp], big = !lo && j.size / d > .085, seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
       const tent = (uFirst, n) => { GLX.use(pr.tent, env, base, u, { uCnt: nt, uFirst, uSeg: seg - 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, seg * 2, n); };
       const wall = (g, uPart, face) => { gl.enable(gl.CULL_FACE); gl.cullFace((face > 0) === (flip > 0) ? gl.BACK : gl.FRONT); mesh(pr.bell, g, 0, u, { uPart }); gl.disable(gl.CULL_FACE); };
-      if (env.uNight + env.uEcl > .01) { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       tent(0, nt / 2); wall(bell, 1, -1); if (!lo) wall(this.gridBs, 0, -1);
       mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, far ? this.gridAs : big ? this.gridAh : A, na, u, { uCnt: na });
       if (!lo) wall(this.gridBs, 0, 1); wall(bell, 1, 1); tent(nt / 2, nt / 2);
@@ -440,7 +466,7 @@ class World {
     this.pulse *= Math.exp(-dt * 1.1); this.auroraSurge *= Math.exp(-dt * .05);
     for (const r of this.ripples) r[2] += dt;
     for (const m of this.meteors) if (m.k < 1) m.k += dt / m.dur;
-    this.dreamStep(dt); this.stepCreatures(dt); this.camera(); const cel = this.celestial(), { cam } = this;
+    this.dreamStep(dt); this.stepCreatures(dt); this.bloomStep(dt); this.camera(); const cel = this.celestial(), { cam } = this;
     if ((this.nextMeteor -= dt * (.2 + this.state.night + this.state.eclipse)) < 0) {
       this.nextMeteor = 6 + Math.random() * 34; this.meteor(V3.dir(cam.yaw + (Math.random() - .5) * 1.4, .25 + Math.random() * .5), .5 + Math.random() * .8);
     }
