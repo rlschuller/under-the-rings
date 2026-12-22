@@ -21,7 +21,7 @@ class World {
       giant: P("giant", SH.full, SH.giant), giantF: P("giantF", SH.full, SH.giantF), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
-      gate: P("gate", SH.ray, SH.gate), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
+      gate: P("gate", SH.ray, SH.gate), gateR: P("gateR", SH.ray, SH.gateR), gateM: P("gateM", SH.ray, SH.gateM), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), pool: P("pool", SH.poolV, SH.poolF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
@@ -676,14 +676,16 @@ class World {
     return [X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1];
   }
   gateEnv(flip) { const s = World.MONUMENTS[0]; return { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco, ...GATE.env(this.time, flip < 0 ? this.whole : 0) }; }
-  // First half of the ring for the picture itself (see GATE_SRC): two samples a pixel, kept aside until monuments() lays them into the scene.
+  // First half of the ring for the picture itself (see GATE_SRC): two samples a pixel, found (gateM) and then shaded (gateA), kept aside until monuments() lays them into the scene.
   arch(env) {
-    const gl = this.gl, { gateA } = this.pr, B = this.archBox = this.eco || !gateA ? null : this.bounds(World.MONUMENTS[0], env.uVP, 1, this.w, this.h); if (!B) return;
+    const gl = this.gl, { gateM, gateA } = this.pr, B = this.archBox = this.eco || !gateA ? null : this.bounds(World.MONUMENTS[0], env.uVP, 1, this.w, this.h); if (!B) return;
     B[2] += B[0] & 1; B[3] += B[1] & 1; B[0] &= ~1; B[1] &= ~1; B[2] = Math.min(this.w - B[0], B[2]) + 1 & ~1; B[3] = Math.min(this.h - B[1], B[3]) + 1 & ~1; // whole 2x2 blocks
-    let T = this.archT; if (!T || T.w < B[2] || T.h < B[3]) { const w = Math.max(T ? T.w : 0, B[2] + 63 & ~63), h = Math.max(T ? T.h : 0, B[3] + 63 & ~63); GLX.free(T); T = this.archT = GLX.target([GLX.tex(w, h, { nearest: true }), GLX.tex(w, h, { fmt: gl.RGBA32F, nearest: true })]); }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.f); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, B[2], B[3]);
+    let T = this.archT; if (!T || T.w < B[2] || T.h < B[3]) { const w = Math.max(T ? T.w : 0, B[2] + 63 & ~63), h = Math.max(T ? T.h : 0, B[3] + 63 & ~63); GLX.free(T); GLX.free(this.archM); T = this.archT = GLX.target([GLX.tex(w, h, { nearest: true }), GLX.tex(w, h, { fmt: gl.RGBA32F, nearest: true })]); this.archM = GLX.target([GLX.tex(w, h, { fmt: gl.RGBA32F, nearest: true }), GLX.tex(w, h, { fmt: gl.R32F, nearest: true })]); }
+    const M = this.archM, gate = this.gateEnv(1); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, B[2], B[3]); gl.viewport(-B[0], -B[1], this.w, this.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, M.f); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); GLX.use(gateM, env, gate); GLX.tri();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.f);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [-1, 0, 0, 0]);
-    gl.viewport(-B[0], -B[1], this.w, this.h); GLX.use(gateA, env, this.gateEnv(1)); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
+    GLX.use(gateA, env, gate, { uHit: M.texs[0] }); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
   }
   monuments(env, flip) {
     const gl = this.gl, w = flip > 0 ? this.w : this.refl.w, h = flip > 0 ? this.h : this.refl.h; // the mirrored pass has its own projection
@@ -691,10 +693,10 @@ class World {
     for (const s of World.MONUMENTS) {
       const gate = s.prog === "gate", B = gate && flip > 0 && this.archBox || this.bounds(s, env.uVP, flip, w, h); if (!B) continue; gl.scissor(...B);
       if (gate && flip > 0 && this.archBox) {
-        const at = { uAt: [B[0], B[1]], uMark: this.archT.texs[1], uPic: this.archT.texs[0] };
+        const at = { uAt: [B[0], B[1]], uMark: this.archT.texs[1], uPic: this.archT.texs[0], uNear: this.archM.texs[1] };
         GLX.use(this.pr.gateC, at); GLX.tri();
         GLX.use(this.pr.gateB, env, this.gateEnv(1), at); gl.uniform1i(this.pr.gateB.u.uRow.loc, B[2] >> 1); gl.drawArrays(gl.POINTS, 0, (B[2] >> 1) * (B[3] >> 1));
-      } else { GLX.use(this.pr[s.prog], env, gate ? this.gateEnv(flip) : { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco }); GLX.tri(); }
+      } else { GLX.use(this.pr[gate && flip < 0 ? "gateR" : s.prog], env, gate ? this.gateEnv(flip) : { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco }); GLX.tri(); }
     }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
   }

@@ -6,7 +6,7 @@ float h1(float n){return fract(sin(n*91.17+4.1)*4375.85);}
 mat2 r2(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 float box(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
 // Trilinear noise at a world frequency, faded out before it can alias. uN3x holds only the first channel of uN3, which is quicker to read.
-float n3(vec3 p,float f,float px){return texture(uN3x,p*f).x*smoothstep(.45,.12,px*f*16.);}
+float n3(vec3 p,float f,float px){return textureLod(uN3x,p*f,0.).x*smoothstep(.45,.12,px*f*16.);}
 vec4 n2(vec2 p,float f,float px){return textureLod(uN2,p*f,log2(max(px*f*1024.,1e-3)));}
 // Depth for a world point; the mirrored pass flips the point before projecting.
 float zAt(vec3 w){vec4 c=uVP*vec4(w.x,w.y*uFlip,w.z,1.);return clamp(c.z/c.w*.5+.5,0.,1.);}
@@ -43,11 +43,15 @@ vec3 airOver(vec3 c,vec3 w,vec3 ro,vec3 rd,float reach){float d=length(w-ro),y=m
  return mix(c,hazeAt(rd),1.-exp(-d/reach*(1.+1.6*exp(-y/16.))));}
 `;
 
-// The ring is drawn in one of two ways. In the mirror and in light mode SH.gate does it all. Otherwise two samples per pixel go to a picture
-// of their own first (gateA); it is laid into the scene (gateC), and only the few pixels on edges and carving where the two disagree are
-// finished with two more (gateB). Graphics cards shade pixels in groups of 32: scattered through the picture those few held up everyone around them.
+// The ring is drawn in one of two ways. In the mirror (SH.gateR) and in light mode (SH.gate) one program does it all. Otherwise it goes in steps, because a
+// small program runs far quicker than a big one: gateM only marches two rays per pixel and notes where they land; gateA gives those places their colour, in a
+// picture of its own; gateC lays that into the scene; and only the few pixels on edges and carving where the two rays disagree are finished with two more
+// (gateB). Graphics cards shade pixels in groups of 32: scattered through the picture those few held up everyone around them.
+// The passes: 0 the whole ring in one go (light mode), 1 gateA, 2 gateB, 3 gateM, 4 the whole ring in the mirror. What a pass knows beforehand is a constant to it.
+const GATE_KNOWS = [[], [["uniform float uFlip;", "const float uFlip=1.;"], ["uGateYaw,uEco;", "uGateYaw;const float uEco=0.;"]], [], [], [["uniform float uFlip;", "const float uFlip=-1.;"]]];
+GATE_KNOWS[1].push(["out vec4 o;", "layout(location=0) out vec4 o;layout(location=1) out vec4 oz;"]); GATE_KNOWS[2] = [...GATE_KNOWS[1].slice(0, 2), ["in vec3 vDir;", "uniform vec3 uF;uniform vec2 uTan,uRes;vec3 vDir;"]]; GATE_KNOWS[3] = [...GATE_KNOWS[1].slice(0, 2), ["out vec4 o;", "layout(location=0) out vec4 o;layout(location=1) out float oNear;"]];
 const GATE_SRC = pass => `#define PASS ${pass}
-` + STONE.replace(...[[], ["out vec4 o;", "layout(location=0) out vec4 o;layout(location=1) out vec4 oz;"], ["in vec3 vDir;", "uniform vec3 uF;uniform vec2 uTan,uRes;vec3 vDir;"]][pass] || ["", ""]) + `
+` + GATE_KNOWS[pass].reduce((s, [a, b]) => s.replace(a, b), STONE) + `
 // How bright the healed ring is in the water during totality (stone and carving together). 1 = as designed; raise it if the sea swallows the ring.
 const float MIRROR_RING_LIGHT=1.;
 const float AURK=3.4;const float GR=92.,SEG=24.,ST=6.2831853/SEG,BR=8.5*ST,RI=83.;
@@ -55,7 +59,13 @@ float gF=0.,mF=0.;// how far this is broken stone and not a worked face
 vec3 gQ;float gI,gL,gE;// local coordinates, id and looseness of the nearest block
 // "The reflection remembers": gW goes 0..1 in the mirrored pass only, and closes the break: the three loose stones
 // glide home and their fractures close. Always 0 in the world above.
-uniform float uWhole;uniform vec4 uHush;float gW=0.;
+uniform float uWhole;uniform vec4 uHush;
+#if PASS==1||PASS==2||PASS==3
+const float gW=0.;
+#else
+float gW=0.;
+#endif
+
 float loose(float A){return (1.-smoothstep(.14,.53,abs(A-BR)))*(1.-gW);}
 // What never changes about a block, or only from frame to frame, is worked out once and handed over (see GATE below): its turn and dice, the two
 // planes that take its corners, and for the three loose ones where they float and how far they have gone home.
@@ -66,15 +76,19 @@ uniform vec4 uBlk[72],uFree[9],uBit[24];uniform vec3 uHome;
 float sector(float a,out float jd,out float nb){float u=a/ST,i=floor(u),f=u-i,k=mod(i,SEG),n=mod(k+1.,SEG),lo=uBlk[int(k+.5)*3+2].w,hi=1.+uBlk[int(n+.5)*3+2].w;
  if(f<lo){jd=lo-f;nb=k;return mod(k+23.,SEG);}if(f>hi){jd=f-hi;nb=k;return n;}jd=min(f-lo,hi-f);nb=f-lo<hi-f?mod(k+23.,SEG):n;return k;}
 float arcOf(float i){int n=int(i+.5)*3;return (i+uBlk[n+2].w)*ST*GR+uBlk[n+1].w+.2;}// where the middle of a block lies along the ring
-float vou(vec3 p,float i,out vec3 q,out float L,out float E){E=1.;q=vec3(0);L=0.;if(i>12.5&&i<22.5)return 1e3;
- int n=int(i+.5)*3;vec4 B=uBlk[n];float hw=gW,h=B.z,g=B.w;q=vec3(B.x*p.x+B.y*p.y-GR,-B.y*p.x+B.x*p.y,p.z);
+// The block in hand: everything about it that does not change from point to point is looked up once, when the ray or the shading turns to it.
+float bI=-1.,bHw,bL,bArc;vec4 bB,bM1,bM2,bT,bFa,bFb,bFc;vec3 bBox;bool bFree;
+void take(float i){if(i==bI)return;bI=i;int j=int(i+.5),n=j*3;bB=uBlk[n];bM1=uBlk[n+1];bM2=uBlk[n+2];bT=uBit[j];bHw=gW;bL=0.;bArc=arcOf(i)/GR-BR;
+ bBox=vec3(9.2+(bB.z-.5)*.5-bT.w*.5,bM1.w,7.4+(bB.w-.5)*.3-bT.w);
  // Three broken voussoirs still belong to their slots, including their share of the lunar frieze.
  // They drift and turn about the original arc before it is unrolled into carving coordinates.
- bool freeBlock=i>6.5&&i<9.5;
- if(freeBlock){int k=(int(i+.5)-7)*3;vec4 a=uFree[k],b=uFree[k+1],c=uFree[k+2];hw=uHome[k/3];L=.78*(1.-hw);q-=vec3(a.w,b.w,c.w);q=vec3(dot(a.xyz,q),dot(b.xyz,q),dot(c.xyz,q));}
- float w=max(q.x+GR,30.),k=q.y/w;q=vec3(length(vec2(w,q.y))-GR,GR*k*(1.-k*k*.333),q.z);
- vec4 T=uBit[int(i+.5)];vec3 bb=vec3(9.2+(h-.5)*.5-T.w*.5,uBlk[n+1].w,7.4+(g-.5)*.3-T.w);q.x+=T.w*.5;
- if(freeBlock)bb.y=mix(i==7.?10.4:i==8.?6.4:8.2,bb.y,hw);
+ bFree=i>6.5&&i<9.5;if(bFree){int k=(j-7)*3;bFa=uFree[k];bFb=uFree[k+1];bFc=uFree[k+2];bHw=uHome[j-7];bL=.78*(1.-bHw);bBox.y=mix(i==7.?10.4:i==8.?6.4:8.2,bBox.y,bHw);}}
+vec3 slotDir(vec3 v){return vec3(bB.x*v.x+bB.y*v.y,-bB.y*v.x+bB.x*v.y,v.z);}// its upright frame, x outwards, y along the ring
+vec3 freeDir(vec3 v){return vec3(dot(bFa.xyz,v),dot(bFb.xyz,v),dot(bFc.xyz,v));}// and, for a loose one, its own
+vec3 unroll(vec3 q){float w=max(q.x+GR,30.),k=q.y/w;return vec3(length(vec2(w,q.y))-GR,GR*k*(1.-k*k*.333),q.z);}
+vec3 local(vec3 p){vec3 q=slotDir(p);q.x-=GR;if(bFree)q=freeDir(q-vec3(bFa.w,bFb.w,bFc.w));return unroll(q);}
+// q: a point in the unrolled frame of the block in hand
+float vou(inout vec3 q,out float E){float i=bI,hw=bHw;vec4 T=bT;vec3 bb=bBox;q.x+=T.w*.5;
  float pan=smoothstep(6.3,5.4,abs(q.x));bb.z-=.70*pan;bb.x-=1.0*smoothstep(3.4,.6,abs(q.z))*step(q.x,0.);
  vec3 ed=abs(q)-bb;E=smoothstep(-4.,-.3,ed.x+ed.y+ed.z-max(ed.x,max(ed.y,ed.z))-min(ed.x,min(ed.y,ed.z)));
  float d=box(q,bb,1.15),d0=d;// arrises worn round
@@ -89,20 +103,22 @@ float vou(vec3 p,float i,out vec3 q,out float L,out float E){E=1.;q=vec3(0);L=0.
  if(T.y>0.){float b=T.y*(1.-hw)-length((q-vec3(bb.x+T.y*.62,T.x,bb.z*.7))*vec3(1.,.72,.78)),s=max(1.6-abs(d-b),0.);d=max(d,b)+s*s*.156;}
  gF=smoothstep(.05,T.y>0.?2.8:.8,d-d0)*(1.-hw);
  // each block has lost a corner or two, the loose ones more
- vec3 m=uBlk[n+1].xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.97-.20*L*g+hw));
- m=uBlk[n+2].xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.98-.2*L*h+hw));
+ vec3 m=bM1.xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.97-.20*bL*bB.w+hw));
+ m=bM2.xyz;d=max(d,dot(q,m)-dot(abs(m),bb)*(.98-.2*bL*bB.z+hw));
  return d;}
 // The distance to the ring, in pieces, so that the march can take them one at a time: the block whose sector p is in, then the core.
 float mD,mA,mR,mN,mJ;// distance so far, angle and radius of p, the neighbour, and the joint towards it
 float mapOwn(vec3 p){mA=atan(p.y,p.x);mR=length(p.xy);mD=max(11.,abs(mR-GR)*.7);gI=-1.;gL=0.;gE=1.;gQ=p;mF=0.;return sector(mA,mJ,mN);}
-void mapBlock(vec3 p,float i){vec3 q;float L,E;gF=0.;float d=vou(p,i,q,L,E);if(d<mD){mD=d;mF=gF;gE=E;gQ=q;gI=i;gL=L;}}
+void inBlock(vec3 q){float E,d=vou(q,E);if(d<mD){mD=d;mF=gF;gE=E;gQ=q;gI=bI;gL=bL;}}
+void mapBlock(vec3 p,float i){if(i>12.5&&i<22.5)return;take(i);inBlock(local(p));}
 // a solid core behind the joints, so seams read as dark lines and never as slits of sky
-float mapCore(vec3 p){float da=abs(mA-(mA<-1.?-6.2831853:0.)-BR),core=max(abs(mR-GR)-7.9,abs(p.z)-5.5);
+float mapCore(vec3 p,float da){float core=max(abs(mR-GR)-7.9,abs(p.z)-5.5);
  core=max(core,(.49-.6*gW-da)*GR)+1.6*(1.-gW)*(1.-smoothstep(.60,.75,da)); // inset at the fractured ends
  if(core<mD){mD=core;gQ=p;gI=200.;gL=0.;gE=0.;mF=0.;}
  return mD;}
 // Every stone, the loose ones too, stays inside its own sector, so the neighbour is never worked out: past the joint the next step finds it.
-float map(vec3 p){mapBlock(p,mapOwn(p));return mapCore(p);}
+float coreA(){return abs(mA-(mA<-1.?-6.2831853:0.)-BR);}
+float map(vec3 p){mapBlock(p,mapOwn(p));return mapCore(p,coreA());}
 // Carving that belongs to the ring, not to its blocks: channels running the whole way round, and between them a procession of moons,
 // waxing and waning with the angle, the new moon only a thin ring. a: arc length along the ring, x: radial offset. Returns groove depth 0..1.
 // carveAt() finds the moon a point belongs to; carve() may then be asked for several points close to it.
@@ -116,20 +132,31 @@ float carve(float a,float x,float px,out float moon){float f=max(px*(uEco>.5?1.1
  gCd=min(D-w,m);moon=smoothstep(f,-f,m)*smoothstep(1.9,.8,px);return max(smoothstep(w+f,max(w-f,-.1),D)*min(1.,1.6*w/f),moon*.9);}
 float gPx;
 float gHo=-1.;// the long hollows change so slowly that one look per ray will do
-float rough(vec3 p,float d){if(d>1.2)return d-.25;vec3 q=gQ+gI*13.7;
- float b=n3(q*vec3(1.6,1.,1.),.031,gPx);
+float roughB(vec3 p,float d,float b){
  // the sea has worked on the ring as a whole: long hollows that ignore the joints
  if(gHo<0.)gHo=max(n3(p,.0125,gPx)-.02,0.)*1.5;d+=gHo*(1.-gL);
  if(mF>.01)d+=mF*abs(b)*2.4;// where it broke, it broke unevenly
  return d+max(b+.05,0.)*mix(.10,1.15,gE);}
+float rough(vec3 p,float d){if(d>1.2)return d-.25;vec3 q=gQ+gI*13.7;
+ return roughB(p,d,n3(q*vec3(1.6,1.,1.),.031,gPx));}
 // one long uneven crack through some of the blocks
 float gLf=1.;vec4 gCk=vec4(0);// weathering and the crack at the point being shaded: too slow to change across it. gCk: lean, place, side, 1 if there is one
 void splitAt(vec3 q,float i){float h=h1(i+23.);gCk=h<.70||i>50.||abs(i-8.)<1.5?vec4(0):vec4((h1(i+9.)-.5)*1.3,(h-.72)*22.+n3(q+i,.019,.1)*4.5,h>.85?1.:-1.,1.);}
 float split(vec3 q){float w=max(.5,gPx*1.3);return gCk.w*.5/w*smoothstep(w,0.,abs(q.y-gCk.y-q.x*gCk.x-q.z*.25))*smoothstep(-9.,5.,q.x*gCk.z);}
-float mapN(vec3 p){float d=map(p);return rough(p,gI>6.5&&gI<9.5?min(d,6.):d);}// shorter strides in the gap, not to leap over the next stone
+// Along a ray the block's frame turns into a straight line, so the march needs neither angles nor look-ups until it crosses a joint.
+vec3 mO,mV;// the ray in the upright frame of the block in hand
+void aim(float i,vec3 p0,vec3 r){take(i);mO=slotDir(p0);mO.x-=GR;mV=slotDir(r);}
+void aimAt(vec3 p,vec3 p0,vec3 r){float jt,nb;aim(sector(atan(p.y,p.x),jt,nb),p0,r);}
+float mapN(vec3 p0,vec3 r,float t){vec3 s=mO+mV*t,u=unroll(s);float hl=bM1.w+.2;
+ if(abs(u.y)>hl){aim(mod(bI+(u.y>0.?1.:23.),SEG),p0,r);s=mO+mV*t;u=unroll(s);}
+ vec3 p=p0+r*t;mR=u.x+GR;mD=max(11.,abs(u.x)*.7);gI=-1.;gL=0.;gE=1.;gQ=p;mF=0.;float da=abs(bArc+u.y/GR);
+ if(bI<12.5||bI>22.5)inBlock(bFree?unroll(freeDir(s-vec3(bFa.w,bFb.w,bFc.w))):u);
+ float d=mapCore(p,da);return rough(p,bFree?min(d,6.):d);}// shorter strides in the gap, not to leap over the next stone
 // the finest grain only bends the light: it is left out of the march
-float gH=-1.;// the block that was hit: its own shape is all the normal needs
-float mapF(vec3 p){float d;mD=1e3;if(gH>50.||gH<-.5){mA=atan(p.y,p.x);mR=length(p.xy);mapCore(p);}else mapBlock(p,gH);d=rough(p,mD);if(uFlip>0.&&d<2.8){vec3 q=gQ+gI*13.7;d+=n3(vec3(q.x*.5,q.y*.5,q.z*1.6),.055,gPx)*.14;}if(uFlip>0.&&gI<50.&&gI>-.5&&d<3.){float mo;if(abs(gQ.z)>4.8&&mF<.99)d+=carve(gQ.y+arcOf(gI),gQ.x,gPx,mo)*mix(.42,1.05,smoothstep(.55,.12,gPx))*gLf*(1.-mF)*smoothstep(4.8,5.4,abs(gQ.z));d+=split(gQ)*.6;}return d;}
+float gH=-1.;
+float mapF(vec3 p){float d;mD=1e3;if(gH>50.||gH<-.5){mA=atan(p.y,p.x);mR=length(p.xy);mapCore(p,coreA());}else mapBlock(p,gH);d=rough(p,mD);if(uFlip>0.&&d<2.8){vec3 q=gQ+gI*13.7;d+=n3(vec3(q.x*.5,q.y*.5,q.z*1.6),.055,gPx)*.14;}if(uFlip>0.&&gI<50.&&gI>-.5&&d<3.){float mo;if(abs(gQ.z)>4.8&&mF<.99)d+=carve(gQ.y+arcOf(gI),gQ.x,gPx,mo)*mix(.42,1.05,smoothstep(.55,.12,gPx))*gLf*(1.-mF)*smoothstep(4.8,5.4,abs(gQ.z));d+=split(gQ)*.6;}return d;}
+vec4 normalAt(vec3 q,float eps){vec2 k=vec2(1,-1)*eps;vec3 n=vec3(1e-6);for(int i=min(int(uTime),0);i<4;i++){vec3 v=i==0?k.xyy:i==1?k.yyx:i==2?k.yxy:k.xxx;n+=v*mapF(q+v);}
+ return vec4(normalize(n),smoothstep(.86,.985,length(n)/(4.*eps*eps)));}
 
 // --- what the membrane shows: the same arch on another sea, and through it another, for ever. One shared horizon; the way in
 // drifts off to one side, and it is deep dusk near us and light only at the far end ---
@@ -192,7 +219,7 @@ vec4 membrane(vec2 p,float ndv,float px){vec2 u=p/RI;float r=length(u);if(r>1.05
  float gap=loose(atan(u.y,u.x+1e-5));
  // thin clear film gathered along the inner rim; by day this is all there is
  float rimf=smoothstep(.86,.97,r)*smoothstep(1.015,.98,r)*(1.-.8*gap);
- vec3 g=texture(uN3,vec3(u*.17,t*.0016)).xyz,g2=texture(uN3,vec3(u*.46+g.yz*.12,t*.0027+.4)).xyz;float th=g.x*1.1+g2.x*.45;
+ vec3 g=textureLod(uN3,vec3(u*.17,t*.0016),0.).xyz,g2=textureLod(uN3,vec3(u*.46+g.yz*.12,t*.0027+.4),0.).xyz;float th=g.x*1.1+g2.x*.45;
  vec3 film=max(iri(th*.5+r*.5+.1),0.);film=mix(film,vec3(dot(film,vec3(.3,.5,.2))),.5);film*=rimf*(dot(uAmb+uZen,vec3(.2,.4,.2))*.22*(1.-dk)+.010*dk)*(1.+.35*uPulse);
  float edge=smoothstep(1.015,.965-.04*gap,r+th*.05*gap+gap*.03);
  if(dk<.004)return vec4(day.rgb+film,max(day.a,rimf*.05));
@@ -236,16 +263,22 @@ float gSh=-1.,gAo=1.;// sun shadow and occlusion, traced once per pixel and shar
 float gT=0.,gNr=-1.;// where the march begins; where it first came close to the stone (-1: never)
 // One ray against the stone: premultiplied colour, and the distance it was found at. sc: footprint of the ray in pixels.
 uniform vec3 uR,uU;
-vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){bool lo=uFlip<0.;float cov=0.,mc=1e9,tc=t0;int N=lo?24:56,Z=min(int(uTime),0);// Z is always 0, but the compiler cannot know, and keeps loops that start there as loops: a shorter program is a quicker one
- vec3 lq=vec3(0);float id=-1.,L=0.,bk=0.;
- gPx=uPx*t0*sc;t=tc=gT;gHo=-1.;
- for(int i=0;i<N;i++){float d=mapN(p0+r*t),c=d/(uPx*t*sc);if(gNr<0.&&d<max(.5,1.7*uPx*t))gNr=t;if(c<mc){mc=c;tc=t;lq=gQ;id=gI;L=gL;bk=mF;}if(c<.09){if(d<0.)t+=d*.8;cov=1.;break;}
+#if PASS!=1
+// How much of the ray's footprint the stone fills, and how far off (t). Past 1: how far the last step went in and was taken back.
+float march(vec3 p0,vec3 r,float t0,float e,float sc,out float t){bool lo=uFlip<0.;float cov=0.,mc=1e9,tc=t0;int N=lo?24:56;
+ gPx=uPx*t0*sc;t=tc=gT;gHo=-1.;aimAt(p0+r*t,p0,r);
+ for(int i=0;i<N;i++){float d=mapN(p0,r,t),c=d/(uPx*t*sc);if(gNr<0.&&d<max(.5,1.7*uPx*t))gNr=t;if(c<mc){mc=c;tc=t;}if(c<.09){cov=1.-min(d,0.)*.8;t+=1.-cov;break;}
   t+=lo?d*.95:max(d*.95,.12*float(i-5));if(t>e)break;}// rays that skim an edge crept along it for dozens of steps: after the fifth the stride grows
- if(cov<.5){cov=smoothstep(1.75,.05,mc);t=tc;}if(cov<=0.)return vec4(0);
- vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float px=uPx*t;gPx=px*(lo?2.:1.);float eps=max(.18,px*1.05);vec2 k=vec2(1,-1)*eps;
+ if(cov<.5){cov=smoothstep(1.75,.05,mc);t=tc;}return cov;}
+#endif
+#if PASS!=3
+// The stone at distance t along a ray, premultiplied by its coverage.
+vec4 shade(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float sc,float t,float cov){bool lo=uFlip<0.;int Z=min(int(uTime),0);// Z is always 0, but the compiler cannot know, and keeps loops that start there as loops: a shorter program is a quicker one
+ gPx=uPx*t0*sc;gHo=-1.;float tq=t+max(cov-1.,0.);cov=min(cov,1.);aimAt(p0+r*tq,p0,r);mapN(p0,r,tq);vec3 lq=gQ;float id=gI,L=gL,bk=mF;
+ vec3 rd=M*r,p=p0+r*t,wp=M*p+uGate;float px=uPx*t;gPx=px*(lo?2.:1.);float eps=max(.18,px*1.05);
   gH=id;float nA=n3(p,.0085,.1),nB=n3(p,.031,gPx);gLf=mix(.50,1.,smoothstep(.30,.02,nA+.35*nB));// how much of the carving the weather has left here
   splitAt(lq,id);float arc=id<50.&&id>-.5?lq.y+arcOf(id):0.;carveAt(arc);
-  vec3 n=vec3(1e-6);for(int i=Z;i<4;i++){vec3 v=i==0?k.xyy:i==1?k.yyx:i==2?k.yxy:k.xxx;n+=v*mapF(p+v);}float fl=smoothstep(.86,.985,length(n)/(4.*eps*eps));n=normalize(n);
+  vec4 nf=normalAt(p,eps);vec3 n=nf.xyz;float fl=nf.w;
   gSunL=sunAt(wp.y/112.);gMat=1.;
   if(gSh<0.){gAo=.8;if(!lo){gAo=.25;for(int i=Z;i<2;i++){float h=i==0?2.5:8.;gAo+=(i==0?.3:.45)*map(p+n*h)/h;}gAo=clamp(gAo,.12,1.);}
   vec3 Ls=transpose(M)*uSun;float sh=1.;if(gSunL.r>.03&&!lo&&dot(n,Ls)>-.12){float s=2.;for(int i=0;i<8;i++){float d=map(p+Ls*s);sh=min(sh,d*5.5/s);s+=clamp(d,2.4,24.);if(sh<.01||s>150.)break;}sh=.16+.84*smoothstep(0.,1.,sh);}gSh=sh;}float ao=gAo,sh=gSh;
@@ -297,9 +330,17 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
   c+=mix(lc,vec3(.80,.50,.24),max(max(.62*gW,.85*gd),.8*lw*(1.-uEcl)))*lit*(run*(1.-.4*gW)+.05+.17*mo+1.1*gW)*(1.+.35*uPulse)*(.03+.62*max(dk,.04*lw))*(1.-.5*L);
   c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.008+.075*dk)*(.7+.3*sin(uTime*.21+p.x*.05+w1*6.)+uBass*.4);
   c*=mix(vec3(1.),vec3(1.9,1.5,1.12)*MIRROR_RING_LIGHT,gW);c=shore(c,wp,rd,t);c=airOver(c,wp,ro,rd,3800.);return vec4(c,1.)*cov;}
+#endif
 
 #if PASS==2
-uniform highp sampler2D uMark;uniform sampler2D uPic;uniform vec2 uAt;
+uniform highp sampler2D uMark;uniform sampler2D uPic;uniform highp sampler2D uNear;uniform vec2 uAt;
+#elif PASS==1
+uniform highp sampler2D uHit;
+#endif
+#if PASS!=3
+// The membrane and the dust, where the ray crosses the plane of the ring.
+vec4 film(vec3 rd,vec3 p0,vec3 r,float tm){if(tm<=0.)return vec4(0);vec3 pm=p0+r*tm;if(uNight+uEcl>0.)gOut=pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),2.5);
+ vec4 mb=vec4(0),du=dust(pm.xy);if(pm.y>-40.)mb=membrane(pm.xy,abs(r.z),uPx*tm*(uFlip<0.?2.:1.));return mb*(1.-du.a)+du;}
 #endif
 void main(){
 #if PASS==2
@@ -307,35 +348,79 @@ void main(){
  {vec2 q=gl_FragCoord.xy/uRes*2.-1.;vDir=uF+uR*q.x*uTan.x+uU*q.y*uTan.y;}
 #endif
  vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
- vec3 r=W*rd,p0=W*(ro-uGate);bool lo=uFlip<0.;gW=lo?smoothstep(0.,1.,uWhole):0.;VP.y=clamp((uCam.y-uGate.y)/RI,.03,.09);
+ vec3 r=W*rd,p0=W*(ro-uGate);bool lo=uFlip<0.;
+#if PASS==0||PASS==4
+ gW=lo?smoothstep(0.,1.,uWhole):0.;
+#endif
+ VP.y=clamp((uCam.y-uGate.y)/RI,.03,.09);
  // bounds: a slab around the ring plane, a cylinder, and the waterline
  float rz=abs(r.z)<1e-4?1e-4:r.z,ta=(-13.5-p0.z)/rz,tb=(13.5-p0.z)/rz,t0=max(min(ta,tb),0.),e=max(ta,tb);
  float A=dot(r.xy,r.xy)+1e-8,B=dot(p0.xy,r.xy),C=dot(p0.xy,p0.xy)-120.*120.,q=B*B-A*C;if(q<0.)discard;q=sqrt(q);t0=max(t0,(-B-q)/A);e=min(e,(-B+q)/A);
  if(ro.y<0.){if(rd.y<=1e-5)discard;t0=max(t0,(-1.-ro.y)/rd.y);}else if(rd.y<-1e-5)e=min(e,(-2.-ro.y)/rd.y);
  if(e<=t0)discard;
- float tm=-p0.z/rz;vec4 mb=vec4(0);if(tm>0.){vec3 pm=p0+r*tm;if(uNight+uEcl>0.)gOut=pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),2.5);if(pm.y>-40.)mb=membrane(pm.xy,abs(r.z),uPx*tm*(lo?2.:1.));vec4 du=dust(pm.xy);mb=mb*(1.-du.a)+du;}
+ float tm=-p0.z/rz;
+#if PASS==1
+ vec4 hit=texelFetch(uHit,ivec2(gl_FragCoord.xy),0);bool go=hit.y>0.||hit.w>0.;float z=FARZ;o=vec4(0);
+ vec4 mb=hit.y<1.||hit.w<1.?film(rd,p0,r,tm):vec4(0);// not where the stone hides it
+#elif PASS!=3&&PASS!=4
+ vec4 mb=film(rd,p0,r,tm);
+#endif
+#if PASS!=1
  // the open middle and the sky outside: does the ray's path through the slab stay clear of the annulus the stone lives in?
  // Away from the three loose stones the ring keeps to a closer box than the bounds above, which leave them room to drift.
- vec2 pc=p0.xy+r.xy*tm;float t1=t0,e1=e,R0=79.,R1=109.;if(!lo&&abs(atan(pc.y,pc.x)-BR)>.75){R0=81.6;R1=102.2;
-  float u=8.2/abs(rz);t1=max(t0,tm-u);e1=min(e,tm+u);q=B*B-A*(dot(p0.xy,p0.xy)-R1*R1);if(q<0.)e1=-1.;else{q=sqrt(q);t1=max(t1,(-B-q)/A);e1=min(e1,(-B+q)/A);}}
+ vec2 pc=p0.xy+r.xy*tm;float t1=t0,e1=e,R0=79.,R1=109.,mg=1.9*(lo?2.:.6)*uPx*max(tm,t0)+.05;if(abs(atan(pc.y,pc.x)-BR)>.75){R0=82.5-mg;R1=101.5+mg;
+  float u=(7.65+mg)/abs(rz);t1=max(t0,tm-u);e1=min(e,tm+u);q=B*B-A*(dot(p0.xy,p0.xy)-R1*R1);if(q<0.)e1=-1.;else{q=sqrt(q);t1=max(t1,(-B-q)/A);e1=min(e1,(-B+q)/A);}}
  vec2 pa=p0.xy+r.xy*t1,pb=p0.xy+r.xy*e1,ab=pb-pa;float far2=max(dot(pa,pa),dot(pb,pb)),h=clamp(-dot(pa,ab)/max(dot(ab,ab),1e-6),0.,1.);pa+=ab*h;
+
+#if PASS!=3
  float z=FARZ;o=vec4(0);
+#endif
  // Most of that room is open sky: go in only if the ray comes near the ring's own cross-section or one of the loose stones' boxes. mg: what
  // coverage can still see from outside.
- if(!lo&&R0<80.&&e1>t1){float mg=1.6*uPx*tm+.3,u=(8.+mg)/abs(rz),ta=max(t0,tm-u),tb=min(e,tm+u);vec2 a=p0.xy+r.xy*ta,b=p0.xy+r.xy*tb,ab=b-a;float A1=atan(a.y,a.x)-BR,A2=atan(b.y,b.x)-BR,h=clamp(-dot(a,ab)/max(dot(ab,ab),1e-6),0.,1.),f=max(dot(a,a),dot(b,b));a+=ab*h;
-  float q0=81.7-mg,q1=102.+mg;bool near=max(abs(A1),abs(A2))>.38-mg*.011&&f>q0*q0&&dot(a,a)<q1*q1;
+ if(R0==79.&&e1>t1){float u=(7.65+mg)/abs(rz),ta=max(t0,tm-u),tb=min(e,tm+u);vec2 a=p0.xy+r.xy*ta,b=p0.xy+r.xy*tb,ab=b-a;float A1=atan(a.y,a.x)-BR,A2=atan(b.y,b.x)-BR,h=clamp(-dot(a,ab)/max(dot(ab,ab),1e-6),0.,1.),f=max(dot(a,a),dot(b,b));a+=ab*h;
+  float q0=82.5-mg,q1=101.5+mg;bool near=(gW>0.||max(abs(A1),abs(A2))>.38-mg*.011)&&f>q0*q0&&dot(a,a)<q1*q1;
   for(int k=0;k<3&&!near;k++){vec4 B=uBlk[k*3+21],a=uFree[k*3],b=uFree[k*3+1],c=uFree[k*3+2];vec3 q=vec3(B.x*p0.x+B.y*p0.y-GR,-B.y*p0.x+B.x*p0.y,p0.z)-vec3(a.w,b.w,c.w),d=vec3(B.x*r.x+B.y*r.y,-B.y*r.x+B.x*r.y,r.z);
    q=vec3(dot(a.xyz,q),dot(b.xyz,q),dot(c.xyz,q));d=vec3(dot(a.xyz,d),dot(b.xyz,d),dot(c.xyz,d));d=1./(sign(d+1e-9)*max(abs(d),vec3(1e-5)));
-   vec3 bb=vec3(10.4,k==0?11.2:k==1?7.2:9.,8.1)+mg,m=-q*d,n=bb*abs(d),u=m-n,v=m+n;near=max(u.x,max(u.y,u.z))<min(v.x,min(v.y,v.z));}
+   vec3 bb=vec3(10.4,gW>0.?13.:k==0?11.2:k==1?7.2:9.,7.7)+mg,m=-q*d,n=bb*abs(d),u=m-n,v=m+n;near=max(u.x,max(u.y,u.z))<min(v.x,min(v.y,v.z));}
   if(!near)e1=-1.;}
- if(e1>t1&&far2>R0*R0&&dot(pa,pa)<R1*R1){gT=t1;int NS=lo?1:uEco>.5?2:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);int i=0;
-#if PASS==2
-  i=2;ns=2.;w=mk.r-2.;zs=mk.g;o=texelFetch(uPic,ivec2(gl_FragCoord.xy-uAt),0);
+ bool go=e1>t1&&far2>R0*R0&&dot(pa,pa)<R1*R1;
 #endif
-  float n0=ns;gNr=-1.;for(;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);
+#if PASS==3
+ // the march of gateA's two rays, by itself: where each one lands and how much of its footprint the stone fills
+ if(!go)discard;gT=t1;vec3 g=(uR*.125-uU*.375)*uPx;vec2 a=vec2(0),b=vec2(0);float near1=-1.;
+ for(int i=min(int(uTime),0);i<2;i++){if(i==1){b=a;a=vec2(0);if(gNr<=0.)break;near1=gNr;gT=max(t1,gNr-.3);}a.y=march(p0,normalize(r+(i==0?1.:-1.)*(W*g)),t0,e1,.6,a.x);}
+ if(max(a.y,b.y)<=0.)discard;oNear=near1;o=vec4(b,a);
+}
+#else
+#if PASS==4
+ {if(go){float t=0.,sc=2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x),cv;gT=t1;gNr=-1.;cv=march(p0,r,t0,e1,sc,t);if(cv>0.){o=shade(ro,M,p0,r,t0,sc,t,cv);if(o.a>.45)z=zAt(ro+rd*t);}}
+  if(o.a<1.)o+=film(rd,p0,r,tm)*(1.-o.a);if(o.a<.002)discard;gl_FragDepth=z;}
+}
+#else
+ if(go){
+#if PASS!=1
+  gT=t1;
+#endif
+  int NS=lo?1:uEco>.5?2:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);int i=0;
+#if PASS==2
+  gNr=texelFetch(uNear,ivec2(gl_FragCoord.xy-uAt),0).r;i=2;ns=2.;w=mk.r-2.;zs=mk.g;o=texelFetch(uPic,ivec2(gl_FragCoord.xy-uAt),0);
+#endif
+  float n0=ns;
+#if PASS!=2
+  gNr=-1.;
+#endif
+  for(;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);
    vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;float t=0.;vec4 st=vec4(0);
    // the next ray runs a fraction of a pixel beside this one: it can start where this one first came near the stone, and need not start at all if it never did
-   if(ns==n0||gNr>0.){if(ns>n0)gT=max(t1,gNr-.3);st=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e1,sc,t);}
+   vec3 rj=normalize(r+W*g*uPx);
+#if PASS==1
+   float cv=i==0?hit.y:hit.w;t=i==0?hit.x:hit.z;if(cv>0.)st=shade(ro,M,p0,rj,t0,sc,t,cv);
+#else
+   float cv=0.;
+   if(ns==n0||gNr>0.){gT=gNr>0.?max(t1,gNr-.3):t1;cv=march(p0,rj,t0,e1,sc,t);}
+   {if(cv>0.)st=shade(ro,M,p0,rj,t0,sc,t,cv);}
+#endif
+
    vec4 k=st+mb*(1.-st.a);// the film hangs on the far side of the stone, so every edge of the ring stays clear
    o+=k;ns+=1.;if(st.a>.01){zs+=t*st.a;w+=st.a;}
    // two samples that agree are enough: only edges and carving pay for four
@@ -355,8 +440,11 @@ void main(){
 #else
  gl_FragDepth=z;
 #endif
-}`;
-SH.gate = GATE_SRC(0); SH.gateA = GATE_SRC(1); SH.gateB = GATE_SRC(2);
+}
+#endif
+#endif
+`;
+SH.gate = GATE_SRC(0); SH.gateR = GATE_SRC(4); SH.gateM = GATE_SRC(3); SH.gateA = GATE_SRC(1); SH.gateB = GATE_SRC(2);
 // one point for each 2x2 pixels that has something left to do; the others are thrown away here
 SH.gateBV = `uniform highp sampler2D uMark;uniform vec2 uAt,uRes;uniform int uRow;
 void main(){ivec2 p=ivec2(gl_VertexID%uRow,gl_VertexID/uRow)*2;bool on=texelFetch(uMark,p,0).r>=2.||texelFetch(uMark,p+ivec2(1,0),0).r>=2.||texelFetch(uMark,p+ivec2(0,1),0).r>=2.||texelFetch(uMark,p+1,0).r>=2.;
