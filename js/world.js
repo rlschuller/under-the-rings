@@ -18,7 +18,7 @@ class World {
   programs(P) {
     return {
       spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), fftEnd: P("fftEnd", SH.full, SH.fftEnd),
-      giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
+      giant: P("giant", SH.full, SH.giant), giantF: P("giantF", SH.full, SH.giantF), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
@@ -332,8 +332,8 @@ class World {
   // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
   // The face is drawn whole for every frame, at about the size it is seen: its finest swirls move, and any mix of two moments would soften them now and then.
   sizeGiant(px) {
-    const want = (this.eco ? .9 : 1.1) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
-    if (!this.giant || this.giant.w !== n) { GLX.free(this.giant); this.giant = GLX.target(GLX.tex(n, n, { mips: true })); this.giantNew = true; }
+    const want = (this.eco ? 0.9 : 1.1) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
+    if (!this.giant || this.giant.w !== n) { GLX.free(this.giant); GLX.free(this.giantF); this.giant = GLX.target(GLX.tex(n, n, { mips: true })); this.giantF = GLX.target([GLX.tex(n, n, { fmt: this.gl.RGBA32F, nearest: true }), GLX.tex(n, n, { fmt: this.gl.RGBA32F, nearest: true })]); this.giantNew = true; }
     return this.giant;
   }
   // The mirrored sky, for the sea and the portal's skin: whole for every frame. Refreshed in parts, it stepped whenever the light was changing.
@@ -678,8 +678,9 @@ class World {
     this.weather.step(dt);
     {   // Each frame settles into the image of the past fifth of a second, so folds finer than a pixel fade over instead of sparkling.
       const k = jump || this.giantNew || !dt ? 1 : 1 - Math.exp(-dt * 6);
+      GLX.bind(this.giantF); GLX.use(pr.giantF, env, this.weather.env); GLX.tri();
       GLX.bind(this.giant); if (k < 1) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, k); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
-      GLX.use(pr.giant, env, this.weather.env); GLX.tri(); gl.disable(gl.BLEND); GLX.mips(this.giant.texs[0]); this.giantNew = false;
+      GLX.use(pr.giant, env, this.weather.env, { uFa: this.giantF.texs[0], uFb: this.giantF.texs[1] }); GLX.tri(); gl.disable(gl.BLEND); GLX.mips(this.giant.texs[0]); this.giantNew = false;
     }
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
     // The veil is drawn whole for every frame, like the giant: its rays move, and a mix of two moments would blur and sharpen them in turn.

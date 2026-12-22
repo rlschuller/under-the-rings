@@ -53,13 +53,9 @@ float psi(vec2 p){vec4 m=bil(uMapT,fuv(p));float a=texture(uN3,sph(p+m.xy)*.86+u
  float J=jet(p.y),r2=dot(toStorm(p),toStorm(p));return a*uWave.z*(.0155+.0115*(1.-J*J))*.050*(1.-.94*exp(-r2*.55));}
 void main(){vec2 p=fpos(vUv);float e=.0065,b=1.-smoothstep(1.9,2.32,abs(p.y));
  vec2 v=texelFetch(uV,ivec2(gl_FragCoord.xy),0).xy;o=vec4(vec2(psi(p-vec2(0.,e))-psi(p+vec2(0.,e)),psi(p+vec2(e,0.))-psi(p-vec2(e,0.)))/(2.*e),v*b+vec2(-.0024,0.));}`;
-SH.giant = `in vec2 vUv;out vec4 o;uniform sampler3D uN3;uniform sampler2D uDye,uMapT,uDye0,uMapT0,uFlow,uFlow0;uniform float uBreath,uDream,uAge,uMixF,uStep;uniform vec4 uWave;uniform vec3 uPl,uRingN,uOa,uOb;` + DISC + FLU + CUBIC + `
-const float NB=17.;const int TAPS=2;
-const vec3 B[17]=vec3[17](vec3(.030,.085,.120),vec3(.060,.180,.215),vec3(.150,.330,.340),vec3(.130,.090,.150),vec3(.420,.150,.170),vec3(.800,.500,.370),
- vec3(.560,.190,.130),vec3(.200,.055,.085),vec3(.780,.420,.260),vec3(.930,.760,.580),vec3(.800,.470,.330),vec3(.380,.120,.140),vec3(.150,.075,.130),vec3(.700,.460,.330),
- vec3(.230,.390,.390),vec3(.070,.200,.240),vec3(.030,.090,.130));
-vec3 ramp(float y){float x=clamp(y*.5+.5,0.,.9999)*(NB-1.);int i=int(x);float f=fract(x);f=f*f*(3.-2.*f);return mix(B[i],B[i+1],f);}
-void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=vec4(0);return;}if(r2>.998)q*=sqrt(.998/r2);
+// First half of the giant: where on the globe the gas in each pixel came from, by the two offset maps, and (in w) the latitude whose colour it has.
+SH.giantF = `in vec2 vUv;layout(location=0) out vec4 o;layout(location=1) out vec4 oy;uniform sampler2D uDye,uMapT,uDye0,uMapT0,uFlow,uFlow0;uniform float uAge,uMixF,uStep;uniform vec3 uPl,uRingN;` + DISC + FLU + CUBIC + `
+void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=oy=vec4(0);return;}if(r2>.998)q*=sqrt(.998/r2);
  vec3 R,U,F;discBasis(R,U,F);float so=dot(uRingN,F),co=sqrt(max(1.-so*so,0.)),z=sqrt(max(1.-dot(q,q),0.));
  vec3 m=vec3(q.x,q.y*co+z*so,z*co-q.y*so);float mu=clamp(m.y,-.9998,.9998);vec2 p=vec2(atan(m.x,m.z),.5*log((1.+mu)/(1.-mu)));
  vec2 e=toStorm(p);float sd=length(e),hold=1.-.92*exp(-sd*sd*.55);
@@ -71,17 +67,33 @@ void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=vec4(0);ret
  // Two neighbouring states of the fluid, each carried on to this very moment and faded into one another, so a step never shows
  vec2 p1=dep(uFlow,p,uAge),p2=dep(uFlow0,p1,uStep);vec4 M1=cub(uMapT,fuv(p1))+(p1-p).xyxy,M2=cub(uMapT0,fuv(p2))+(p2-p).xyxy,M=mix(M2,M1,uMixF);
  float dy=mix(cub(uDye0,fuv(p2)).x*exp(-(uAge+uStep)/55.)+p2.y-p.y,cub(uDye,fuv(p1)).x*exp(-uAge/55.)+p1.y-p.y,uMixF);
- vec3 sa=sph(p+M.xy),sb=sph(p+M.zw);
- #define TWO(k,o) ((texture(uN3,sa*k+o+uOa).x*uWave.x+texture(uN3,sb*k+o+uOb).x*uWave.y)*uWave.z)
+ o=vec4(sph(p+M.xy),th(p.y+dy));oy=vec4(sph(p+M.zw),0.);}`;
+SH.giant = `in vec2 vUv;out vec4 o;uniform sampler3D uN3,uN3x;uniform highp sampler2D uFa,uFb;uniform float uBreath,uDream;uniform vec4 uWave;uniform vec3 uPl,uRingN,uOa,uOb;` + DISC + FLU + `
+const float NB=17.;const float STEEP=.02;
+const vec3 B[17]=vec3[17](vec3(.030,.085,.120),vec3(.060,.180,.215),vec3(.150,.330,.340),vec3(.130,.090,.150),vec3(.420,.150,.170),vec3(.800,.500,.370),
+ vec3(.560,.190,.130),vec3(.200,.055,.085),vec3(.780,.420,.260),vec3(.930,.760,.580),vec3(.800,.470,.330),vec3(.380,.120,.140),vec3(.150,.075,.130),vec3(.700,.460,.330),
+ vec3(.230,.390,.390),vec3(.070,.200,.240),vec3(.030,.090,.130));
+vec3 ramp(float y){float x=clamp(y*.5+.5,0.,.9999)*(NB-1.);int i=int(x);float f=fract(x);f=f*f*(3.-2.*f);return mix(B[i],B[i+1],f);}
+void main(){vec2 q=(vUv*2.-1.)*1.02;float r2=dot(q,q);if(r2>1.045){o=vec4(0);return;}if(r2>.998)q*=sqrt(.998/r2);
+ vec3 R,U,F;discBasis(R,U,F);float so=dot(uRingN,F),co=sqrt(max(1.-so*so,0.)),z=sqrt(max(1.-dot(q,q),0.));
+ vec3 m=vec3(q.x,q.y*co+z*so,z*co-q.y*so);float mu=clamp(m.y,-.9998,.9998);vec2 p=vec2(atan(m.x,m.z),.5*log((1.+mu)/(1.-mu)));
+ vec2 e=toStorm(p);float sd=length(e),hold=1.-.92*exp(-sd*sd*.55);
+ #define TWO(k,o) ((texture(uN3x,sa*k+o+uOa).x*uWave.x+texture(uN3x,sb*k+o+uOb).x*uWave.y)*uWave.z)
  // Folded gas is finer than a pixel in places. Each pixel is the mean of a few points spread over its own area, so that filaments thin out instead of sparkling.
- float n=0.,f1=0.,yb=th(p.y+dy),big=length(vec2(dFdx(yb),dFdy(yb))),far=1./(1.+max(big-.10,0.)*9.);vec3 c=vec3(0),ax=dFdx(sa),ay=dFdy(sa),bx=dFdx(sb),by=dFdy(sb),A0=sa,B0=sb;float yx=dFdx(yb),yy=dFdy(yb);
- {float la=max(length(ax),length(ay)),lb=max(length(bx),length(by)),ka=min(1.,.22/max(la,1e-4)),kb=min(1.,.22/max(lb,1e-4));ax*=ka;ay*=ka;bx*=kb;by*=kb;yx=clamp(yx,-.30,.30);yy=clamp(yy,-.30,.30);}
- for(int k=0;k<TAPS;k++){vec2 o=vec2(fract((float(k)+.5)*.618034),(float(k)+.5)/float(TAPS))-.5;o*=1.35;sa=A0+ax*o.x+ay*o.y;sb=B0+bx*o.x+by*o.y;
-  float n_=TWO(1.1,0.),f_=TWO(vec3(1.4,7.,1.4),.3)*far,g_=TWO(vec3(2.,17.,2.),.7)*far,y=yb+yx*o.x+yy*o.y+n_*.026+f_*.018;vec3 e_=ramp(y);
+ // Between pixels everything is read from the neighbour on that side. (The card's own derivatives are shared by blocks of 2x2 pixels, and left beads along every sharp edge.)
+ ivec2 ip=ivec2(gl_FragCoord.xy);
+ #define FA(I,J) texelFetch(uFa,ip+ivec2(I,J),0)
+ #define FB(I,J) texelFetch(uFb,ip+ivec2(I,J),0).xyz
+ vec4 A0=FA(0,0),A=A0,da[4]=vec4[4](FA(1,0)-A0,A0-FA(-1,0),FA(0,1)-A0,A0-FA(0,-1));vec3 B0=FB(0,0),sa=A0.xyz,sb=B0,db[4]=vec3[4](FB(1,0)-B0,B0-FB(-1,0),FB(0,1)-B0,B0-FB(0,-1)),c=vec3(0);
+ float n=0.,f1=0.,big=.5*length(vec2(da[0].w+da[1].w,da[2].w+da[3].w)),far=1./(1.+max(big-.10,0.)*9.),steep=0.;
+ for(int i=0;i<4;i++){float la=length(da[i].xyz),lb=length(db[i]);steep=max(steep,max(max(la,lb),abs(da[i].w)));da[i]=vec4(da[i].xyz*min(1.,.22/max(la,1e-4)),clamp(da[i].w,-.30,.30));db[i]*=min(1.,.22/max(lb,1e-4));}
+ int N=steep>STEEP?4:2;                                               // smooth gas needs only two points
+ for(int k=0;k<N;k++){vec2 o=(k<2?vec2(.169,.506):vec2(.506,-.169))*((k&1)==0?1.:-1.);int X=o.x>0.?0:1,Z=o.y>0.?2:3;A=A0+da[X]*o.x+da[Z]*o.y;sa=A.xyz;sb=B0+db[X]*o.x+db[Z]*o.y;
+  float n_=TWO(1.1,0.),f_=TWO(vec3(1.4,7.,1.4),.3)*far,g_=TWO(vec3(2.,17.,2.),.7)*far,y=A.w+n_*.026+f_*.018;vec3 e_=ramp(y);
   e_=mix(e_,ramp(y+.11)*1.08,smoothstep(.0,.55,f_)*.55);           // fine streaks borrowed from the next band
   e_*=1.+g_*.55+n_*.30;
   float lace=1.-smoothstep(.0,.26,abs(f_+n_*.5));e_=mix(e_,e_*vec3(1.22,1.12,1.02)+.025,lace*.35*far*(1.-smoothstep(.3,.9,abs(mu))));c+=e_;n+=n_;f1+=f_;}
- c/=float(TAPS);n/=float(TAPS);f1/=float(TAPS);sa=A0;sb=B0;
+ c/=float(N);n/=float(N);f1/=float(N);sa=A0.xyz;sb=B0;
  // the great storm: collar, iris, pupil
  float ang=atan(e.y,e.x),fib=sin(ang*3.+log(sd+.05)*7.-uFt*.035)*.5+.5,fib2=sin(ang*7.-log(sd+.05)*11.-uFt*.05+n*5.)*.5+.5;
  float w=n*.10+f1*.05,d=sd+w;vec3 iris=mix(vec3(.50,.13,.085),vec3(.86,.40,.22),fib*.6+fib2*.3);iris=mix(iris,vec3(.92,.66,.45),smoothstep(.50,.80,d));
