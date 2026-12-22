@@ -30,7 +30,7 @@ class World {
   static sources() {
     const list = []; World.prototype.programs((n, v, f) => { list.push([v, f]); });
     for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine", "sculpt"]) if (SH[k]) list.push([SH.full, SH[k]]);
-    list.push([SH.aurV, SH.aurF]);
+    list.push([SH.aurV, SH.aurF], [SH.aurV, SH.aurG]);
     return list;
   }
   build() {
@@ -677,7 +677,7 @@ class World {
     const env = {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
-      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uPano: this.sizePano(),
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.tan[1] / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uGreat: this.curtain.own, uOwn: 0, uPano: this.sizePano(),
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
@@ -699,7 +699,7 @@ class World {
     // The veil is drawn whole for every frame, like the giant: its rays move, and a mix of two moments would blur and sharpen them in turn.
     GLX.bind(this.veil);
     if (Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } // no veil by day
-    else { this.curtain.bend(env); GLX.bind(this.veil); GLX.use(pr.veil, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
+    else { this.curtain.bend(env); this.curtain.great(env); GLX.bind(this.veil); GLX.use(pr.veil, env, this.weather.env); GLX.tri(); this.curtain.draw(env); }
     if (!rest) {
     gl.enable(gl.SCISSOR_TEST);
     if (env.uBank > .002) { // a strip a frame; after a jump in time a quarter a frame, and the clouds wait until the map is whole
