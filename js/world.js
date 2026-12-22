@@ -413,7 +413,7 @@ class World {
       m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
       m(1, -.165, 1010, 86, 36, .83), m(0, -.092, 1350, 69, 38, .29), // the pair: they keep to the open air between the arch and the outermost ring, low over the sea
       m(1, .90, 330, 109, 44, .71, [-.002, .024, .040]), m(2, 2.12, 760, 250, 54, .19, [0, .105, .076]), m(0, 1.16, 1500, 330, 60, .55, [.022, .046, .036]),
-      m(2, -1.28, 420, 150, 54, .91, [.045, .112, .102]), m(1, -1.62, 900, 235, 52, .07, [-.021, .052, .047]), m(0, -2.15, 620, 235, 58, .67, [0, .109, .084]),
+      m(2, -1.28, 420, 150, 54, .91, [.045, .112, .102]), m(1, -1.62, 900, 235, 52, .07, [-.021, .052, .047]), m(0, -2.08, 620, 258, 58, .67, [0, .085, .060]),
       m(0, 2.86, 470, 205, 66, .43, [.094, .115, .118]), m(1, 2.62, 820, 210, 46, .97, [-.054, .060, .049]),
       ...[[1, .205, 2500, 60, 21, .62], [0, .268, 2900, 44, 20, .47], [1, .640, 2700, 74, 22, .22]].map(a => Object.assign(m(...a), { tiny: true })), // three more, so far out that they are little more than lights in the haze; only after dusk
       m(1, 0, 1200, 60, 17, .38), // the passer: crosses behind the arch once a night (placed in stepCreatures)

@@ -520,12 +520,12 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  float y=wp.y+w2*6.+w1*4.,wet=smoothstep(10.,3.,y);al*=mix(1.,.36,wet);float moss=MOT<.5?0.:smoothstep(20.,5.,y)*smoothstep(0.,.3,n3(p+5.,.03,gPx)+.12*n.y);al=mix(al,vec3(.045,.085,.060),moss*.7);
  al=skin(p,n,al);gSoft=MOT<.5;gFl=fl;
  vec3 c=stoneLight(al,M*n,fl,rd,ao,sh,wet);float dk=clamp(uNight+uEcl*.6,0.,1.);
- if(gSoft)c=mix(c,dot(c,vec3(.3,.55,.15))*mix(vec3(1.07,.97,1.),vec3(.66,1.,1.22),uNight),mix(.72,.62,uNight));// pale stone: pearl and rose under a low sun, starlight blue at night
+ if(gSoft)c=mix(c,dot(c,vec3(.3,.55,.15))*mix(vec3(1.07,.97,1.),vec3(.66,1.,1.22),uNight),mix(0.5,.60,uNight));// pale stone: pearl and rose under a low sun, starlight blue at night
  if(gSoft)c/=1.+.75*dot(c,vec3(.3,.55,.15))*(1.-uNight);// and never burns out at noon
  if(gSoft&&uSun.y>.30){vec3 N=M*n;float hi=smoothstep(.30,.60,uSun.y)*(1.-uNight),cv=lo?.9:smoothstep(.50,1.02,map(p+n*24.)/24.),s=(.08+.92*cv)*smoothstep(-.45,.70,N.y);// under a high sun it stays quiet, and the folds keep a cool shade
   c*=mix(vec3(1.),mix(vec3(.30,.41,.53),vec3(1.),s)/(1.+2.*max(dot(c,vec3(.3,.55,.15))-.12,0.)),hi);}
  c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.006+.08*dk)*(.7+.3*sin(uTime*.21+p.x*.05));c+=extra(p,n,al,dk,r);
- c=shore(c,wp,rd,t);return vec4(airOver(c,wp,ro,rd,${reach.toFixed(1)}),1.)*cov;}
+ c=shore(c,wp,rd,t);c=airOver(c,wp,ro,rd,${reach.toFixed(1)});if(gSoft){float day=(1.-uNight)*(1.-.50*uEcl),y=max(wp.y,0.);c=mix(c,pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),3.),day*min(0.74+.16*exp(-uSun.y*uSun.y*60.),.92)*(.42+.58*exp(-y/60.))+uNight*(.16+.50*exp(-y/48.)));}return vec4(c,1.)*cov;}
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
  vec3 r=W*rd,p0=W*(ro-uGate),iv=1./(sign(r+1e-9)*max(abs(r),vec3(1e-5)));vec3 a=(vec3(-HB.x,-2.,-HB.z)-p0)*iv,b=(vec3(MOT<.5?394.:HB.x,HB.yz)-p0)*iv,mn=min(a,b),mx=max(a,b);
  float t0=max(max(mn.x,max(mn.y,mn.z)),0.),e=min(mx.x,min(mx.y,mx.z));if(e<=t0)discard;
@@ -669,7 +669,7 @@ float head(vec3 p){float z0=p.z;p.z=abs(p.z);
  d+=.016*g(p,vec3(.560,.120,.290),vec3(.080,.10,.06));                                  // temple
  // hair, combed back from the brow in slow waves, and loosening where it reaches the water
  d=smin(d,ell(p-vec3(.80,-.300,0.),vec3(.42,.225,.44)),.16);
- float hl=hairline(p);if(hl>-.05){float r1=strand(p),m=smoothstep(-.03,.085,hl);d-=m*(.006+.0085*r1+.018*smoothstep(.0,.16,hl));}
+ float hl=hairline(p);if(hl>-.05){float r1=strand(p),m=smoothstep(-.03,.085,hl);d-=m*(.005+.0056*r1+.018*smoothstep(.0,.20,hl));}
  d=smin(d,ear(p),.010);return d;}
 float body(vec3 u,float hd){vec3 p=u;float s=abs(p.z);vec3 q=vec3(p.xy,s);
  float n=cap(p,vec3(.17,-.10,.02),vec3(-.42,-.11,0.),.165,.195);                        // neck
@@ -716,22 +716,25 @@ void main(){vec3 u=mix(uLo,uHi,vec3(vUv,uK));u.x=bodyU(vUv.x);o=vec4(clamp(body(
 SH.sleeper = RELIC(3400, SLEEPH + `uniform sampler3D uBody;const float MOT=.25;const vec3 HB=vec3(874.,190.,284.);const float U=255.,OX=70.,WY=.150;
 vec3 bodyOf(vec3 p){vec3 u=vec3((p.x-OX)/U,p.y/U-WY,p.z/U);u.y-=(uBreath-.5)*.013*exp(-pow((u.x+1.05)/.55,2.))*smoothstep(-.12,.2,u.y);return u;}
 float map(vec3 p){vec3 u=bodyOf(p),lo=vec3(${SLEEPER.lo.map(x => x.toFixed(3))}),hi=vec3(${SLEEPER.hi.map(x => x.toFixed(3))}),c=clamp(u,lo+.004,hi-.004);vec3 tc=(c-lo)/(hi-lo);tc.x=bodyX(c.x);return (textureLod(uBody,tc,0.).x+length(u-c))*U*.92;}
-float detail(vec3 p){return n3(p,.0085,gPx)*.35+max(n3(p,.026,gPx)+.02,0.)*.35;}
+// Weather: the beds of the rock it was cut from run through the whole figure, a little tilted, and the softer ones have worn back; least on the face.
+float beds(vec3 p){return p.y*.98+p.x*.085+p.z*.13+n3(p,.0042,gPx)*26.+n3(p,.013,gPx)*7.;}
+float calmFace(vec3 p){vec3 h=(headOf(bodyOf(p))-vec3(.46,.14,0.))/vec3(.56,.50,.52);return 1.-.72*exp(-dot(h,h));}
+float detail(vec3 p){float b=beds(p),s=sin(b*.30)+.55*sin(b*.71+1.3);return calmFace(p)*0.85*mix(1.,0.42,max(uNight,uEcl*.85))*(s*.42*smoothstep(1.9,.7,gPx)+n3(p,.011,gPx)*2.6+n3(p,.031,gPx)*1.1+max(n3(p,.075,gPx)-.05,0.)*1.5);}
 // alabaster: pale, faintly veined, a few hairline cracks, stained where the tide reaches
 vec3 skin(vec3 p,vec3 n,vec3 al){vec3 u=bodyOf(p),h=headOf(u);float z=abs(h.z),on=step(.12,h.y);
  float w=n3(p,.0030,gPx),v1=dot(p,vec3(.018,.025,.008))+w*2.6,v2=dot(p,vec3(-.021,.014,.015))+w*2.2+n3(p,.011,gPx)*.35,f=clamp(gPx*.03,0.,1.);
  float vein=exp(-pow(sin(v1)/(.085+f),2.))*smoothstep(-.20,.15,n3(p+90.,.006,gPx))+.6*exp(-pow(sin(v2)/(.060+f),2.))*smoothstep(-.05,.2,n3(p+40.,.007,gPx));
  vec3 ap=vec3(u.x,u.y+.115,u.z-mix(.69,.83,smoothstep(-.46,-1.36,u.x)));float arm=smoothstep(.19,.16,length(ap.yz))*step(u.x,-.5);
- vec3 c=mix(vec3(.400,.380,.352),vec3(.335,.328,.325),smoothstep(-.2,.35,w+n3(p,.016,gPx)*.4));c=mix(c,vec3(.170,.170,.190),clamp(vein,0.,1.)*.62*(1.-.85*arm));
+ vec3 c=mix(vec3(.330,.284,.236),vec3(.226,.200,.180),smoothstep(-.25,.35,w+n3(p,.016,gPx)*.5));{float b=beds(p),s=.5+.32*sin(b*.30)+.18*sin(b*.71+1.3);c*=mix(.80,1.10,mix(.5,s,calmFace(p)*(1.-.5*max(uNight,uEcl))));}c*=1.-.30*smoothstep(.05,.32,n3(p,.060,gPx));c=mix(c,vec3(.270,.285,.240),.55*smoothstep(.10,.34,n3(p+60.,.019,gPx))*smoothstep(.1,.8,n.y));c*=1.-.25*clamp(vein,0.,1.)*(1.-.85*arm);c*=1.+.10*uNight;
  float lash=.405+2.8*(z-.125)*(z-.125);// where the upper lid comes to rest
  float e=exp(-pow((h.x-lash)/.0105,2.))*smoothstep(.055,.095,z)*smoothstep(.225,.200,z)*on,m=exp(-pow((h.x-.205-.9*z*z)/.0065,2.))*smoothstep(.104,.080,z)*on;
  float ro=on*max(exp(-pow((h.x-.206)/.040,2.))*smoothstep(.10,.06,z),.6*exp(-pow((h.x-.455)/.035,2.)-pow((z-.118)/.06,2.)));
- c*=mix(vec3(1.),vec3(1.06,.86,.84),ro*.8);c*=1.-max(.74*e,.42*m);
+ c*=1.-max(.50*e,.30*m);
 
- c*=1.-smoothstep(-.012,.05,hairline(h))*step(0.,h.x)*(.17+.27*(1.-strand(h)));
- float hu=hem(u),off=step(h.x,-.3)*(1.-arm),cloth=smoothstep(.008,-.008,hu)*off;c=mix(c*mix(vec3(1.),vec3(.88,.84,.82),step(h.x,-.2)),vec3(.462,.468,.474),cloth);c*=1.-.34*off*smoothstep(-.004,.008,hu)*exp(-max(hu,0.)*26.);// the hem lies close and keeps a little shade
+ c*=1.-smoothstep(-.012,.05,hairline(h))*step(0.,h.x)*(.10+.18*(1.-strand(h)));
+ float hu=hem(u),off=step(h.x,-.3)*(1.-arm),cloth=smoothstep(.008,-.008,hu)*off;c*=mix(1.,1.10,cloth);c*=1.-.22*off*smoothstep(-.004,.008,hu)*exp(-max(hu,0.)*26.);// the hem lies close and keeps a little shade
  // rain has run down it for an age: grey streaks from every edge, fading on the face
- float st=n2(vec2(p.x+p.z*.25,p.y*.10),.0105,gPx).g;c*=mix(vec3(1.),vec3(.60,.63,.66),smoothstep(.50,.72,st)*smoothstep(1.02,.25,max(n.y,0.))*mix(.75,.30,smoothstep(.0,.15,h.x)*smoothstep(.02,-.03,hairline(h)))*(1.-.8*cloth));
+ float st=n2(vec2(p.x+p.z*.25,p.y*.10),.0105,gPx).g;c*=mix(vec3(1.),vec3(.78,.79,.80),smoothstep(.50,.72,st)*smoothstep(1.02,.25,max(n.y,0.))*mix(.75,.30,smoothstep(.0,.15,h.x)*smoothstep(.02,-.03,hairline(h)))*(1.-.8*cloth));
  // hairline cracks across temple and shoulder
  float ck=n2(p.xy*.8+p.z*.3,.0034,gPx).b;c*=1.-.40*smoothstep(.84,.95,ck)*smoothstep(1.8,.6,gPx)*smoothstep(.05,.22,n3(p+17.,.0052,gPx))*(1.-cloth)*(1.-.8*arm);
  // the sea's mark: soaked and dark at the water, a pale line of salt above
@@ -747,7 +750,7 @@ vec3 extra(vec3 p,vec3 n,vec3 al,float dk,vec3 r){float x=(p.x-OX)/U,hd=smoothst
  vec3 W=normalize(vec3(.80,.62,.10));float wm=max(dot(n,W),0.);wm*=wm*wm;
  vec3 neb=pano(normalize(vec3(cy*n.x+sy*n.z,abs(n.y)+.25,cy*n.z-sy*n.x)),7.5);// the nebula's own colours lie on whatever faces it
  return al*neb*dk*up*1.8+al*vec3(1.,.66,.46)*g*g*g*mix(.35,1.,hd)*(.09*(1.-dk)+.02*dk)*(.9+.1*uBreath)+al*vec3(.16,.27,.34)*dk*(pl*pl*.30+up*up*.34)*mix(.75,1.,hd)
-  +vec3(.26,.50,.58)*fr*dk*.75*mix(.75,1.,hd)+(al+.04)*vec3(1.,.47,.34)*wm*dk*mix(.0,1.,hd)*(.85+.15*uBreath+.3*uPulse)*2.;}
+  +vec3(.26,.50,.58)*fr*dk*.75*mix(.75,1.,hd)+(al+.04)*vec3(1.,.47,.34)*wm*dk*mix(.0,1.,hd)*(.85+.15*uBreath+.3*uPulse)*1.25;}
 vec4 veil(vec3 p0,vec3 r){return vec4(0);}
 // breath of mist lying on the water in front, thinner after dark
 vec4 mist(vec3 p0,vec3 r){float rz=abs(r.z)<1e-4?1e-4:r.z,t=(HB.z*.9*sign(p0.z)-p0.z)/rz;if(t<0.)return vec4(0);vec3 q=p0+r*t;float n=textureLod(uN2,vec2(q.x*.0011+uTime*.0009,q.y*.004-uTime*.0004),2.).g;
