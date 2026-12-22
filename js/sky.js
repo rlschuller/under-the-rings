@@ -278,7 +278,8 @@ void main(){vec2 q=vUv*2.-1.;vec3 d=normalize(uZ+uX*q.x+uY*q.y);
  c+=vec3(.95,.60,.42)*pow(core,1.8)*.08;
  c+=mix(vec3(.95,.80,.74),vec3(.70,.86,1.),smoothstep(-.3,.3,w0))*(powder(vUv,512.,7+int(dot(uZ,vec3(1,2,3))*9.))+.55*powder(vUv+.37,331.,57+int(dot(uZ,vec3(1,2,3))*9.)))*band*band*min(gas,1.6)*.33;
  vec3 p=fold(d,9.1,.17,.042);float t=dust(d,p,0.);
- {float Y=dot(max(c,0.),vec3(.30,.50,.20));c=mix(vec3(Y)*vec3(.92,1.,1.14),c,.78)*mix(1.,.60,smoothstep(.015,.20,Y));}   // quiet gas: less colour, and the bright hearts held back, so that planet and medusae lead
+ {float Y=dot(max(c,0.),vec3(.30,.50,.20));c=mix(vec3(Y)*vec3(.92,1.,1.14),c,.92)*mix(1.,.74,smoothstep(.015,.20,Y));}   // quiet gas: a little less colour, and the bright hearts held back, so that planet and medusae lead
+ {float O=smoothstep(.34,.98,band*.80+hs*.42+.80*N(d*1.05+3.1)+.22*N(d*2.9+1.3));c=mix(vec3(.0014,.0042,.0076),c,mix(.12,1.,O));t*=mix(.25,1.,O);}   // open sky between the clouds: there the stars have the dark to themselves
  o=vec4(max(c,0.)*1.16,t);o.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.0085*sqrt(o.rgb);}`;
 
 // ---- Veil: aurora curtains and the dream mandala, in the same panorama mapping as uPano ----
@@ -603,10 +604,10 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  vec3 far=vec3(0),st=vec3(0);bool hid=dot(d,uPl)>cos(PA-.006);if(dark>.01&&!hid){ // nothing of this shows through the planet
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
   // Glowing gas, and in front of it cold dust on its own slower course: the two slide over each other for minutes on end. The dust is no black hole: it takes a dim, soft light from the gas around it
-  vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0024),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0037))).yzw*.075;
+  vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0009),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0013))).yzw*.075;
   float nl=max(log2(uPx*float(textureSize(uNeb,0).x)*.5)+.05,0.);
   #define NEB(v) textureLod(uNeb,v,nl)
-  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0030))).x;vec3 hide=exp(-du*vec3(2.45,2.50,2.52));far=(NEB(g).rgb*hide+textureLod(uNeb,g,nl+4.5).rgb*vec3(.34,.30,.33)*(1.-hide))*(.62+.75*smoothstep(-.3,.45,sw))*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
+  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0012))).x;vec3 hide=exp(-du*vec3(2.45,2.50,2.52));far=(NEB(g).rgb*hide+textureLod(uNeb,g,nl+4.5).rgb*vec3(.34,.30,.33)*(1.-hide))*(.62+.75*smoothstep(-.3,.45,sw))*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
   far*=(1.-.38*uMoment)*mix(.52,1.,smoothstep(.02,.52,acos(clamp(dot(d,uPl),-1.,1.))-PA));   // it makes room for the great curtain, and keeps a quiet dark around the planet and its rings
   if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.-du*2.9)*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
    float clr=exp(-du*1.5)*(.25+.75*smoothstep(.04,.30,d.y))*mix(.30,1.,smoothstep(.0,.42,acos(clamp(dot(d,uPl),-1.,1.))-PA))*(1.-.85*exp(-dot(d-uClr[0].xyz,d-uClr[0].xyz)*45.));   // and leave room before dust, round the planet and the great medusa and over the horizon

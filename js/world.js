@@ -598,12 +598,12 @@ class World {
   }
   // Resting place of the great medusa in the sky, in tenths of a radian (SH.bank keeps the cloud below it); on tall screens it hangs elsewhere.
   hang() { const j = this.medusae[0]; return this.w < this.h || !j.dist0 ? [-99, 9] : [j.az0 * 10, Math.atan(j.y0 / j.dist0) * 10]; }
-  // The nebula and the galaxies turn once in a little under three hours, round a pole beside the far galaxy so that it stays in the picture.
+  // The nebula and the galaxies turn once in nearly five hours, round a pole beside the far galaxy so that it stays in the picture.
   starFrame() {
-    const a = this.time * .00062, p = V3.dir(.56, .47), c = Math.cos(a), s = Math.sin(a), row = e => V3.add(V3.add(V3.mul(e, c), V3.cross(p, e), -s), p, V3.dot(p, e) * (1 - c));
+    const a = this.time * .00036, p = V3.dir(.56, .47), c = Math.cos(a), s = Math.sin(a), row = e => V3.add(V3.add(V3.mul(e, c), V3.cross(p, e), -s), p, V3.dot(p, e) * (1 - c));
     // The stars themselves overtake that frame, all round the same pole: the large near ones a little faster than the faint far ones.
     const more = r => { const b = this.time * r % (2 * Math.PI); return [Math.cos(b), Math.sin(b)]; };
-    return { uStX: row([1, 0, 0]), uStY: row([0, 1, 0]), uStZ: row([0, 0, 1]), uStP: p, uStA: [...more(.0036), ...more(.0027)], uStB: more(.0019) };
+    return { uStX: row([1, 0, 0]), uStY: row([0, 1, 0]), uStZ: row([0, 0, 1]), uStP: p, uStA: [...more(.0038), ...more(.0029)], uStB: more(.0021) };
   }
   // Half the width of the view at rest, as a tangent. Windows between square and 16:10 get a wider lens, so that the arch and the great medusa both fit.
   lens() { const asp = this.w / this.h; return asp < 1 ? 1 : Math.min(1.25, Math.max(1, .81 / (Math.tan(this.vfov0 / 2) * asp))); }
