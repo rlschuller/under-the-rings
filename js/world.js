@@ -44,6 +44,7 @@ class World {
     this.n3 = { tex: n3 };
     this.neb = bake(SH.full, SH.nebula, GLX.tex(3072, 1536, { wrapS: R }), { uN3: this.n3 });
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
+    this.ice = new RingIce(this.n3, this.time);
     this.giant = GLX.target(GLX.tex(1152, 1152, { mips: true })); // the visible face, see SH.giant
     this.weather = new Weather(this.n3);
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1;
@@ -424,6 +425,7 @@ class World {
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
     this.weather.step(dt);
+    Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
     gl.enable(gl.SCISSOR_TEST);
     for (const [p, t, n] of [[pr.giant, this.giant, 4], [pr.veil, this.veil, 8]]) {
       const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); GLX.use(p, env, this.weather.env); GLX.tri();

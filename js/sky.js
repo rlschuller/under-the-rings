@@ -147,6 +147,75 @@ void main(){float r=1.2+vUv.x*1.5;
  c=mix(c,c*vec3(1.12,.80,.76),smoothstep(.45,.8,n1(r*17.,9))*.8);c=mix(c,c*vec3(.72,.98,1.06),smoothstep(.55,.85,n1(r*31.,10))*.6);
  c*=.62+.37*n1(r*200.,11)+.38*g;o=vec4(c,a);}`;
 
+// ---- Travelling waves in the ice ----
+// Angle in the gap moon's frame, radius in planet radii. R,G are the outgoing/incoming
+// characteristics of a damped radial wave. In one step each travels exactly one row
+// (no radial diffusion); all four fields are also carried round at the local orbital rate.
+// B is excess ice in temporary aggregates, A is the radial deflection of the grooves.
+const ORBITS = `uniform vec4 uOrbit; // angles of the two moons and two embedded shepherds
+const float RM=2.075,RO=2.80,TURN=6.2831853;
+`;
+SH.ringStep = ORBITS + `in vec2 vUv;out vec4 o;uniform sampler2D uPrev;uniform sampler3D uN3;
+uniform float uStep,uSeed;
+float bell(float x){return exp(-x*x);}
+// Two displaced lobes: the inner stream overtakes the shepherd, the outer falls behind.
+float prop(float x,float a){float y=sin(a)*17.;return (bell(x+1.)*bell(y-1.)-bell(x-1.)*bell(y+1.))*smoothstep(.8,1.,cos(a));}
+// Localised forcing at orbital commensurabilities. The rhythm is an overtone of the
+// moons' synodic beat, exaggerated relative to orbit for readable radial propagation.
+float launch(float x,float phase){return bell(x/.007)*(.24*cos(phase)+.045*cos(phase*2.));}
+void main(){vec2 cell=1./vec2(textureSize(uPrev,0));float r=1.2+1.5*vUv.y,a=(vUv.x-.5)*TURN;
+ float b=a+uOrbit.x-uOrbit.y,beat=uOrbit.x-uOrbit.y;
+ float omega=.0068*pow(RM/r,1.5);vec2 q=vUv-vec2((omega-.0068)*uStep/TURN,0.);
+ vec2 s=textureLod(uPrev,q,0.).ba;
+ float outW=textureLod(uPrev,q-vec2(0.,cell.y),0.).r*.982;
+ float inW=textureLod(uPrev,q+vec2(0.,cell.y),0.).g*.976;
+ // Inner resonances 2:1, 3:2, 4:3; outer 4:3 and 7:6. Both spirals trail.
+ float m=.81+.26*cos(2.*b-a),n2=.82+.24*sin(3.*a-b);
+ outW+=m*(launch(r-RM*.62996,8.*a-49.*beat+sin(b))+launch(r-RM*.76314,6.*a-39.*beat+.9*sin(3.*a)));
+ outW+=n2*(launch(r-RO*.62996,8.*b-54.*beat+.7*cos(2.*a))+launch(r-RO*.76314,9.*b-43.*beat+.6*sin(5.*b))
+          +launch(r-RO*.82548,12.*b-61.*beat+cos(4.*a)));
+ inW+=m*(launch(r-RM*1.21141,8.*a+42.*beat+sin(3.*b))+launch(r-RM*1.10823,7.*a+66.*beat+.8*sin(b)));
+ float x=r-RM,y=a*sign(-x),edge=bell((abs(x)-.043)/.028);
+ float wake=edge*sign(x)*sin(y*43.+.7+(abs(x)-.043)*59.)*bell(y/.36)*smoothstep(-.03,.07,y);
+ float lobes=prop((r-1.79)/.014,a+uOrbit.x-uOrbit.z)+prop((r-2.39)/.016,a+uOrbit.x-uOrbit.w);
+ float bend=mix(s.y,wake+.48*lobes,.19);
+ // Collisions in a compression feed clumps; shear stretches them as they disperse.
+ vec3 p=vec3(cos(a),sin(a),r*6.);float n=texture(uN3,p*1.25+vec3(.23,.1,uSeed)).x;
+ float ice=mix(s.x,smoothstep(.22,.62,n+.23*(outW+inW)+.38*abs(bend))-.12,.052);
+ float rim=smoothstep(0.,.05,min(vUv.y,1.-vUv.y));
+ o=vec4(outW*rim,inW*rim,ice,bend);}`;
+
+class RingIce {
+  constructor(n3, time) {
+    const gl = GLX.gl;
+    this.pr = GLX.program("ringStep", SH.full, SH.ringStep); this.n3 = n3;
+    this.layers = [0, 1].map(() => GLX.target(GLX.tex(512, 512, { wrapS: gl.REPEAT, mips: true })));
+    // 2.25 s per row: ~0.0013 planet radii/s. Pre-roll six minutes; mip only the two states on show.
+    const pre = 160;
+    this.h = 2.25; this.t = time - pre * this.h;
+    GLX.bind(this.layers[0]); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    for (let i = 0; i <= pre; i++) this.advance(i >= pre - 1);
+  }
+  orbits(t) {
+    // Reduce in double precision. All phase multipliers in the forcing are integers.
+    const turn = 2 * Math.PI, rate = r => .0068 * (2.075 / r) ** 1.5;
+    return [(2.2 + t * .0068) % turn, (1.2 + t * .0041) % turn, (4.1 + t * rate(1.79)) % turn, (3.4 + t * rate(2.39)) % turn];
+  }
+  advance(mip) {
+    const [src, dst] = this.layers; this.t += this.h;
+    GLX.bind(dst); GLX.use(this.pr, { uPrev: src, uN3: this.n3, uOrbit: this.orbits(this.t), uStep: this.h, uSeed: (this.t * .0019) % 1 }); GLX.tri();
+    if (mip) GLX.mips(dst);
+    this.layers.reverse();
+  }
+  step(time) {
+    // Interpolate two completed states. No catch-up loop after a sleep or seek:
+    // keep the ice in the moon's frame and let it relax to the new forcing.
+    if (time < this.t - this.h || time >= this.t + this.h) this.t = time + this.h;
+    if (time >= this.t) this.advance(true);
+    return { uIce0: this.layers[1], uIce1: this.layers[0], uIceMix: 1 + (time - this.t) / this.h, uOrbit: this.orbits(time) };
+  }
+}
+
 // ---- Nebula, the whole sphere in the frame of the stars; alpha is star density ----
 SH.nebula = `in vec2 vUv;out vec4 o;uniform sampler3D uN3;
 float f(vec3 p){float r=0.,a=.5;for(int i=0;i<6;i++){r+=a*texture(uN3,p).x;p=p*2.03+.17;a*=.55;}return r;}
@@ -189,7 +258,7 @@ void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;vec3 d=vec3(s
   c+=iri(rh*1.1+m*.25)*m*dk*.042;}
  o=vec4(c,1.);}`;
 
-SH.sky = HASH + ENV + `uniform sampler2D uN2,uGiant,uNeb,uRing,uVeil;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ;uniform float uTwi,uCloud;` + DISC + `
+SH.sky = HASH + ENV + ORBITS + `uniform sampler2D uN2,uGiant,uNeb,uRing,uVeil,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ;uniform float uTwi,uCloud;` + DISC + `
 const float PR=2.36,PD=10.,PA=.238266;
 float sq(float x){return x*x;}float t0(float r){return uTime*r;}
 vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
@@ -226,34 +295,42 @@ vec4 moon(vec3 d,vec3 c,float r,vec3 tint){float a=length(d-c);if(a>r*1.1)return
  float li=smoothstep(-.03,.9,dot(n,uSun));vec3 al=tint*(.62+m*.9+t*.6+cr*.10);
  return vec4(al*(li*1.15+uShine*.5*max(dot(n,uPl),0.)+.006)+tint*vec3(.25,.6,.75)*pow(1.-z,4.)*li*.5,1.-smoothstep(1.-uPx*2.2/r,1.,sqrt(l)));}
 // Small moons that travel in the ring plane; w is the radius. The first one keeps a gap in the rings clear.
-vec4 moonlet(float R,float w,float ph,float rate){float a=ph+uTime*rate;vec3 X=normalize(cross(uRingN,vec3(0,0,1))),Z=cross(uRingN,X);return vec4((X*cos(a)+Z*sin(a))*R,w);}
+vec4 moonlet(float R,float w,float a){vec3 X=normalize(cross(uRingN,vec3(0,0,1))),Z=cross(uRingN,X);return vec4((X*cos(a)+Z*sin(a))*R,w);}
+// The wave map and the etched 1-D profile have separate pixel footprints. Only a
+// shepherd's wake moves the etching itself; thin lines elsewhere stay perfectly still.
+vec4 ringD(vec3 h,float r,float w,float da,vec3 axis){
+ float a=atan(dot(h,cross(uRingN,axis)),dot(h,axis));vec2 uv=vec2(.5+a/TURN,(r-1.2)/1.5);
+ float lod=max(0.,log2(float(textureSize(uIce0,0).x)*max(w/1.5,da/TURN)));
+ vec4 f=mix(textureLod(uIce0,uv,lod),textureLod(uIce1,uv,lod),uIceMix);
+ // Leave room for the local steepening of the profile where it is bent.
+ float u=r-.007*f.a;w*=1.+.32*smoothstep(.01,.4,abs(f.a));
+ vec4 T=.5*(ringS(u-.25*w,.76*w)+ringS(u+.25*w,.76*w));
+ float d=clamp(.21*f.r+.115*f.g+.26*f.b+.17*f.a,-.46,.46);
+ // Pearly flanks and small pools of scattered light where the ice gathers.
+ float gl=smoothstep(.18,.76,f.b+.42*d);
+ T.a*=1.+d*(1.-T.a);T.rgb*=1.+vec3(.57,.76,.9)*d+vec3(.16,.19,.21)*gl;return T;}
 float moonShade(vec3 n,vec4 M){vec3 e=M.xyz-n;float s=dot(e,uSun);if(s<0.)return 1.;return .10+.90*smoothstep(M.w*.55,M.w*1.25,length(e-uSun*s));}
 // rgb is premultiplied light, a is coverage; body is how much of that is the planet rather than ring.
-vec4 giant(vec3 d,float dark,float detail,out float body){body=0.;float cd=dot(d,uPl);if(cd<.70)return vec4(0);vec3 C=uPl*PD;float b=dot(d,C),q=b*b-(PD*PD-PR*PR);
+vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.70)return vec4(0);vec3 C=uPl*PD;float b=dot(d,C),q=b*b-(PD*PD-PR*PR);
  float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
- vec4 M1=moonlet(2.075,.020,2.2,.0068),M2=moonlet(2.80,.034,1.2,.0041);float sN=dot(uRingN,uSun);
+ vec4 M1=moonlet(RM,.020,uOrbit.x),M2=moonlet(RO,.034,uOrbit.y);float sN=dot(uRingN,uSun);
  vec4 ring=vec4(0);
  if(tr>0.){vec3 h=(d*tr-C)/PR;float r=length(h);if(r>1.2&&r<2.7){vec3 hh=h/r;vec3 gr=(hh-uRingN*(dot(hh,d)/dn));gr-=d*dot(gr,d);float w=length(gr)*tr/PR*uPx;
-  vec4 T=ringS(r,w);float el=abs(sN),A=T.a;
+  vec3 gt=cross(uRingN,hh);gt-=uRingN*(dot(gt,d)/dn);
+  vec4 T=ringD(hh,r,w,length(gt)*tr/PR*uPx/r,M1.xyz);float el=abs(sN),A=T.a;
   float X=dot(h,uSun),pd=sqrt(max(dot(h,h)-X*X,0.)),bk=max(-X,0.),pn=.02+.085*bk*bk,ux=1.-.045*bk*bk;float sh=X>0.?1.:smoothstep(ux-pn,ux+pn*.8,pd); // the shadow narrows and softens with distance, so its edge bends
   vec3 shc=mix(vec3(sh),vec3(sh,sh*sh,sh*sh*sh),.7); // sunset light through the planet's air tints the shadow's edge
   float lit=smoothstep(-.02,.02,-sN*dn);float fw=max(dot(d,uSun),0.),phs=pow(fw,8.)*.8+pow(fw,60.)*.9;
-  vec3 a1=normalize(cross(uRingN,uPl)),a0=cross(a1,uRingN);float th=atan(dot(hh,a1),dot(hh,a0));
-  float spir=.5+.5*sin(th*2.+r*21.-uTime*.05),lane=textureLod(uN2,vec2(th/6.2831853*3.+uTime*.0011,r*.9),1.).r;
+  float side=dot(hh,normalize(cross(uRingN,uPl)));
   float dif=A*(.40+.60*smoothstep(.0,.30,el)),tra=A*(1.12-A)*1.25;
-  float I=mix(tra*(.5+.5*smoothstep(0.,.3,el)),dif,lit)*.68+tra*phs*.60;I*=.86+.16*spir+.30*(lane-.5);
-  vec3 rc=mix(T.rgb,T.rgb*iri(r*.9-uTime*.004+sin(th)*.25)*1.75,.05+.16*uDream);
+  float I=mix(tra*(.5+.5*smoothstep(0.,.3,el)),dif,lit)*.68+tra*phs*.60;I*=.94;
+  vec3 rc=mix(T.rgb,T.rgb*iri(r*.9-uTime*.004+side*.25)*1.75,.05+.16*uDream);
   vec3 c=rc*I*shc;c+=rc*A*(vec3(.010,.022,.030)+uShine*.10);
-  if(detail>.5){ // glints: single icy boulders that catch the light for a while
-   float an=floor(r*46.),cells=floor(150.+an*1.3),dr=fract(uTime*(.0004+.0006*fract(an*.618)));float x=fract((th+3.1415927)/6.2831853+dr)*cells,ix=floor(x);vec3 hs=h3(ivec3(int(an),int(ix),9));
-   if(hs.x<.03){float t0=((ix+.5+(hs.y-.5)*.5)/cells-dr)*6.2831853-3.1415927,r0=(an+.5+(hs.z-.5)*.4)/46.;
-    vec3 P=normalize(C+(a0*cos(t0)+a1*sin(t0))*r0*PR);vec3 e=d-P;float r2=dot(e,e)/(uPx*uPx);float sw=pow(.5+.5*sin(uTime*(.16+.2*hs.z)+hs.y*40.),6.);
-    c+=vec3(.85,.95,1.)*exp(-r2*.8)*sw*sh*A*(.35+2.*phs)*(.35+dark*.65)*.12;}}
   ring=vec4(c,clamp(A*1.02,0.,1.));}}
  if(q>0.&&b>0.){tp=b-sqrt(q);vec3 n=(d*tp-C)/PR,R,U,F;discBasis(R,U,F);
   vec2 uv=vec2(dot(n,R),dot(n,U))/1.02*.5+.5;float ts=float(textureSize(uGiant,0).x);vec4 t=textureLod(uGiant,uv,clamp(log2(uPx*2.06*ts)-.25,0.,5.));
   float nl=dot(n,uSun),mu=max(dot(n,-d),0.);float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
-  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7)li*=1.-.80*ringS(r,.012+.02*(1.-mu)).a*smoothstep(.01,.08,abs(sN));}
+  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7)li*=1.-.80*ringD(n+uSun*st,r,.012+.02*(1.-mu),.015,M1.xyz).a*smoothstep(.01,.08,abs(sN));}
   li*=moonShade(n,M1)*moonShade(n,M2);
   vec3 al=t.rgb;vec3 c=al*li*mix(vec3(1.10,.42,.26),vec3(1.),smoothstep(-.04,.42,nl));c*=.30+.70*pow(mu,.55);
   float fr=pow(1.-min(mu,1.),3.2);c+=mix(vec3(.10,.34,.42),vec3(.30,.62,.70),li)*fr*smoothstep(-.22,.55,nl)*.62;
@@ -314,7 +391,7 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  far+=uSunCol*smoothstep(.99984,.99991,cs)*24.*ext;
  vec4 ma=moon(d,uMoonA,.030,vec3(.60,.72,.72)),mb=moon(d,uMoonB,.0125,vec3(.92,.52,.36));float veil=mix(.42,.9,dark);
  far=mix(far,ma.rgb*veil,ma.a);far=mix(far,mb.rgb*veil,mb.a);
- float body;vec4 g=giant(d,dark,detail,body);float hz=exp(-.045/(max(d.y,0.)+.04));
+ float body;vec4 g=giant(d,dark,body);float hz=exp(-.045/(max(d.y,0.)+.04));
  far+=st*(1.-max(ma.a,mb.a))*(1.-smoothstep(.0,.40,g.a));far*=(1.-g.a)*(1.-.55*g.a);far+=g.rgb*mix(.62,1.,dark)*ext;
  // refracted light: a hair-thin hot ring with a coloured skirt while the sun is hidden
  float ao=off>0.?off:-off*1.9,rs=pow(max(cs,0.),9.);far+=(mix(vec3(1.,.42,.20),vec3(1.,.86,.70),rs)*exp(-ao*300.)*1.25+vec3(1.,.36,.17)*exp(-ao*60.)*.34+vec3(.30,.22,.30)*exp(-ao*17.)*.16)*rs*ec*ext;

@@ -28,38 +28,47 @@ vec3 airOver(vec3 c,vec3 w,vec3 ro,vec3 rd,float reach){float d=length(w-ro),y=m
 `;
 
 SH.gate = STONE + `
-const float GR=92.,SEG=24.,ST=6.2831853/SEG,BR=2.12,RI=83.;
+const float GR=92.,SEG=24.,ST=6.2831853/SEG,BR=8.5*ST,RI=83.;
 vec3 gQ;float gI,gL,gE;// local coordinates, id and looseness of the nearest block
-// "The reflection remembers": gW goes 0..1 in the mirrored pass only, and closes the break. Always 0 in the world above.
+// "The reflection remembers": gW goes 0..1 in the mirrored pass only, and closes the break: the three loose stones
+// glide home and their fractures close. Always 0 in the world above.
 uniform float uWhole;float gW=0.;
-float raw(float A){return smoothstep(.50,.07,abs(A-BR));}
-float loose(float A){return raw(A)*(1.-gW);}
+float loose(float A){return (1.-smoothstep(.14,.53,abs(A-BR)))*(1.-gW);}
 float vou(vec3 p,float id,out vec3 q,out float L,out float E){E=1.;float i=mod(id,SEG),h=h1(i),g=h1(i+40.),A=(id+.5)*ST;q=vec3(0);L=0.;
- float wA=A-6.2831853*floor(A/6.2831853);if(wA>3.5&&wA<5.9)return 1e3;float L0=raw(wA),grow=0.;if(L0>.93){if(gW<.02)return 1e3;grow=10.*(1.-smoothstep(0.,.75,gW));}L=L0*(1.-gW);// a missing stone condenses in its place
- float l2=L*L,c=cos(A),s=sin(A),b=sin(uTime*.083+i*1.7)*L;
- q=vec3(c*p.x+s*p.y-GR-l2*4.-b*1.1,-s*p.x+c*p.y,p.z-l2*(h-.5)*9.);
- float sg=sign(wA-BR);q.xy=r2(l2*sg*(-.10-.16*g)+b*.03)*q.xy;q.yz=r2(l2*(g-.45)*.5+sin(uTime*.05+i*2.)*L*.06)*q.yz;q.xz=r2(l2*(h-.5)*.5)*q.xz;
+ float wA=A-6.2831853*floor(A/6.2831853);if(wA>3.5&&wA<5.9)return 1e3;
+ float c=cos(A),s=sin(A);q=vec3(c*p.x+s*p.y-GR,-s*p.x+c*p.y,p.z);
+ // Three broken voussoirs still belong to their slots, including their share of the lunar frieze.
+ // Drift and turn about the original arc before unrolling it into carving coordinates.
+ bool freeBlock=i>=7.&&i<=9.;
+ if(freeBlock){float hm=1.-gW;L=.78*hm;float b=sin(uTime*(.021+g*.013)+i*2.3),t=sin(uTime*.018+i*4.);
+  vec2 offset=i==7.?vec2(2.,3.8):i==8.?vec2(.8,1.6):vec2(.5,-2.3);
+  vec3 tilt=i==7.?vec3(-.035,-.22,-.11):i==8.?vec3(-.31,-.52,.31):vec3(.12,-.19,-.11);
+  q-=vec3(offset+vec2(b*1.2,t*.55),t*.8)*hm;tilt=(tilt+vec3(t*.074,b*.10,t*.11))*hm;
+  q.xy=r2(tilt.x)*q.xy;q.yz=r2(tilt.y)*q.yz;q.xz=r2(tilt.z)*q.xz;}
  float w=max(q.x+GR,30.),k=q.y/w;q=vec3(length(vec2(w,q.y))-GR,GR*k*(1.-k*k*.333),q.z);
- vec3 bb=vec3(9.2+(h-.5)*.5,GR*ST*.5-.20-l2*(1.2+2.2*g),7.4+(g-.5)*.5)*(1.-l2*.10);
+ vec3 bb=vec3(9.2+(h-.5)*.5,GR*ST*.5-.20,7.4+(g-.5)*.5);
+ if(freeBlock)bb.y=mix(i==7.?8.5:i==8.?4.2:6.3,bb.y,gW);
  float pan=smoothstep(6.3,5.4,abs(q.x));bb.z-=1.15*pan;bb.x-=1.0*smoothstep(3.4,.6,abs(q.z))*step(q.x,0.);
  vec3 ed=abs(q)-bb;E=smoothstep(-4.,-.3,ed.x+ed.y+ed.z-max(ed.x,max(ed.y,ed.z))-min(ed.x,min(ed.y,ed.z)));
  float d=box(q,bb,.6);
+ // Paired fracture planes leave a broad carved face, a sliver of the outer lip and a split wedge.
+ if(i==6.)d=max(d,max(q.y+.24*q.x+.23*q.z-7.6,q.y-.42*q.x-10.)*.87-gW*18.);
+ if(i==7.){d=max(d,max(q.y-.38*q.x+.28*q.z-7.1,-q.y+.16*q.x-.08*q.z-7.2)*.89-gW*18.);
+  d=max(d,(-q.y-.62*q.x+.24*q.z-10.2)*.82-gW*18.);}
+ if(i==8.)d=max(d,max(-q.x-.55*q.y-.12*q.z+.2,q.y+.58*q.x-.18*q.z-4.7)*.82-gW*18.);
+ if(i==9.)d=max(d,max(q.x-.47*q.y+.32*q.z-6.6,-q.y-.29*q.x-.17*q.z-4.6)*.83-gW*18.);
+ if(i==10.)d=max(d,max(-q.y-.34*q.x-.24*q.z-7.7,-q.y+.43*q.x-9.)*.86-gW*18.);
  // each block has lost a corner or two, the loose ones more
  vec3 n=normalize(vec3(h-.5+.01,(g-.5)*1.6,h1(i+7.)-.5));float hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.97-.20*L*g+gW));
  n=normalize(vec3(g-.5,.6*sign(h-.5),(h1(i+3.)-.5)*.9));hc=dot(abs(n),bb);d=max(d,dot(q,n)-hc*(.98-.2*L*h+gW));
- return d+grow;}
-// Fragments strung through the break along the ring's own circle, so the eye closes it.
-float shards(vec3 p){vec3 c=vec3(cos(BR)*GR,sin(BR)*GR,0.);float D=length(p-c)-34.;if(D>5.)return D;D=1e3;
- for(int j=0;j<9;j++){float f=float(j),u=f/8.*2.-1.,h=h1(f+11.),g=h1(f+23.);float a=BR+u*.25+(h-.5)*.03,r=GR+5.+(g-.5)*9.*(1.-.4*abs(u))+sin(uTime*.06+f*1.9)*.9;
-  vec3 q=p-vec3(cos(a)*r,sin(a)*r,(h-.5)*9.);float s=(2.6+3.*h)*(.75+.5*abs(u));float bd=length(q)-s*1.5;if(bd>4.){D=min(D,bd);continue;}
-  float ca=cos(a),sa=sin(a);q.xy=mat2(ca,-sa,sa,ca)*q.xy;q.yz=r2(sin(uTime*.031+f)*.5+f)*q.yz;q.xy=r2(uTime*.012*(g-.5)+f)*q.xy;vec3 b=s*vec3(.62,1.,.6);
-  float d=max(box(q,b,.2),dot(abs(q),vec3(.62,.50,.60))-s*(.78+.15*h));if(d<D){D=d;gQ=q+f*17.;gI=100.+f;gL=1.;gE=.5;}}
- return D;}
+ return d;}
 float map(vec3 p){float a=atan(p.y,p.x),id=floor(a/ST),r=length(p.xy);float D=max(11.,abs(r-GR)*.7);gI=-1.;gL=0.;gE=1.;gQ=p;float side=fract(a/ST)<.5?-1.:1.;
  for(int j=0;j<2;j++){float k=j==0?0.:side;vec3 q;float L,E,d=vou(p,id+k,q,L,E);if(d<D){D=d;gE=E;gQ=q;gI=mod(id+k,SEG);gL=L;}}
  // a solid core behind the joints, so seams read as dark lines and never as slits of sky
- float da=abs(a-(a<-1.?-6.2831853:0.)-BR),core=max(abs(r-GR)-7.9,abs(p.z)-5.5);core=max(core,(.44*(1.-gW)-da)*GR);if(core<D){D=core;gQ=p;gI=200.;gL=0.;gE=0.;}
- vec3 q0=gQ;float i0=gI,l0=gL,e0=gE,s=shards(p)+gW*14.;if(s<D)D=s;else{gQ=q0;gI=i0;gL=l0;gE=e0;}return D;}
+ float da=abs(a-(a<-1.?-6.2831853:0.)-BR),core=max(abs(r-GR)-7.9,abs(p.z)-5.5);
+ core=max(core,(.49-.6*gW-da)*GR)+1.6*(1.-gW)*(1.-smoothstep(.60,.75,da)); // inset at the fractured ends
+ if(core<D){D=core;gQ=p;gI=200.;gL=0.;gE=0.;}
+ return D;}
 // Carving that belongs to the ring, not to its blocks: channels running the whole way round, and between them a procession of moons,
 // waxing and waning with the angle. a: arc length along the ring, x: radial offset. Returns groove depth 0..1.
 float carve(float a,float x,float px,out float moon){float f=max(px*.8,.12),w=.34,D=min(abs(abs(x)-4.5),abs(x-3.3));
