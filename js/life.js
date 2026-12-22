@@ -5,7 +5,7 @@
 // ---- Sky medusae ----
 // uMed: centre, bell size. uMedB: stroke phase, seed, position of the light wave along the body, note glow.
 // uTilt: lean (x,z) and how much the trailing parts lag it. uSp: one-hot species (mane, lantern, comb).
-const MED = `uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;uniform mat4 uVP;uniform float uFlip,uLT,uPxR;uniform vec2 uGridN;
+const MED = `uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;uniform mat4 uVP;uniform float uFlip,uLT,uPxR,uBeat;uniform vec2 uGridN; // uBeat: how much deeper than usual the stroke is
 float h1(float n){return fract(sin(n*12.9898+4.1)*4375.5453);}
 float sel(float a,float b,float c){return dot(uSp,vec3(a,b,c));}
 // One stroke: draw in, let go, open a little past rest, settle.
@@ -16,7 +16,7 @@ vec3 lean(vec3 p,float s){vec2 T=uTilt.xy*(1.-.6*s)-uTilt.zw*s;float c=inversesq
 vec3 bell(float u,float v,float ph,float inner){
  float c=beat(ph-u*.09),k=c-beat(ph-.10-u*.13),sd=uMedB.y*40.,th=u*sel(1.74,1.86,1.66),sn=max(sin(th),1e-4);
  float rim=smoothstep(.62,1.,u),r=sel(1.,.70,1.18)*pow(sn,sel(1.06,.80,1.)),y=cos(th)*sel(.90,1.16,.30)+sel(.08,.06,.05)*exp(-u*u*9.);
- r*=1.-sel(.19,.24,.06)*c*mix(u*u,u*(1.25-.25*u),uSp.x)-rim*(sel(.05,.02,.01)+sel(.13,.16,.05)*k);y*=1.+sel(.30,.13,.30)*c;
+ r*=1.-sel(.19,.24,.06)*(1.+uBeat)*c*mix(u*u,u*(1.25-.25*u),uSp.x)-rim*(sel(.05,.02,.01)+sel(.13,.16,.05)*k);y*=1.+sel(.30,.13,.30)*(1.+uBeat)*c;
  float n=sel(16.,12.,16.),un=mix(1.,.62+.38*sin(v*3.+sd*1.7),uSp.x),lap=mix(pow(.501+.499*cos(v*n),.65),.5+.5*cos(v*n),uSp.x),cu=sin(v*n*.5+sd)*(.65+.35*sin(v*3.+uLT*.10+sd));
  y-=rim*rim*sel(.080,.10,.035)*lap*un;r*=1.+rim*rim*(sel(.004,.07,.03)*cu-sel(.018,.05,.02)*(1.-lap)*un);y+=rim*rim*sel(.0,.03,.015)*cu*cu;
  r*=1.+sel(.009,.022,.010)*u*u*cos(v*n);
@@ -25,12 +25,13 @@ vec3 bell(float u,float v,float ph,float inner){
 vec4 place(vec3 W){return uVP*vec4(W.x,W.y*uFlip,W.z,1.);}
 `;
 // Light and colour shared by every part of the body.
-const MEDF = `uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,uPxR,uDusk;uniform sampler2D uN2; // uDusk: 1 while the great medusa hangs before the sunset cloud
+const MEDF = `uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,uPxR,uDusk,uWet,uHero,uLift;uniform sampler2D uN2; // uWet: height over the sea in which arms and threads fade out, 0 for none. uHero: 1 for the great medusa. uLift: how much brighter a small far bell shines than its size would let it. uDusk: 1 while the great medusa hangs before the sunset cloud
 // How much they shine by themselves: rises while the sun is still sinking, so no body dims through sunset.
 float SETG(){return exp(-uSun.y*uSun.y*40.)*(1.-uEcl);} // sunset: the inner lamp is already lit
 float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75+uNoon*.38,0.,1.);} // by day the lamp burns low, but it burns
 // Pastel limit: pull saturation softly under a ceiling, and hold brightness below the giant and the sun.
 vec3 tame(vec3 c,float k){float m=max(max(c.r,c.g),max(c.b,1e-5)),n=min(c.r,min(c.g,c.b)),s=(m-n)/m,t=s/pow(1.+pow(s/k,4.),.25);return (m-(m-c)*(t/max(s,1e-4)))/pow(1.+pow(m/.80,3.),.3333);}
+float wet(float y){return uWet>0.?smoothstep(0.,1.,y/uWet):1.;}
 float satK(){return dot(uSp,vec3(.72,.80,.77));}
 float pers(){return .5+.5*sin(uMedB.y*50.);}
 float sel3(float a,float b,float c){return dot(uSp,vec3(a,b,c));}
@@ -73,12 +74,15 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
   vec3 c=mix(W*vec3(1.10,.72,.60),W*mix(vec3(1.12,.96,.74),vec3(1.14,.84,.70),uSp.x),clamp(I,0.,1.))*(lightIn(d,N)*.5+(mix(.40,.16,uSp.x)+mix(.70,.90,uSp.x)*dk+.40*SETG())*(.85+.25*uBreath+gl*.3)+W*uAns.z*.34);c*=mix(vec3(1.),vec3(1.30,1.08,.52),SETG()*uSp.x);o=air(tame(c*1.25,.80)*a,a*mix(.62,.50,far),d,dist,.4);return;}
  float turn=mix(1.,smoothstep(1.2,.30,fwidth(vQ.y)*8.),smoothstep(.45,.65,u)*uSp.x),w=v+(n1-.5)*.10,eS=.5*nvR*nvR/max(px,1e-4)/(1.+2.2*smoothstep(.55,.85,u)),eH=(1.-u)/(fwidth(vQ.x)+1e-5),soft=mix(smoothstep(.04,.55,nv)*(1.-.85*smoothstep(.955,1.,u)),smoothstep(.2,3.4,eS)*smoothstep(.1,3.2,eH)*turn,uSp.x),thick=mix(.85,.30,smoothstep(0.,.9,u));
  // Fibres: broad pigment rays, fine canals, faint muscle rings. Each fades out before it gets thinner than a pixel.
- float fine=smoothstep(.10,.03,px),rays=.5+.5*cos(w*dot(uSp,vec3(8.,16.,24.))),can=pow(.5+.5*cos(w*dot(uSp,vec3(48.,48.,24.))),6.);
+ float fine=smoothstep(.10,.03,px),rays=.5+.5*cos(w*dot(uSp,vec3(8.,16.,24.))),can=mix(pow(.5+.5*cos(w*dot(uSp,vec3(48.,48.,24.))),6.),.23,min(uLift*1.4,1.)); // on the small far pair the canals melt into an even glow: at that size they would only sparkle
  float pig=mix(smoothstep(.25,.85,rays*.55+n1*.75),smoothstep(0.,1.,rays)*.55+.20*n1,uSp.x)*smoothstep(.08,.45,u);pig*=mix(1.,.34,(uSp.z+uSp.y*.75)*(1.-dk)); // by day the flat one's rays stay pale, or it looks like an umbrella
  // The mane's canals: sixteen fine clean lines, drawn at their true width or fainter, never blurred.
  // Rim, hem and canals are measured in screen pixels, so none of them can get thinner than the grid, however the lappets curl.
  float fw=fwidth(vQ.y)*8.+1e-5,rw=max(.0085/px,1.25),rq=abs(sin(v*8.))/fw/rw,rib=uSp.x*exp(-rq*rq)*min(.0085/px/rw,1.)*smoothstep(.10,.26,u)*smoothstep(1.,.90,u)*(1.-smoothstep(.02,.05,pr))*(1.-smoothstep(.16,.42,fw))*smoothstep(1.,5.,eS);
  rib*=mix(.50,1.,dk)*(gl_FrontFacing==(uFlip>0.)?1.:.35)*(uPart>.5?1.:.35);
+ // Near the margin the canals branch, and a ring canal joins them: finer still, and only where there is room for them.
+ {float r3=abs(sin(v*24.))/(fw*3.)/max(.0045/px,1.1),rg=(u-.915)/max(1.-u,.01)*eH/max(.0060/px,1.2),k=uSp.x*(1.-smoothstep(.006,.014,px))*smoothstep(1.,5.,eS)*(gl_FrontFacing==(uFlip>0.)?1.:.3)*(uPart>.5?1.:.3);
+  rib+=k*(.42*exp(-r3*r3)*smoothstep(.56,.84,u)*smoothstep(.93,.90,u)*(1.-smoothstep(.05,.14,fw))+.38*exp(-min(rg*rg,40.)));}
  float limb=uSp.x*(1.-smoothstep(.012,.026,pr))*(smoothstep(.8,3.6,eS)*smoothstep(8.,3.8,eS)*mix(1.,.35,smoothstep(.80,.95,u))+.7*smoothstep(.8,3.4,eH)*smoothstep(7.,3.6,eH)*smoothstep(1.,5.,eS));limb+=uSp.x*smoothstep(.012,.026,pr)*(1.-nv)*(1.-nv)*.85;n2=mix(n2,.5,.6*uSp.x);
  float tau=(uPart>.5?.32:.26)*(thick+.55*pig+can*.30*fine*smoothstep(.15,.6,u)+smoothstep(.86,1.,u)*.7)/(nv+.16)*(.65+.7*n2);
  tau*=1.+.80*SETG()*uSp.x;if(uPart>.5)tau+=rib*.35+limb*.25;
@@ -96,8 +100,11 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
  e*=(.11+.95*dk+.30*SETG())*(.72+gl*.26+.12*uBreath)*(uPart>.5?1.:.7)*soft;float far=gl_FrontFacing==(uFlip>0.)?1.:.52;
  vec3 qc=coreP()-c0;float bl=length(cross(d,qc))/uMed.w;vec3 thru=W*vec3(1.,.86,.72)*mix(vec3(1.),vec3(1.50,1.26,.36),SETG()*uSp.x)*(exp(-bl*bl*9.)*.50+lamp(vW)*.16)*(.16+.60*dk+.34*exp(-uSun.y*uSun.y*40.)*(1.-uEcl))*(.85+.2*uBreath+gl*.3);e+=thru*soft*(1.+1.1*uAns.z)+mix(W,G,.35)*ansAt(u)*(.20+.22*pig)*soft;
  // Before the sunset cloud: a deeper, richer body that hides more of it, drawn by its lit edge.
- float ds=uDusk*uSp.x,edge=clamp(limb+.5*rib,0.,1.);a=mix(a,1.-(1.-a)*(1.-a),ds*.65);vec3 dusk=mix(vec3(1.),mix(vec3(.75,.57,.59),vec3(1.50,1.36,1.20),edge),ds);
- o=air(dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
+ // By day the same, more lightly; and at every hour a soft rim of light that swells toward the edge and never ends in a line.
+ float day=uHero*(1.-dk)*smoothstep(.02,.16,uSun.y),glR=uHero*(uPart>.5?1.:0.)*pow(1.-nv,2.2)*soft*(gl_FrontFacing==(uFlip>0.)?1.:.45);
+ e+=mix(vec3(1.,.80,.70),vec3(.96,.86,1.),max(uDusk,day))*glR*(.34+.30*max(uDusk,day));
+ float ds=uDusk*uSp.x,edge=clamp(limb+.5*rib,0.,1.);a=mix(a,1.-(1.-a)*(1.-a),ds*.65);edge=max(edge,min(glR*1.3,1.));a=mix(a,1.-(1.-a)*(1.-a),day*.55);vec3 dusk=mix(vec3(1.),mix(vec3(.70,.49,.66),vec3(1.50,1.38,1.30),edge),ds)*mix(vec3(1.),mix(vec3(.86,.66,.74),vec3(1.40,1.36,1.32),edge),day);
+ o=air(dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*(1.+uLift)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
 // Oral arms and veils: ruffled sheets, far richer along their free edges than at the root.
 SH.armV = ENV + MED + `uniform float uCnt;centroid out vec3 vN;out vec3 vW;centroid out vec3 vQ;
 vec3 arm(float w,float s,float n){float fine=1.-.75*smoothstep(.009,.022,distance(uMed.xyz,uCam)*uPxR/uMed.w),v=(n+.5)/uCnt*6.2831853+uMedB.y*7.,h=h1(n+uMedB.y*31.),ph=uMedB.x,aw=abs(w);float L=sel(3.0,4.3,1.35)*(.72+.45*h);
@@ -114,20 +121,22 @@ void main(){int nx=int(uGridN.x)+1;float w=float(gl_VertexID%nx)/uGridN.x*2.-1.,
 SH.armF = ENV + MEDF + `centroid in vec3 vN;in vec3 vW;centroid in vec3 vQ;out vec4 o;
 void main(){vec3 d=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(d);d/=dist;vec3 N=normalize(vN+vec3(0.,1e-5,0.));float nv=abs(dot(N,d)),w=min(abs(vQ.x),1.),s=clamp(vQ.y,0.,1.);float dk=DK(),far=smoothstep(.009,.022,dist*uPxR/uMed.w);
  vec2 q=vec2(vQ.x*.16+vQ.z*.37,s*dot(uSp,vec3(1.1,1.8,.7)));float n1=texture(uN2,q).r,n2=texture(uN2,q*2.7+.3).b;
- float st=texture(uN2,vec2(vQ.x*.20+vQ.z*.37,s*.22)).a*.7+texture(uN2,vec2(vQ.x*.45+vQ.z*.21,s*.40)).a*.3;st=smoothstep(.25,.75,st);
+ float st=texture(uN2,vec2(vQ.x*.20+vQ.z*.37,s*.22)).a*.7;
+ // Silk: narrow folds running down the sheet, a little askew; the texture's own mips dissolve them with distance.
+ float sk=texture(uN2,vec2(vQ.x*.95+vQ.z*.37+s*.35+n1*.10,s*.34),1.4).a,silk=mix(smoothstep(.34,.70,sk),.5,far);st=smoothstep(.25,.75,st+sk*.3);
  float end=1.-smoothstep(.40,.97,s+(n1-.5)*.30),lace=smoothstep(1.,mix(.66,.30,far),w+(n2-.5)*.16*w),spine=exp(-w*w*16.);
- float tau=(.17+.30*spine*(1.-s)+.22*st)*(1.-.45*s)/(nv+.20);float a=(1.-exp(-tau))*end*lace*smoothstep(.02,mix(mix(.26,.46,uSp.x),.60,far),nv)*smoothstep(0.,mix(.05,.22,far),s)*smoothstep(1.,.88,s);
+ float tau=(.17+.30*spine*(1.-s)+.22*st+.16*(silk-.5))*(1.-.45*s)/(nv+.20);float a=(1.-exp(-tau))*end*lace*smoothstep(.02,mix(mix(.26,.46,uSp.x),.60,far),nv)*smoothstep(0.,mix(.05,.22,far),s)*smoothstep(1.,.88,s);
  vec3 B=veilB(),G=veilG(),W=warmC(),ir=iri(nv*.9+s*.8+w*.3+uMedB.y*3.+.3);float film=.5+.5*uDream;
  vec3 deepB=B*B*vec3(1.,.72,.86);float facing=mix(smoothstep(.10,.85,nv),.5,far*.7),nr=near(vW,d),lm=lamp(vW);
  vec3 al=mix(mix(B,W,.30*(1.-s)),deepB,facing*.45+.25*min(tau,1.));al=mix(al,ir,.14*film);
- float shade=mix(1.28,.42,facing)*(.74+.40*st);vec3 lit=al*lightIn(d,N)*shade;
+ float shade=mix(1.28,.42,facing)*(.74+.40*st)*(.75+.50*silk);vec3 lit=al*lightIn(d,N)*shade;
  // Folds seen edge-on gather light, faces stay clear and deep; the lamp warms whatever hangs close to it.
  vec3 e=mix(mix(W,G,smoothstep(0.,.30,s)),vec3(1.,.70,.66),.25)*(.13+.36*(1.-facing)+.20*smoothstep(.45,.92,w)+.18*spine*(1.-s))+W*vec3(1.,.82,.80)*lm*.95+ir*film*(1.-nv)*.12+mix(G,vec3(1.,.9,.8),.35)*waveAt(1.+s*2.2)*.50;
  e*=(.14+1.0*dk+.26*SETG())*(.72+uMedB.w*.26+.12*uBreath)*(.55+.45*shade);e+=mix(W,G,.30+.25*s)*ansAt(1.+s*2.2)*(.30+.35*spine+.25*st);float hv=.62+.60*fract(vQ.z*.618+.2);
  float ds=uDusk*uSp.x;a=mix(a,1.-(1.-a)*(1.-a),ds*.6);
- o=air(mix(vec3(1.),mix(vec3(1.12,1.02,.98),vec3(.66,.46,.48),facing),ds)*tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45);}`;
+ o=air(mix(vec3(1.),mix(vec3(1.12,1.02,.98),vec3(.63,.44,.57),facing),ds)*mix(vec3(1.),mix(vec3(1.16,1.10,1.10),vec3(.80,.62,.70),facing),uHero*(1.-dk)*smoothstep(.02,.16,uSun.y))*tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45)*wet(vW.y);}`;
 // Marginal tentacles: hair-thin ribbons, never narrower than a pixel or so; thinner ones fade instead.
-SH.tentV = ENV + MED + `uniform float uCnt,uFirst,uSeg;out vec2 vQ;out float vA,vD,vL;
+SH.tentV = ENV + MED + `uniform float uCnt,uFirst,uSeg;out vec2 vQ;out float vA,vD,vL,vY;
 void main(){float k=float(gl_InstanceID)+uFirst,s=float(gl_VertexID/2)/uSeg,sd=float(gl_VertexID%2)*2.-1.;
  // Slots are visited from the far side of the bell toward the viewer.
  float fv=atan(uMed.z-uCam.z,uMed.x-uCam.x)/6.2831853*uCnt,n=mod(floor(fv)+(mod(k,2.)<.5?k*.5:-(k+1.)*.5),uCnt);
@@ -142,15 +151,21 @@ void main(){float k=float(gl_InstanceID)+uFirst,s=float(gl_VertexID/2)/uSeg,sd=f
  vec3 W=lean(p,s)*uMed.w+uMed.xyz,c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),view=W-c0;float dist=length(view);view/=dist;
  // The ribbon turns slowly about its own axis, so its width breathes along the length.
  vec3 side=normalize(cross(view,vec3(.05,1.,.02)));
- float wd=sel(.0125,.012,.008)*(1.-s*sel(.94,.80,.80))*(sel(.50,.55,.55)+sel(.8,.9,.9)*h2+1.9*uSp.x*smoothstep(.80,.95,h))*(.72+.28*sin(s*(9.+6.*h)+h*20.-uLT*.12))*uMed.w,mn=dist*uPx*1.25,ww=max(wd,mn);vA=wd/ww;vA*=smoothstep(.12,.42,vA);W+=side*sd*ww;vQ=vec2(s,sd);vD=dist;vL=smoothstep(-.8,.8,dot(W-uMed.xyz,view)/uMed.w);vA*=mix(1.+.15*uSp.x,sel(.34,.42,.42),vL)*(1.-.35*uSp.x*smoothstep(.80,.95,h));gl_Position=place(W);}`;
-SH.tentF = ENV + MEDF + `in vec2 vQ;in float vA,vD,vL;out vec4 o;
+ float wd=sel(.0125,.012,.008)*(1.-s*sel(.94,.80,.80))*(sel(.50,.55,.55)+sel(.8,.9,.9)*h2+1.9*uSp.x*smoothstep(.80,.95,h))*(.72+.28*sin(s*(9.+6.*h)+h*20.-uLT*.12))*uMed.w,mn=dist*uPx*1.25,ww=max(wd,mn);vA=wd/ww;vA*=smoothstep(.12,.42,vA);W+=side*sd*ww;vQ=vec2(s,sd);vD=dist;vY=W.y;vL=smoothstep(-.8,.8,dot(W-uMed.xyz,view)/uMed.w);vA*=mix(1.+.15*uSp.x,sel(.34,.42,.42),vL)*(1.-.35*uSp.x*smoothstep(.80,.95,h));gl_Position=place(W);}`;
+SH.tentF = ENV + MEDF + `in vec2 vQ;in float vA,vD,vL,vY;out vec4 o;
 // Multisampled edges of a thin ribbon can extrapolate far outside it: clamp, or single pixels flash.
-void main(){float s=clamp(vQ.x,0.,1.),e=max(1.-vQ.y*vQ.y,0.),dk=DK();vec3 G=glowC(),W=warmC();float f=(1.-s)*(1.-.4*s)*smoothstep(0.,.03,s);
+void main(){float s=clamp(vQ.x,0.,1.),e=max(1.-vQ.y*vQ.y,0.),dk=DK();vec3 G=glowC(),W=warmC();float f=1.12*(1.-s)*(1.-s)*(1.+.45*s)*smoothstep(0.,.03,s)*wet(vY);
  float a=.42*e*f*clamp(vA,0.,1.);vec3 lit=mix(body(),W,.15)*lightIn(normalize(uMed.xyz-uCam),vec3(0.,.3,0.))*1.2;
  vec3 em=mix(G,iri(s*.7+uMedB.y*3.),.25)*(.34+1.5*waveAt(1.+s*2.2))*(.05+1.*dk)*(.72+uMedB.w*.26)+mix(W,G,.5)*ansAt(1.+s*2.2)*.55;o=air(tame((lit+em)*mix(vec3(1.),mix(vec3(1.18,1.10,1.02),vec3(.52,.50,.66),clamp(vL,0.,1.)),uSp.x),satK())*a,a*.8,normalize(uMed.xyz-uCam),vD,.8);}`;
 // Light spilled into the damp air around a body.
 SH.haloV = ENV + MED + `out vec3 vP;out vec2 vQ;void main(){vQ=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 c=uMed.xyz+vec3(uTilt.x,1.,uTilt.y)*uMed.w*sel(-1.05,-1.10,-.35);c.xz-=uTilt.xy*uMed.w*sel(-.8,-.8,-.2);
  vec3 r=normalize(cross(c-uCam,vec3(0.,1.,0.)));c+=(r*vQ.x*sel(2.7,2.1,2.6)+vec3(0.,1.,0.)*vQ.y*sel(3.1,3.3,1.9))*uMed.w;vP=c;gl_Position=place(c);}`;
+// Where the arms of the small pair touch the sea: a low, broken glow, a little brighter with every stroke. In the mirror image it is a wide warm glow, which the waves carry.
+SH.poolV = ENV + MED + `out vec2 vQ;out float vK;void main(){vQ=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vec3 c=vec3(uMed.x,0.,uMed.z),v=c-uCam;float D=length(v);vec3 r=normalize(cross(v,vec3(0.,1.,0.)));vK=beat(uMedB.x-.22);
+ c+=(r*vQ.x*mix(1.45,1.15,step(uFlip,0.))+vec3(0.,1.,0.)*vQ.y*mix(max(.050,D*uPx*3.2/uMed.w),2.4,step(uFlip,0.)))*uMed.w;gl_Position=uVP*vec4(c,1.);if(uFlip>0.){vec4 k=uVP*vec4(uCam+v*.36,1.);gl_Position.z=k.z/k.w*gl_Position.w;}}`; // it lies on the water: drawn before the far sea, and still behind the arch
+SH.poolF = ENV + MEDF + `in vec2 vQ;in float vK;out vec4 o;void main(){float r=length(vQ),t=max(1.-r*r,0.);vec3 W=warmC(),G=glowC();float n=.75+.5*texture(uN2,vec2(vQ.x*.6+uMedB.y,vQ.y*.10+uLT*.01)).r;
+ vec3 c=uFlip>0.?mix(W,G,.38+.42*uSp.y)*.17*exp(-r*r*4.5)*(.7+.6*vK)*(.25+1.15*texture(uN2,vec2(vQ.x*1.3+uMedB.y,vQ.y*.22+uLT*.02)).g):mix(W,G,.40+.35*uSp.y)*.19*exp(-dot(vQ,vQ*vec2(5.,2.4)));
+ o=vec4(c*t*t*DK()*uVis*mix(.55,1.,hazeT(distance(uMed.xyz,uCam))),0.);}`;
 // A pocket of still, darker air behind each body keeps its fine threads legible against rings and stars; the glow sits around the bell.
 SH.haloF = ENV + MEDF + `in vec3 vP;in vec2 vQ;out vec4 o;void main(){vec2 b=vQ-vec2(0.,dot(uSp,vec3(.34,.34,.18)));float r=dot(b,b)*1.5,g=max(1.-r,0.);g=g*g*g*(.35+.65*exp(-r*7.));
  float e=length(vQ*vec2(1.+.35*max(-vQ.y,0.),1.)),m=smoothstep(1.,.12,e);m*=m*(1.6-.6*m);
@@ -226,7 +241,7 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
   SH.bloomV = ENV + MED.replace("uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;", "vec4 uMed,uMedB,uTilt;vec3 uSp;").replace("uniform vec2 uGridN;", "vec2 uGridN;") + `
 uniform vec4 uBod[${N * 4}],uLm,uLt;uniform float uOff;uniform vec4 uLg;
 centroid out vec3 oN,oW,oQ;centroid out vec3 oC;flat out vec4 oA,oB,oK;flat out int oP;
-int iV,iI;float uPart,uCnt,uFirst,uSeg,thk;vec3 vN,vW,vP,aQ;vec3 tW;vec2 bQ,hQ,tQ;float vA,vD,vL;
+int iV,iI;float uPart,uCnt,uFirst,uSeg,thk;vec3 vN,vW,vP,aQ;vec3 tW;vec2 bQ,hQ,tQ;float vA,vD,vL,vY;
 ${part(SH.bellV, Vh, "bellM", "bQ")}
 ${sharp(part(SH.armV, Vh, "armM", "aQ"))}
 ${part(SH.tentV, Vh, "tentM", "tQ").replace("*uMed.w,mn=", "*uMed.w*thk,mn=").replace("gl_Position=place(W)","tW=W;gl_Position=place(W)")}
@@ -244,7 +259,7 @@ void main(){int b=(gl_InstanceID+int(uOff+.5))*4,id=gl_VertexID;uMed=uBod[b];uMe
  else{iV=id-int(uLm.w);uGridN=uLg.xy;uPart=1.;bellM();oP=6;oN=vN;oW=vW;oQ.xy=bQ;}}`;
   SH.bloomF = ENV + MEDF.replace("uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,", "vec4 uMed,uMedB;vec3 uSp,uAns;float uVis;uniform float uFlip,uLT,") + `
 centroid in vec3 oN,oW,oQ;centroid in vec3 oC;flat in vec4 oA,oB,oK;flat in int oP;out vec4 o;
-float uPart;vec3 vN,vW,vP,aQ;vec2 bQ,hQ,tQ;float vA,vD,vL;
+float uPart;vec3 vN,vW,vP,aQ;vec2 bQ,hQ,tQ;float vA,vD,vL,vY;
 ${sharp(part(SH.bellF, Fh, "bellM", "bQ")).replace(/fwidth\(bQ\.y\)\*8\./g, "(8.*px/(max(u,.12)*(nv+.08)))").replace("fwidth(bQ.x)", "px/(1.4*(nv+.08))").replace("smoothstep(.10,.03,px)", "smoothstep(.034,.012,px)").replace("mix(1.,.72,smoothstep(.009,.020,pr))", "mix(1.12,1.34,smoothstep(.009,.024,pr))").replace("tame(c*1.25,.80)*a,a*", "tame(c*mix(vec3(.80,.68,.60),vec3(1.),uSp.y),.80)*a,a*")}
 ${sharp(part(SH.armF, Fh, "armM", "aQ")).replace("float a=(1.-exp(-tau))*", "float a=(1.-exp(-tau))*smoothstep(.3,2.6,dot(uSp,vec3(.40,.25,.14))*pow(1.001-s,.75)*uMed.w/(dist*uPx)*nv)*")}
 ${part(SH.tentF, Fh, "tentM", "tQ")}

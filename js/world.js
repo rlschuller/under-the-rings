@@ -23,7 +23,7 @@ class World {
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
-      arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
+      arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), pool: P("pool", SH.poolV, SH.poolF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
     };
   }
@@ -311,8 +311,8 @@ class World {
   }
   medusaLight() {
     const C = [[1, .46, .36], [.16, .66, .78], [.52, .46, .92]], P = [], Q = [], off = a => Math.abs(Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)));
-    const near = this.medusae.filter(m => m.dist0 < 1100 && m.pos).sort((a, b) => off(a.az) - off(b.az)).slice(0, 4);
-    for (let i = 0; i < 4; i++) { const m = near[i]; if (!m) { P.push(0, 0, 0, 0); Q.push(0, 0, 0, 0); continue; } P.push(m.pos[0], m.pos[2], m.pos[1], m.size * 2.3); Q.push(...C[m.sp], .075 * Math.min(1, 520 / m.dist) * (1 + .9 * m.glow + 1.2 * (m.ansU?.[2] || 0))); }
+    const near = this.medusae.filter(m => (m.dist0 < 1100 || this.medusae.indexOf(m) < 3) && m.pos).sort((a, b) => off(a.az) - off(b.az)).slice(0, 4);
+    for (let i = 0; i < 4; i++) { const m = near[i]; if (!m) { P.push(0, 0, 0, 0); Q.push(0, 0, 0, 0); continue; } P.push(m.pos[0], m.pos[2], m.pos[1], m.size * 2.3); if (m.dist0 > 1100) { const s = this.state || {}; Q.push(1, .60, .40, .032 * Math.min(1, (s.night || 0) + (s.eclipse || 0)) * (1 + .9 * m.glow)); } else Q.push(...C[m.sp], .075 * Math.min(1, 520 / m.dist) * (1 + .9 * m.glow + 1.2 * (m.ansU?.[2] || 0))); }
     return { uGlwP: P, uGlwC: Q };
   }
   // Every few minutes something vast crosses beneath the surface. Returns x, z, heading, presence.
@@ -387,7 +387,7 @@ class World {
     const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
     this.medusae = [
       m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
-      m(1, -.115, 1600, 150, 68, .83), m(0, -.03, 2300, 165, 94, .29), // a pair in the haze, wandering slowly past each other
+      m(1, -.115, 1600, 196, 66, .83), m(0, -.03, 1900, 138, 88, .29), // a pair in the haze, wandering slowly past each other
       m(1, .90, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, 1.16, 1500, 330, 60, .55),
       m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
       m(0, 2.86, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
@@ -402,7 +402,8 @@ class World {
     const hero = this.medusae[0], asp = this.w / this.h, tx = Math.tan(this.vfov0 / 2) * asp, n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
     if (!tall) { hero.az0 = Math.atan(.775 * tx) + .075 * n; hero.dist0 = 520 + 200 * n; hero.y0 = hero.dist0 * (.325 - .135 * n); }
     else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
-    [-.122, -.034].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .5; j.az0 = a + (tall ? .16 : 0) + (tall ? .6 : 1) * (.050 * sin(t * TAU / 530 + o) + .020 * sin(t * TAU / 290 + o * 2)); j.y0 = [150, 165][i] * (1 + .22 * sin(t * TAU / 410 + o + 1)); }); // the pair drifts, but stays out of the portal
+    // The small pair breathes faster and deeper than the great one, each in its own time: the tall teal one climbs, the broad one stays low and trails its arms in the sea.
+    [-.122, -.034].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .5; j.az0 = a + (tall ? .16 : 0) + (tall ? .6 : 1) * (.050 * sin(t * TAU / 530 + o) + .020 * sin(t * TAU / 290 + o * 2)); j.y0 = [196, 138][i] * (1 + [.14, .10][i] * sin(t * TAU / 410 + o * 3 + 1)); j.az0 += .0065 * sin(t * TAU / 37 + j.seed * 9); j.rate = [.128, .100][i]; j.bob = [.28, .22][i]; }); // the pair drifts, but stays out of the portal
     // Once a night the hero drifts far out over the sea, always whole in the frame, and comes home. The filter absorbs any scrubbing.
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.06 : .03 - .10 * q3), away * 420, 0], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
@@ -417,11 +418,12 @@ class World {
       const cal = j === hero ? .4 : 1; // the hero keeps closer to its place
       j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * 3 / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
       if (j === hero) { j.az += go[0]; j.dist += go[1]; }
-      const y = (j === hero ? go[2] * j.dist / 440 : 0) + j.y0 * (j === hero ? j.dist / j.dist0 : 1) * (1 + .03 * st[2]) + (lift - .5) * j.size * .16 + sin(t * TAU / 71 + s * 3) * j.size * .06;
+      const y = (j === hero ? go[2] * j.dist / 440 : 0) + j.y0 * (j === hero ? j.dist / j.dist0 : 1) * (1 + .03 * st[2]) + (lift - .5) * j.size * (j.bob || .16) + sin(t * TAU / 71 + s * 3) * j.size * .06;
       j.pos = [sin(j.az) * j.dist, y, -Math.cos(j.az) * j.dist];
       const lx = u => .20 * sin(u * TAU / 118 + s) + .10 * sin(u * TAU / 53 + s * 2), lz = u => .15 * sin(u * TAU / 139 + s * 3) + .10;
       const lean = j === hero ? (tall ? .18 : -.26) : 0, lk = lean ? .4 : 1;
       j.tilt = [lean + lk * lx(t) + (j === hero ? Math.max(-.3, Math.min(.3, this.heroLean)) : 0), lk * lz(t), (lx(t) - lx(t - 5)) * .9, (lz(t) - lz(t - 5)) * .9];
+      if (j.bob) j.tilt[0] += .10 * sin(t * TAU / 37 + j.seed * 9 + 1.2); // they lean into their sway
       if (j.sp === 2) { j.tilt[0] += .26 * sin(j.az); j.tilt[1] -= .26 * Math.cos(j.az); } // the flat ones lean their crown away from us, so the disc opens and never closes to a line
       const az = ((j.az0 + Math.PI) % TAU + TAU) % TAU / TAU; j.wave = (k - (back > 0 ? az : 1 - az) * 16) * .36 - 1.4;
       if (j.wave > 4.6) j.wave = 9;
@@ -606,16 +608,17 @@ class World {
     for (const j of list) {
       if (lan && j.dist < 1450) lanterns(); // after the distant pair, before everything nearer
       const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
-      if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700)) continue;
+      if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700 && !j.bob)) continue;
       const vis = (j.vis ?? 1) * (1 - cl((j.dist0 - 700) / 150) * (1 - dark)); if (vis < .004) continue;
-      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow], uVis: vis, uTilt: j.tilt, uAns: j.ansU, uSp: [0, 1, 2].map(i => +(i === j.sp)) }; if (j === this.medusae[1] || j === this.medusae[2] || (j === this.medusae[0] && this.w < this.h)) u.uPxR = base.uPxR * .5; // the pair by the arch, and the great one on tall screens, keep more of their detail
-      const far = j.dist > 1200, nt = [48, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = [8, 4, 4][j.sp], big = !lo && (j === this.medusae[0] || j.size / d > .085), seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
+      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow + (j.bob ? .9 : 0)], uVis: vis, uTilt: j.tilt, uAns: j.ansU, uSp: [0, 1, 2].map(i => +(i === j.sp)), uBeat: j.bob ? .15 : 0, uLift: j.bob ? .7 : 0, uHero: +(j === this.medusae[0]), uWet: j.size * (j.bob ? .75 : .45) }; if (j === this.medusae[1] || j === this.medusae[2] || (j === this.medusae[0] && this.w < this.h)) u.uPxR = base.uPxR * (j.bob ? 1 : .5); // the pair by the arch, and the great one on tall screens, keep more of their detail
+      const thin = lo && j.bob, far = j.dist > 1200, nt = [48, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = thin ? 4 : [8, 4, 4][j.sp], big = !lo && (j === this.medusae[0] || j.size / d > .085), seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
       const tent = (uFirst, n) => { GLX.use(pr.tent, env, base, u, { uCnt: nt, uFirst, uSeg: seg - 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, seg * 2, n); };
       const wall = (g, uPart, face) => { gl.enable(gl.CULL_FACE); gl.cullFace((face > 0) === (flip > 0) ? gl.BACK : gl.FRONT); mesh(pr.bell, g, 0, u, { uPart }); gl.disable(gl.CULL_FACE); };
-      { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-      tent(0, nt / 2); wall(bell, 1, -1); if (!lo) wall(this.gridBs, 0, -1);
+      // the mirror image of the small pair: its glow, bells and arms are all the water can show
+      if (!thin) { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } if (j.bob) { GLX.use(pr.pool, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      if (!thin) tent(0, nt / 2); wall(bell, 1, -1); if (!lo && !far) wall(this.gridBs, 0, -1);
       mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, far && lo ? this.gridAs : big ? this.gridAh : A, na, u, { uCnt: na });
-      if (!lo) wall(this.gridBs, 0, 1); wall(bell, 1, 1); tent(nt / 2, nt / 2);
+      if (!lo && !far) wall(this.gridBs, 0, 1); wall(bell, 1, 1); if (!thin) tent(nt / 2, nt / 2);
     }
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
