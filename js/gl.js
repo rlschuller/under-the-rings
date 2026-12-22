@@ -11,7 +11,17 @@ const GLX = {
     gl.bindVertexArray(this.vao);
     return gl;
   },
-  program(name, vs, fs) {
+  // Hands the driver many programs at once and waits without blocking the page; program() then picks them up finished.
+  async warm(pairs, onProgress) {
+    const gl = this.gl, ext = gl.getExtension("KHR_parallel_shader_compile"), all = pairs.map(([v, f]) => this.start(v, f)); let done = 0;
+    this.ready = new Map(all.map((p, i) => [pairs[i].join("\0"), p]));
+    for (const p of all) {
+      do await new Promise(r => setTimeout(r, ext ? 8 : 0)); while (ext && !gl.isContextLost() && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR));
+      if (!ext) gl.getProgramParameter(p, gl.LINK_STATUS); // no way to ask politely: at least wait for one at a time
+      onProgress?.(++done / all.length);
+    }
+  },
+  start(vs, fs) {
     const gl = this.gl, p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const s = gl.createShader(type);
@@ -21,6 +31,10 @@ const GLX = {
       p["log" + type] = s;
     }
     gl.linkProgram(p);
+    return p;
+  },
+  program(name, vs, fs) {
+    const gl = this.gl, key = vs + "\0" + fs, p = this.ready?.get(key) || this.start(vs, fs); this.ready?.delete(key);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       const logs = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map(t => gl.getShaderInfoLog(p["log" + t])).join("\n");
       throw new Error(`Shader "${name}" failed:\n${logs}\n${gl.getProgramInfoLog(p)}`);
@@ -53,7 +67,8 @@ const GLX = {
     }
   },
   tex(w, h, o = {}) {
-    const gl = this.gl, t = gl.createTexture(), T = gl.TEXTURE_2D;
+    const gl = this.gl, t = gl.createTexture(), T = gl.TEXTURE_2D, big = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    w = Math.min(w, big); h = Math.min(h, big); // the largest sky maps shrink on small GPUs
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(T, t);
     const levels = o.mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;

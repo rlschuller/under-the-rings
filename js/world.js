@@ -12,11 +12,11 @@ class World {
     this.ripples = Array.from({ length: 28 }, () => [0, 0, 99, 0]); this.ripNext = 0;
     this.meteors = Array.from({ length: 3 }, () => ({ a: [0, 1, 0], b: [0, 1, 0], k: 1, dur: 1, s: 0 }));
     this.nextMeteor = 9; this.auroraSurge = 0;
-    this.build(); this.spawn(); this.resize();
+    this.resize(); this.build(); this.spawn();   // size first: resizing a canvas waits for all queued GPU work
   }
-  build() {
-    const gl = this.gl, P = (n, v, f) => GLX.program(n, v, f);
-    this.pr = {
+  // Every program of the frame graph; also asked for by World.sources, which lets the page compile them ahead without freezing.
+  programs(P) {
+    return {
       spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), pack: P("pack", SH.full, SH.pack),
       giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), copy: P("copy", SH.full, SH.copy), stir: P("stir", SH.full, SH.stir),
@@ -26,6 +26,16 @@ class World {
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final),
     };
+  }
+  static sources() {
+    const list = []; World.prototype.programs((n, v, f) => { list.push([v, f]); });
+    for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine"]) if (SH[k]) list.push([SH.full, SH[k]]);
+    list.push([SH.aurV, SH.aurF]);
+    return list;
+  }
+  build() {
+    const gl = this.gl, P = (n, v, f) => GLX.program(n, v, f);
+    this.pr = this.programs(P);
     // Noise bakes
     const R = gl.REPEAT, bake = (vs, fs, tex, u) => {
       const p = P("bake", vs, fs), t = GLX.target(tex); GLX.bind(t); GLX.use(p, u); GLX.tri();

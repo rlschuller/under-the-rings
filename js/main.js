@@ -8,13 +8,13 @@
   let world, music, ctx, started = false, paused = false, last = 0, lastInput = performance.now(), lastLook = -1e9, scrub = 0;
 
   const toast = (() => { let h; return (msg, ms = 4200) => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(h); h = setTimeout(() => t.classList.remove("on"), ms); }; })();
-  const fail = msg => { $("lede").textContent = msg; $("enter").hidden = true; document.querySelector(".hint").hidden = true; };
+  const fail = msg => { $("lede").textContent = msg; $("lede").setAttribute("role", "alert"); $("enter").hidden = true; document.querySelector(".hint").hidden = true; body.classList.add("intro"); };
 
   // ---------- time of day ----------
   const HOURS = [[.03, "Dawn"], [.15, "Morning"], [.33, "Midday"], [.405, "Late day"], [.475, "Eclipse"], [.515, "Sunset"], [.58, "Dusk"], [.70, "Evening"], [.86, "Midnight"], [.96, "Small hours"], [1.01, "Dawn"]];
   const hourName = p => HOURS.find(h => p < h[0])[1];
   let targetPhase = null;
-  $("phase").addEventListener("input", e => { targetPhase = +e.target.value; scrub = performance.now(); $("hour").textContent = hourName(targetPhase); });
+  $("phase").addEventListener("input", e => { targetPhase = +e.target.value; scrub = performance.now(); $("hour").textContent = hourName(targetPhase); e.target.setAttribute("aria-valuetext", hourName(targetPhase)); });
   const nudge = d => { targetPhase = ((targetPhase ?? world.phase) + d + 1) % 1; scrub = performance.now(); poke(); };
   function stepPhase(dt) {
     const w = world; let nat = dt / CYCLE;
@@ -25,7 +25,7 @@
       if (Math.abs(d) < .0004 && performance.now() - scrub > 600) targetPhase = null;
     } else w.phase = (w.phase + nat) % 1;
     if (performance.now() - scrub > 1500 && targetPhase === null) $("phase").value = w.phase;
-    const name = hourName(targetPhase ?? w.phase); if ($("hour").textContent !== name) $("hour").textContent = name;
+    const name = hourName(targetPhase ?? w.phase); if ($("hour").textContent !== name) { $("hour").textContent = name; $("phase").setAttribute("aria-valuetext", name); }
   }
 
   // ---------- pointer: drag looks, tap touches, hover leaves a wake ----------
@@ -37,17 +37,18 @@
     if (hit) { world.ripple(hit.x, hit.z, s); music?.touch?.(x, Math.min(1, Math.log(hit.dist / 6 + 1) / 4), s); }
     else { world.meteor(world.rayAt(x, y), 1.1); music?.skyTouch?.(x); }
   }
+  const respan = () => { if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)); a.moved = b.moved = true; } };
   canvas.addEventListener("pointerdown", e => {
-    if (!started) return; canvas.setPointerCapture(e.pointerId);
+    if (!started || e.button > 0) return; canvas.setPointerCapture(e.pointerId);
     ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: ptr.size > 0 }); vel = [0, 0];
-    if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); a.moved = b.moved = true; }
+    respan();
   });
   canvas.addEventListener("pointermove", e => {
-    poke(); if (!started) return; const p = ptr.get(e.pointerId), [nx, ny] = ndc(e);
+    poke(); if (!started) return; if (e.pointerType === "mouse" && !e.buttons) ptr.delete(e.pointerId); const p = ptr.get(e.pointerId), [nx, ny] = ndc(e);
     if (p) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (Math.hypot(p.x - p.x0, p.y - p.y0) > 7) p.moved = true;
-      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoom(pinch / Math.max(d, 1)); pinch = d; return; }
+      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)); zoom(pinch / d); pinch = d; return; }
       if (p.moved) { const k = 2 * world.cam.tan[1] / canvas.clientHeight; vel = [-dx * k, dy * k]; world.yaw += vel[0]; world.pitch = clampPitch(world.pitch + vel[1]); lastLook = performance.now(); canvas.classList.add("drag"); }
     } else if (e.pointerType === "mouse") {
       const hit = world.waterAt(nx, ny); canvas.classList.toggle("touch", !!hit);
@@ -58,14 +59,18 @@
     }
   });
   const up = e => {
-    const p = ptr.get(e.pointerId); ptr.delete(e.pointerId); canvas.classList.remove("drag");
+    const p = ptr.get(e.pointerId); ptr.delete(e.pointerId); respan(); canvas.classList.remove("drag");
     if (p && !p.moved && e.type === "pointerup" && started) { const [x, y] = ndc(e); touchAt(x, y, Math.min(1.25, .75 + (performance.now() - p.t) / 900)); }
   };
-  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up); canvas.addEventListener("lostpointercapture", up);
   const zoom = k => { world.vfov = Math.min(1.15, Math.max(.32, world.vfov * k)); lastLook = performance.now(); };
   canvas.addEventListener("wheel", e => { e.preventDefault(); if (started) { zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0012)); poke(); } }, { passive: false });
+  function coast(dt) { // the glide after a drag; a hand held still lets it die away
+    if (!ptr.size) { world.yaw += vel[0] * dt * 60; world.pitch = clampPitch(world.pitch + vel[1] * dt * 60); }
+    const k = Math.exp(-dt * (ptr.size ? 12 : 3.2)); vel = vel.map(v => Math.abs(v) < 2e-5 ? 0 : v * k);
+  }
   function stepLook(dt) {
-    if (!ptr.size) { world.yaw += vel[0]; world.pitch = clampPitch(world.pitch + vel[1]); const k = Math.exp(-dt * 3.2); vel = [vel[0] * k, vel[1] * k]; }
+    coast(dt);
     const idle = (performance.now() - lastLook) / 1000;
     if (idle > 45) { // after a while, drift back toward the giant
       const k = 1 - Math.exp(-dt * .05 * Math.min(1, (idle - 45) / 20)); world.yaw -= Math.atan2(Math.sin(world.yaw - home.yaw), Math.cos(world.yaw - home.yaw)) * k;
@@ -79,17 +84,21 @@
   $("bar").addEventListener("pointermove", poke); $("music").addEventListener("pointermove", poke);
   function setPaused(p) {
     if (!started) return; paused = p; body.classList.toggle("paused", p); const b = $("play"); b.setAttribute("aria-label", p ? "Play" : "Pause"); b.title = (p ? "Play" : "Pause") + " (space)";
+    if (p) awake?.release().catch(() => {}); else stayAwake();
     if (!music) return;
     // Fade out before suspending; if play is pressed mid-fade, don't suspend.
-    if (p) Promise.resolve(music.pause()).then(() => paused && ctx.suspend()); else ctx.resume().then(() => music.resume());
+    if (p) Promise.resolve(music.pause()).then(() => paused && ctx.suspend()).catch(() => {}); else ctx.resume().catch(() => {}).then(() => paused || music.resume());
   }
+  // A phone call, a sleeping laptop or a changed headset can stop the sound behind our back: ask for it again.
+  const wake = () => { if (ctx && music && started && !paused && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); };
+  for (const ev of ["pointerup", "keydown", "focus", "pageshow"]) addEventListener(ev, wake); document.addEventListener("visibilitychange", () => document.hidden || wake());
   $("play").onclick = () => setPaused(!paused);
   $("volume").value = store.get("volume", .8);
   $("volume").addEventListener("input", e => { music?.setVolume(+e.target.value); store.set("volume", e.target.value); });
   const canFull = document.fullscreenEnabled || document.webkitFullscreenEnabled; $("full").hidden = !canFull;
   const toggleFull = () => { const d = document, el = d.documentElement; const r = (d.fullscreenElement || d.webkitFullscreenElement) ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (el.requestFullscreen || el.webkitRequestFullscreen).call(el); r?.catch?.(() => toast("Full screen isn't available here")); };
   $("full").onclick = toggleFull;
-  const panel = open => { $("music").hidden = !open; $("musicBtn").setAttribute("aria-expanded", open); };
+  const panel = open => { if (!open && $("music").contains(document.activeElement)) $("musicBtn").focus(); $("music").hidden = !open; $("musicBtn").setAttribute("aria-expanded", open); };
   $("musicBtn").onclick = () => panel($("music").hidden);
   $("add").onclick = () => $("files").click();
   const addFiles = async fs => {
@@ -124,49 +133,72 @@
 
   // ---------- adaptive quality: protect smoothness, but win sharpness back quickly ----------
   // Judges the typical (median) frame in short windows, so loading, tab switches and stray hiccups don't count.
-  const perf = { t: [], good: 0, bad: 0, ceil: 1, ceilUntil: 0, raised: 0, penalty: 20000, warm: performance.now() + 2500 };
-  function setScale(k) { world.scale = Math.min(1, Math.max(.45, k)); world.resize(); perf.t.length = 0; perf.good = perf.bad = 0; }
+  const perf = { base: 16.7, from: null, t: [], good: 0, bad: 0, flat: 0, ceil: 1, ceilUntil: 0, raised: 0, penalty: 20000, warm: performance.now() + 2500 };
+  function setScale(k) { world.scale = Math.min(1, Math.max(.45, k)); world.resize(); perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; }
   function adapt(ms, now) {
     if (now < perf.warm || document.hidden || ms > 200) { perf.t.length = 0; return; }
     perf.t.push(ms); if (perf.t.length < 40) return;
-    const mid = perf.t.sort((a, b) => a - b)[20]; perf.t.length = 0;
-    if (mid > 20) { perf.good = 0; perf.bad++; } else if (mid < 17.6) { perf.bad = 0; perf.good++; } else perf.good = perf.bad = 0;
+    const s = perf.t.sort((a, b) => a - b), mid = s[20], even = s[8] > mid * .96 && s[32] < mid * 1.04; perf.t.length = 0;
+    if (perf.flat >= 3 && even && mid < 21) perf.base = mid; // a steady 50 Hz
+    if (mid < perf.base * .8) perf.base = Math.max(16.7, mid);
+    if (mid > perf.base * 1.2) { perf.good = perf.flat = 0; perf.bad++; } else if (mid < perf.base * 1.056) { perf.bad = perf.flat = 0; perf.good++; } else { perf.good = perf.bad = 0; perf.flat++; }
+    // Fewer pixels bought nothing: the display itself is slow (battery saver, 50 Hz) or the limit lies elsewhere. Accept its pace, give the sharpness back.
+    if (perf.from && mid > perf.from.mid * .92 && perf.bad >= 2 && world.scale <= .45) { const f = perf.from; perf.from = null; perf.base = mid; setScale(f.scale); return; }
     if (perf.bad >= 2 && world.scale > .45) { // two slow windows in a row: a real problem
+      perf.from ??= { mid, scale: world.scale };
       if (now - perf.raised < 8000) { perf.ceil = world.scale * .97; perf.ceilUntil = now + perf.penalty; perf.penalty = Math.min(perf.penalty * 2, 3e5); }
       setScale(world.scale * Math.max(.78, Math.sqrt(16 / mid)));
     } else if (perf.good >= 3 && world.scale < 1) {
       const to = Math.min(1, world.scale * 1.15); if (to > perf.ceil && now < perf.ceilUntil) return;
-      perf.raised = now; setScale(to);
+      perf.raised = now; perf.from = null; setScale(to);
     }
   }
 
   // ---------- loop ----------
-  let worldTick = 0;
+  let worldTick = 0, seen = "", heard = 0;
   function frame(now) {
     requestAnimationFrame(frame); const ms = now - last; last = now; const dt = Math.min(.05, Math.max(0, ms / 1000));
     if (lost) return; if (!paused) adapt(ms, now);
+    // Back from another tab: the music went on through the day, so the sky catches up with it.
+    if (music && started && !paused) { const t = ctx.currentTime; if (ms > 1500 && targetPhase === null) world.phase = (world.phase + Math.max(0, t - heard) / CYCLE) % 1; heard = t; }
     world.fade = Math.min(1, (world.fade || 0) + dt / 2.6);
-    if (paused) return; // hold the last image
+    if (paused) { // hold the last image, but redraw it when the window, the view or the hour changes
+      coast(dt); if (targetPhase !== null) stepPhase(dt);
+      const is = [canvas.width, canvas.height, world.yaw, world.pitch, world.vfov, world.phase, world.fade].join(); if (is !== seen) { seen = is; world.render(0); } return;
+    }
+    seen = "";
     world.still = calm.matches;
     if (started) { stepPhase(dt); stepLook(dt); }
     if (music && started) {
       music.update?.(); const l = music.levels(), k = 1 - Math.exp(-dt * 2.2); world.bass += (l.bass - world.bass) * k; world.level += (l.level - world.level) * k;
       if (typeof music.breath === "number") world.breathIn = music.breath;
       if (music.chord) { world.hueGoal = (music.chord.hue || 0) * .22; }
-      if (now - worldTick > 250) { worldTick = now; music.setWorld(world.state); }
+      if (now - worldTick > 250) { worldTick = now; if (world.state) music.setWorld(world.state); }
     }
     world.hueShift = (world.hueShift || 0) + ((world.hueGoal || 0) - (world.hueShift || 0)) * (1 - Math.exp(-dt * .12));
     world.render(dt);
     if (started && now - lastInput > 4200 && !$("music").matches(":not([hidden])") && !$("bar").contains(document.activeElement?.matches?.(":focus-visible") ? document.activeElement : null)) body.classList.add("idle");
   }
   let lost = false;
-  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; });
-  canvas.addEventListener("webglcontextrestored", () => location.reload());
+  // The GPU was taken away (driver update, sleep, too many tabs). Music plays on; the world is rebuilt where it was.
+  const GONE = "The graphics card stopped answering. Reload the page to bring the picture back."; let goneTimer;
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); if (!world) return; lost = true; toast("The picture slipped away for a moment. It should come back by itself.", 9000); goneTimer = setTimeout(() => fail(GONE), 9000); });
+  canvas.addEventListener("webglcontextrestored", async () => {
+    clearTimeout(goneTimer); if (!world) return location.reload();
+    try {
+      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "deep", "hueShift", "hueGoal"]) if (old[k] !== undefined) w[k] = old[k];
+      w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
+    } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
+  });
   addEventListener("resize", () => world?.resize());
 
+  // Keep the screen from dimming while the piece plays; the browser drops the lock whenever the tab is hidden.
+  let awake = null;
+  async function stayAwake() { if (started && !paused && !document.hidden && navigator.wakeLock && (!awake || awake.released)) try { awake = await navigator.wakeLock.request("screen"); } catch {} }
+  addEventListener("visibilitychange", stayAwake);
   async function enter() {
-    if (started) return; started = true; lastInput = lastLook = performance.now(); body.classList.remove("intro"); canvas.focus({ preventScroll: true });
-    if (ctx) { try { await ctx.resume(); } catch {} }
+    if (started) return; started = true; lastInput = lastLook = performance.now(); body.classList.remove("intro"); stayAwake(); canvas.focus({ preventScroll: true });
+    if (ctx) await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 1500))]); // may never answer without a sound device; wake() asks again
     try { await ready; } catch {}
     if (music) { music.setWorld(world.state || { phase: world.phase, night: 0, eclipse: 0, sunset: 0 }); music.setVolume(+$("volume").value); music.start(); } else toast("Sound isn't available in this browser");
   }
@@ -174,9 +206,18 @@
 
   // ---------- boot ----------
   let ready = Promise.resolve();
+  async function makeWorld(onProgress) {
+    canvas.style.visibility = "hidden"; // showing it would wait for the GPU
+    if (GLX.init(canvas)) await GLX.warm(World.sources(), onProgress);
+    const w = new World(canvas), gl = w.gl, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush();
+    while (s && gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.UNSIGNALED && performance.now() - t < 15000) await new Promise(r => setTimeout(r, 16)); // let the bakes finish without freezing the page
+    gl.deleteSync(s); canvas.style.visibility = ""; return w;
+  }
   const boot = async () => {
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // let the title paint first
-    try { world = new World(canvas); } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
+    const gl = GLX.init(canvas), info = gl?.getExtension("WEBGL_debug_renderer_info");
+    if (gl && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return fail("This browser is drawing without the graphics card, which is far too slow for this place. Turn on hardware acceleration in its settings, then reload.");
+    try { world = await makeWorld(p => { $("enterText").textContent = `Raising the sky ${Math.round(p * 100)}%`; }); $("enterText").textContent = "Waking the sea"; } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
     world.fade = 0; last = performance.now(); requestAnimationFrame(frame);
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
@@ -186,6 +227,7 @@
     } catch (e) { console.error(e); music = null; }
     $("enterText").textContent = "Begin"; $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
   };
+  $("phase").setAttribute("aria-valuetext", hourName(.385));
   boot();
   window.rings = { get world() { return world; }, get music() { return music; }, touchAt, enter };
 }
