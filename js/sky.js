@@ -147,6 +147,8 @@ void main(){float r=1.2+vUv.x*1.5;
  c=mix(c,c*vec3(1.12,.80,.76),smoothstep(.45,.8,n1(r*17.,9))*.8);c=mix(c,c*vec3(.72,.98,1.06),smoothstep(.55,.85,n1(r*31.,10))*.6);
  c*=.62+.37*n1(r*200.,11)+.38*g;o=vec4(c,a);}`;
 
+SH.melt = `out vec4 o;uniform sampler2D uA,uB;uniform float uK;void main(){ivec2 p=ivec2(gl_FragCoord.xy);o=mix(texelFetch(uA,p,0),texelFetch(uB,p,0),uK);}`;
+
 // ---- Travelling waves in the ice ----
 // Angle in the gap moon's frame, radius in planet radii. R,G are the outgoing/incoming
 // characteristics of a damped radial wave. In one step each travels exactly one row

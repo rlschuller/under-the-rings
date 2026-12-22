@@ -52,4 +52,4 @@ void main(){vec2 c=vUv-.5;float r=dot(c,c),as=uRes.x/uRes.y;
  float g=dot(s,vec3(.3,.59,.11));s=mix(vec3(g),s,1.06+.10*uDream);
  // Shadows and highlights lean gently apart in hue, and the lean drifts over minutes.
  vec3 tint=vec3(.5)+.5*cos(6.2831853*(uHue*.5+vec3(.0,.33,.67)));s+=(tint-.5)*uDream*.030*(1.-g)*smoothstep(0.,.25,g);
- s*=uFade*uFade*(3.-2.*uFade);s+=(h3(ivec3(gl_FragCoord.xy,int(uTime*24.)&255))-.5)*.014;o=vec4(s,1.);}`;
+ s*=uFade*uFade*(3.-2.*uFade);s+=(h3(ivec3(gl_FragCoord.xy,7))-.5)*.008;o=vec4(s,1.);}`;
