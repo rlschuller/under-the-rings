@@ -18,7 +18,7 @@ class World {
   programs(P) {
     return {
       spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), pack: P("pack", SH.full, SH.pack),
-      giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), sky: P("sky", SH.ray, SH.skyView),
+      giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), copy: P("copy", SH.full, SH.copy), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF),
@@ -56,7 +56,7 @@ class World {
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
     this.giant = GLX.target(GLX.tex(1152, 1152, { mips: true })); // the visible face, see SH.giant
-    this.weather = new Weather(this.n3); this.curtain = new Aurora();
+    this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1;
     this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
     this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
@@ -164,12 +164,6 @@ class World {
   }
   // The swell breathes over five minutes; for a while in each round the sea lies almost still and becomes a mirror; it also hushes for the eclipse.
   seaState() { const c = .5 + .5 * Math.cos(this.time * 6.2831853 / 310 - .9); return this.seaLock ?? (.2 + .8 * c * c * (3 - 2 * c)) * (1 - .6 * (this.state?.eclipse || 0)); }
-  // The night's score: one quiet event at a time in the main view, as phases [begins, full, wanes, over]. Returns 0..1.
-  nightEv(name) {
-    const lock = this.evLock && this.evLock[name]; if (lock !== undefined) return lock;
-    const [a, b, c, d] = World.NIGHT[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
-    return sm(a, b, p) * (1 - sm(c, d, p));
-  }
   // "The reflection remembers". First the sea falls still (about 23 s from the moment the sun is mostly covered), then the broken arch lies on glass for
   // some 6 s, then this.whole rises 0..1 over 20 s; it falls over 8 s when the light returns. A jump in time clears it.
   wholeStep(dt) {
@@ -393,7 +387,7 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uNt: [nEarly, nLate], uBank: +(this.phase > .25 && this.phase < .75) * sm(-.17, -.01, e) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.5 : 2.7], uNt: [nEarly, nLate], uBank: +(this.phase > .25 && this.phase < .75) * sm(-.17, -.01, e) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: night * (.32 + .4 * Math.max(0, Math.sin(t * .017)) + .25 * moment - .12 * nLate + this.auroraSurge),
     };
@@ -499,9 +493,11 @@ class World {
     if (jump || !this.skyStrip) this.curtain.bend(env);
     gl.enable(gl.SCISSOR_TEST);
     for (const [p, t, n] of [[pr.giant, this.giant, 4], [pr.veil, this.veil, 8]]) {
-      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); GLX.use(p, env, this.weather.env); GLX.tri();
+      const h = t.h / n; GLX.bind(t); gl.scissor(0, jump ? 0 : h * (this.skyStrip % n), t.w, jump ? t.h : h); if (t === this.veil && Math.max(env.uNight, env.uEcl) < .002) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); continue; } // no veil by day
+      GLX.use(p, env, this.weather.env); GLX.tri();
       if (t === this.veil) this.curtain.draw(env);
     }
+    if (env.uBank > .002) { this.bankN = (this.bankN + 1) & 15; GLX.bind(this.bankT); gl.scissor(jump ? 0 : this.bankN * 128, 0, jump ? 2048 : 128, 640); GLX.use(pr.bank, env); GLX.tri(); }
     gl.disable(gl.SCISSOR_TEST); if (jump || this.skyStrip % 4 === 3) GLX.mips(this.giant.texs[0]);
     this.renderPano(env);
 
@@ -517,7 +513,9 @@ class World {
     }
 
     GLX.bind(this.scene); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
-    GLX.use(pr.sky, env); GLX.tri();
+    // the sea covers everything below the horizon, so the sky stops a little under it
+    gl.enable(gl.SCISSOR_TEST); const skyLow = Math.max(0, Math.min(this.h - 1, Math.floor(this.h * (.48 - .5 * Math.tan(cam.pitch) / cam.tan[1])))); gl.scissor(0, skyLow, this.w, this.h - skyLow);
+    GLX.use(pr.sky, env); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     this.monuments(env, 1);
     GLX.use(pr.ocean, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
@@ -552,7 +550,7 @@ World.NIGHT = {
   lanterns: [.640, .660, .690, .715], // small medusae rise from the sea
   plankton: [.725, .750, .765, .790], // light crosses the water toward us
   heroAway: [.795, .845, .870, .930], // the great medusa drifts off, and comes back from another depth
-  portalDawn: [.880, .940, .970, 1.0], // it is already morning on the other side
+  portalDawn: [.905, .950, .975, 1.0], // it is already morning on the other side
   dreamSea: [.660, .690, .870, .900], // seen only when looking at the sleeper
 };
 World.MONUMENTS = [
