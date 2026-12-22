@@ -254,18 +254,22 @@ void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;vec3 d=vec3(s
 // Each curtain is a line drawn across the sky far overhead and carried for a while by a slowly turning flow, so it folds, curls and lets go
 // again without ever winding up. The line lives in a small texture; ribbons are raised on it and drawn into the veil with their rays.
 const AUR = { N: 640, C: 4, L: 5, R: 5 };
-SH.aurLine = `in vec2 vUv;out vec4 o;uniform sampler2D uN2;uniform float uTime;uniform vec2 uArch;
+SH.aurLine = `in vec2 vUv;out vec4 o;uniform sampler2D uN2;uniform float uTime,uMomQ;uniform vec2 uArch;
 // a divergence-free flow of five slowly turning waves; computed, not looked up, so that the folds move without the least tremor
 vec2 wv(vec2 P,float a,float k,float ph){vec2 n=vec2(cos(a),sin(a));return vec2(-n.y,n.x)*cos(dot(P,n)*k+ph);}
 vec2 drift(vec2 P,float t,float i){float j=i*2.1;return wv(P,.4+.05*sin(t*.007),1.1,t*.016+j)*.55+wv(P,2.1,1.6,1.3-t*.021+j*1.7)*.50+wv(P,3.7+.1*sin(t*.005),2.2,t*.027+j*2.3)*.40+wv(P,5.2,3.0,4.1-t*.024+j)*.30+wv(P,1.2,4.1,t*.031+j*3.1)*.18;}
+// The great curtain over the arch is drawn by hand, (azimuth from the arch, distance) along a smooth spline, so that it is never left to the clock:
+// it runs low and far from behind the rings to the left, turns there toward us, and climbs back over the arch and the rings.
+const vec2 K[10]=vec2[10](vec2(.55,3.),vec2(.25,3.1),vec2(-.15,3.05),vec2(-.60,2.5),vec2(-.80,2.25),vec2(-.36,2.2),vec2(-.02,1.75),vec2(.24,1.48),vec2(.58,1.6),vec2(.95,2.));
+vec2 kp(int j){float f=float(j),q=uMomQ;vec2 p=K[j];return p+vec2(.045,.10)*sin(q*2.6+f*vec2(1.9,2.7)+uTime*.004);}
+vec2 great(float u){float x=clamp(u,0.,.9999)*7.,f=fract(x),g=1.-f;int j=int(x);vec2 p=(kp(j)*g*g*g+kp(j+1)*(3.*f*f*f-6.*f*f+4.)+kp(j+2)*(3.*g*g*g-6.*g*g+4.)+kp(j+3)*f*f*f)/6.;
+ p.y*=(1.+.022*sin(u*29.-uTime*.040)+.006*sin(u*53.+uTime*.037))*uArch.y/2.7;p.x+=uArch.x;return p.y*vec2(sin(p.x),-cos(p.x));}
 void main(){float u=vUv.x,row=floor(gl_FragCoord.y),i=mod(row,4.),t=uTime,v=(u-.5)*2.;float a=2.62+.16*i+v*(2.05-.12*i),r=(2.05+.75*i)*(1.+.22*v*v);
- if(i>2.5){a=uArch.x+v*.74;r=uArch.y*(1.+.13*sin(v*4.6+t*.021)+.16*v*v-.12*v);}                                       // the fourth keeps for the night's one great moment, over the arch
  vec2 P=r*vec2(sin(a),-cos(a));
- for(int k=0;k<14;k++)P+=drift(P,t,i)*(i>2.5?.055:.105);
- if(i>2.5){vec2 C=uArch.y*vec2(sin(uArch.x),-cos(uArch.x)),K=C;for(int k=0;k<14;k++)C+=drift(C,t,i)*.055;P+=K-C;}   // whatever the clock says, it stays over the arch
- float s=u*(7.+3.*mod(i,3.));float gap=smoothstep(i>2.5?.10:.34,i>2.5?.45:.58,textureLod(uN2,vec2(s*.045+t*.0004,.13+i*.31+t*.0007),2.).r);
+ if(i>2.5)P=great(u);else for(int k=0;k<14;k++)P+=drift(P,t,i)*.105;
+ float s=u*(7.+3.*mod(i,3.));float gap=smoothstep(i>2.5?.10:.34,i>2.5?.45:.58,textureLod(uN2,vec2(s*.045+t*.0004,.13+i*.31+t*.0007),2.).r);if(i>2.5)gap=.65+.35*gap;
  float hem=(textureLod(uN2,vec2(s*.10-t*.0007,.61+i*.23+t*.0005),1.).g-.5)*.42;
- vec2 Q=round(P*8.)/8.;o=row<3.5?vec4(Q,gap*smoothstep(0.,.24,u)*(1.-smoothstep(.76,1.,u)),hem):vec4(P-Q,0.,0.);} // coarse and fine part apart, so that half floats are exact enough`;
+ vec2 Q=round(P*8.)/8.;o=row<3.5?vec4(Q,gap*smoothstep(0.,i>2.5?.14:.24,u)*(1.-smoothstep(i>2.5?.70:.76,1.,u)),hem):vec4(P-Q,0.,0.);} // coarse and fine part apart, so that half floats are exact enough`;
 SH.aurV = `uniform sampler2D uLine;uniform float uMoment;uniform vec2 uArch;out vec4 vA;out float vI;const int N=${AUR.N};
 vec4 L(int k,int i){k=clamp(k,0,N-1);return texelFetch(uLine,ivec2(k,i),0)+vec4(texelFetch(uLine,ivec2(k,i+4),0).xy,0.,0.);}
 void main(){int k=gl_VertexID>>1,j=gl_InstanceID,wrap=j&1;j>>=1;int row=j%${AUR.R};j/=${AUR.R};int lay=j%${AUR.L};int i=j/${AUR.L};
@@ -275,19 +279,19 @@ void main(){int k=gl_VertexID>>1,j=gl_InstanceID,wrap=j&1;j>>=1;int row=j%${AUR.
 
  // between two close folds the curtain is a short square tile: look a little way along both sides, and let it go where it is about to turn back
  if(i<3){float d0=dot(n,normalize(P)),nb=0.;for(int q=-1;q<2;q+=2){vec2 a=L(k+q*55,i).xy,b=L(k+q*63,i).xy,m=(b-a)*float(q);nb+=dot(vec2(-m.y,m.x),a)/(length(m)*length(a)+1e-5);}A.z*=smoothstep(-.04,.42,(d0*.5+nb*.25)*sign(d0));}
- P+=n*(float(lay)-2.)*.013+vec2(.13,.09)*z;                                                 // a little thickness; the rays lean along the planet's field
+ P+=n*(float(lay)-2.)*(i==3?.030:.013)+vec2(.13,.09)*z;                                                 // a little thickness; the rays lean along the planet's field
  float r=length(P),cz=i==3?uArch.x:2.62,h=1.+A.w+z*(i==3?.35+.75*uMoment:.95+.20*float(i)),el=atan(h-r*r/26.,r);
  float az=atan(P.x,-P.y)-cz;az-=6.2831853*floor(az/6.2831853+.5);float x=(az+cz)/6.2831853+.5-float(wrap);
  float y=sign(el)*sqrt(abs(el)/1.5707963);float ds=az+cz+2.5;ds-=6.2831853*floor(ds/6.2831853+.5);float calm=1.-.72*exp(-ds*ds*3.2);                 // quiet behind the sleeper
- vA=vec4(float(k)/float(N)*sl,z,A.z*calm*smoothstep(.0,i==3?.045:.12,fold)*(i==3?1.12:1.30)*(lay==2?.30:lay==1||lay==3?.23:.12)*clamp(rest/st,.30,1.8)*smoothstep(.06,.62,c)/(c+.30)*smoothstep(.02,.16,el),r);vI=float(i);
+ vA=vec4(float(k)/float(N)*sl,z,A.z*calm*smoothstep(.0,i==3?.17:.12,fold)*(i==3?1.12:1.30)*(lay==2?.30:lay==1||lay==3?.23:.12)*clamp(rest/st,.30,1.8)*smoothstep(.06,.62,c)/(c+.30)*smoothstep(.02,.16,el),r);vI=float(i);
  gl_Position=vec4(x*2.-1.,y*2.-1.,0.,1.);} // a sheet seen edge-on dissolves instead of ending in a line`;
 SH.aurF = `in vec4 vA;in float vI;out vec4 o;uniform sampler2D uN2;uniform float uTime,uAur,uMoment;
 void main(){float s=vA.x,z=vA.y,t=uTime,fw=log2(max(fwidth(s),1e-6)*1024.);
  float a=textureLod(uN2,vec2(s*.085+t*.0009,t*.0016+vI*.37),max(fw-3.0,1.5)).r,b=textureLod(uN2,vec2(s*.27-t*.0014,.3+t*.0021+vI*.21),max(fw-1.0,1.5)).g,c=textureLod(uN2,vec2(s*.80+t*.0016,.7+t*.0018),max(fw+1.,2.)).r;
  float ra=smoothstep(.30,.70,a*.45+b*.33+c*.22),len=.16+.84*ra*(.45+.55*smoothstep(.35,.65,a));                  // tall rays gather in bundles
- float up=exp(-pow(z/len,1.5)*2.4)*(1.-smoothstep(.72,1.,z)),e=smoothstep(0.,.08+.34*b*b+.10*(1.-ra),z)*(up*mix(vI>2.5?.62:.35,1.25,ra)+.60*exp(-z*9.));
+ float up=exp(-pow(z/len,1.5)*2.4)*(1.-smoothstep(.72,1.,z)),e=vI>2.5?smoothstep(0.,.17+.34*b*b+.12*(1.-ra),z)*(up*mix(.50,1.30,ra)+.45*exp(-z*6.)):smoothstep(0.,.08+.34*b*b+.10*(1.-ra),z)*(up*mix(.35,1.25,ra)+.60*exp(-z*9.));
  vec3 k=mix(vec3(.13,.62,.50),vec3(.13,.40,.60),smoothstep(.06,.34,z));k=mix(k,vec3(.36,.20,.42),smoothstep(.30,.80,z));k=mix(k,vec3(.60,.26,.34),(1.-smoothstep(.0,.07,z))*.35);
- o=vec4(k*e*max(vA.z,0.)*(vI>2.5?uMoment*.95:uAur*.70),0.);}`;
+ o=vec4(k*e*max(vA.z,0.)*(vI>2.5?uMoment*1.32:uAur*.70),0.);}`;
 class Aurora {
   constructor() {
     const gl = GLX.gl; this.line = GLX.target(GLX.tex(AUR.N, AUR.C * 2, { nearest: true }));
