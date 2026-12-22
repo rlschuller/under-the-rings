@@ -281,21 +281,21 @@ class World {
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   // The lanterns, far to near, as pure functions of the seconds since their call: nothing is stored, so they move alike at every frame rate.
   static LANTERNS = 18;
-  static LANTERN_NIGHTS = [79.09, 59.42, 28.21, 42.37, 82.95, 87.67]; // seeds picked, out of six thousand, for drifts in which no two bodies knot, on wide and on tall frames; one a night
+  static LANTERN_NIGHTS = [158.94, 170.75, 14.44, 116.21, 113.04, 150.69]; // seeds picked, out of six thousand, for drifts in which no two bodies knot, on wide and on tall frames; one a night
   lanternBodies(T0, az0, seed, wide, k) {
     const N = World.LANTERNS, out = new Float32Array(N * 16), fr = x => x - Math.floor(x), mix = (a, b, x) => a + (b - a) * x, st = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
     const h = n => fr(Math.sin(n * 12.9898 + seed * 7.31) * 4375.5453), tall = st(.68, .56, wide), sin = Math.sin;
     for (let i = 0; i < N; i++) {
       const a = h(i + .13), b = h(i + 37.7), c = h(i + 71.3), d = h(i + 113.9), e = h(i + 151.1), f = h(i + 197.7), gi = (i + .5) / N, big = st(.66, .97, gi), D = 1500 - 1230 * gi ** 1.5 + 90 * (d - .5);
       // They surface one by one: first one, then another, then many. Each keeps its own lane (neighbours in time are far apart in place), so the drift never knots.
-      const rk = (i * 5 + 3) % N, ln = fr(rk * .382 + .70) + .05 * (a - .5), start = 6 + 31 * (rk / (N - 1)) ** .70 + 1.5 * b, life = mix(50 + 7 * c, 60, big), t = T0 - start, l = Math.max(0, t / life);
+      const rk = (i * 5 + 3) % N, ln = fr(rk * .382 + .70) + .05 * (a - .5), start = mix(4, 6, tall) + mix(32 * (rk / (N - 1)) ** .85, 31 * (rk / (N - 1)) ** .70, tall) + 1.5 * b, life = mix(50 + 7 * c, 60, big), t = T0 - start, l = Math.max(0, t / life);
       if (t <= -6 || l >= 1 || (tall && rk % 3 === 2)) continue;
-      const H = D * Math.tan(mix(mix(.46 + .34 * h(i + 233.3), .40 + .22 * c, big), .27 + .14 * c, tall)), size = (10 + 6 * c * c + 4 * b) * (.70 + D / 1500) * mix(1, 1.05, big) * (1 + .3 * tall), rate = mix(.072 + .034 * b, .066 + .012 * b, big);
-      const from = mix(mix(-.215, .17, ln), mix(.05, .22, ln), tall), to = mix(wide * mix(-.74, -.40, ln), mix(-.35, -.08, ln), tall);
-      const at = (T, pulse) => { // from the open water right of the gate the lanes climb left, over the arch, into the dark beside the rings; tall screens have their own lanes, clear of the gate
+      const H = D * Math.tan(mix(mix(.46 + .34 * h(i + 233.3), .40 + .22 * c, big), .27 + .14 * c, tall)), size = (10 + 6 * c * c + 4 * b) * (.70 + D / 1500) * mix(1, 1.05, big) * mix(.74 + .62 * h(i + 311.7), 1.3, tall), rate = mix(.072 + .034 * b, .066 + .012 * b, big);
+      const from = mix(mix(-.020, .210, ln), mix(.05, .22, ln), tall), to = mix(wide * mix(-.74, -.48, ln), mix(-.35, -.08, ln), tall);
+      const at = (T, pulse) => { // one loose stream: from the open water right of the pair it bends left through the gap between arch and rings and curls upward in the dark beside them, and those who follow each other wind round its middle on opposite sides; tall screens have their own lanes, clear of the gate
         const t = T - start, l = Math.max(0, t / life), ph = t * rate + a * 7, q = fr(ph), lift = q < .42 ? .5 - .5 * Math.cos(Math.PI * q / .42) : .5 + .5 * Math.cos(Math.PI * (q - .42) / .58);
-        const y = -1.3 * size + (H + 1.3 * size) * (.45 * l + .55 * l * l * (3 - 2 * l)) + pulse * lift * size * .30, up = Math.max(0, y / D), go = mix(st(0, mix(.48, .64, big), up), st(.09, .34, up), tall);
-        const az = az0 + mix(from, to, go) + .012 * sin(T * .055 + e * 6) * (.3 + up * 2);
+        const y = -1.3 * size + (H + 1.3 * size) * (.45 * l + .55 * l * l * (3 - 2 * l)) + pulse * lift * size * .30, up = Math.max(0, y / D), go = mix(st(0, mix(.48, .60, big), up), st(.09, .34, up), tall);
+        const az = az0 + mix(from, to, go) + (1 - tall) * (wide * .12 * st(.40, .80, up) + (.020 + .075 * Math.min(up, .7)) * Math.cos(rk * 2.2 + up * 6 + T * .035)) + .012 * sin(T * .055 + e * 6) * (.3 + up * 2);
         return [sin(az) * D, y, -Math.cos(az) * D, ph, l];
       };
       // They lean into their way, and each also carries a slow turn of its own: some show the crown, some the open bell.
@@ -405,10 +405,11 @@ class World {
     const m = (sp, az, dist, y, size, seed) => ({ sp, az0: az, dist0: dist, y0: y, size, seed, ph0: seed * 7.3, rate: .066 + 2.0 / (size + 25), glow: 0, want: 0 });
     this.medusae = [
       m(0, .57, 440, 128, 51, .13), // the hero: low right, its whole dome inside the frame, leaning toward the giant
-      m(1, -.115, 1600, 196, 66, .83), m(0, -.03, 1900, 138, 88, .29), // a pair in the haze, wandering slowly past each other
+      m(1, -.165, 1010, 86, 36, .83), m(0, -.092, 1350, 69, 38, .29), // the pair: they keep to the open air between the arch and the outermost ring, low over the sea
       m(1, .90, 330, 150, 44, .71), m(2, 2.12, 760, 250, 54, .19), m(0, 1.16, 1500, 330, 60, .55),
       m(2, -1.28, 420, 150, 54, .91), m(1, -1.62, 900, 235, 52, .07), m(0, -2.15, 620, 235, 58, .67),
       m(0, 2.86, 470, 205, 66, .43), m(1, 2.62, 820, 210, 46, .97),
+      ...[[1, .205, 2500, 60, 21, .62], [0, .268, 2900, 44, 20, .47], [1, .640, 2700, 74, 22, .22]].map(a => Object.assign(m(...a), { tiny: true })), // three more, so far out that they are little more than lights in the haze; only after dusk
       m(1, 0, 1200, 60, 17, .38), // the passer: crosses behind the arch once a night (placed in stepCreatures)
     ];
   }
@@ -420,8 +421,9 @@ class World {
     const hero = this.medusae[0], asp = this.w / this.h, tx = this.halfW(), n = Math.min(1.05, Math.max(0, (.80 - tx) / .2)), tall = asp < 1;
     if (!tall) { hero.az0 = Math.atan(.775 * tx) + .075 * n; hero.dist0 = 520 + 200 * n; hero.y0 = hero.dist0 * (.325 - .135 * n); }
     else { hero.az0 = -.21; hero.dist0 = 560; hero.y0 = 560 * Math.tan(this.pitch0 + Math.atan(Math.min(.95, .42 / asp)) - .26); }
-    // The small pair breathes faster and deeper than the great one, each in its own time: the tall teal one climbs, the broad one stays low and trails its arms in the sea.
-    [-.147, -.059].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .5; j.az0 = a + (tall ? .16 : 0) + (tall ? .6 : 1) * (.050 * sin(t * TAU / 530 + o) + .020 * sin(t * TAU / 290 + o * 2)); j.y0 = [196, 138][i] * (1 + [.14, .10][i] * sin(t * TAU / 410 + o * 3 + 1)); j.az0 += .0065 * sin(t * TAU / 37 + j.seed * 9); j.rate = [.128, .100][i]; j.bob = [.28, .22][i]; }); // the pair drifts, but stays out of the portal
+    // The small pair: the tall teal one leads, near and close by the arch; the rosy one is smaller, further out, and answers each of its strokes about two seconds later.
+    // Both sway only as far as the open air between the arch and the outermost ring allows, and trail their arms in the sea.
+    [-.167, -.092].forEach((a, i) => { const j = this.medusae[1 + i], o = i * .9; j.az0 = a + (tall ? .23 : 0) + [.004, .007][i] * sin(t * TAU / 290 + o) + .0045 * sin(t * TAU / 37 - o); j.y0 = [86, 69][i] * (1 + .035 * sin(t * TAU / 210 - o)); j.rate = .118; j.ph0 = 6.06 - .26 * i; j.bob = [.26, .24][i]; });
     // Once a night the hero drifts far out over the sea, always whole in the frame, and comes home. The filter absorbs any scrubbing.
     const away = this.nightEv("heroAway"), W1 = World.NIGHT.heroAway, qq = Math.min(1, Math.max(0, (this.phase - W1[1] + .02) / (W1[2] - W1[1] + .04))), q3 = qq * qq * (3 - 2 * qq);
     const goal = [away * (tall ? -.06 : .03 - .10 * q3), away * 420, 0], go = this.heroOff ??= goal.slice(), ek = 1 - Math.exp(-dt / 2.5);
@@ -433,8 +435,8 @@ class World {
       const s = j.seed * 40, st = [sin(t * TAU / 1130 + s), sin(t * TAU / 830 + s * 1.7), sin(t * TAU / 1490 + s * 2.3)];
       j.ph = (j.ph0 + t * j.rate) % 1024;
       const f = j.ph % 1, lift = f < .42 ? .5 - .5 * Math.cos(Math.PI * f / .42) : .5 + .5 * Math.cos(Math.PI * (f - .42) / .58);
-      const cal = j === hero ? .4 : 1; // the hero keeps closer to its place
-      j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * 3 / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
+      const cal = j === hero ? .4 : j.bob ? .2 : 1; // the hero keeps closer to its place
+      j.az = j.az0 + st[0] * cal * Math.min(.022, 24 / j.dist0) + sin(t * TAU / 97 + s) * (j.bob ? 1.5 : 3) / j.dist0; j.dist = j.dist0 * (1 + .05 * cal * st[1]);
       if (j === hero) { j.az += go[0]; j.dist += go[1]; }
       const y = (j === hero ? go[2] * j.dist / 440 : 0) + j.y0 * (j === hero ? j.dist / j.dist0 : 1) * (1 + .03 * st[2]) + (lift - .5) * j.size * (j.bob || .16) + sin(t * TAU / 71 + s * 3) * j.size * .06;
       j.pos = [sin(j.az) * j.dist, y, -Math.cos(j.az) * j.dist];
@@ -484,7 +486,7 @@ class World {
   }
   // The sky was touched along dir. If a medusa is there it answers with an inner light, and later its neighbour does, faintly. Returns whether one did.
   touchCreature(dir) {
-    const { R, U, F } = this.cam, on = j => (j.vis ?? 1) > .3 && (j.dist0 < 850 || this.state.night + this.state.eclipse > .3), at = v => { const z = V3.dot(v, F); return z > 1e-3 ? [V3.dot(v, R) / z, V3.dot(v, U) / z] : null; };
+    const { R, U, F } = this.cam, on = j => !j.tiny && (j.vis ?? 1) > .3 && (j.dist0 < 850 || this.state.night + this.state.eclipse > .3), at = v => { const z = V3.dot(v, F); return z > 1e-3 ? [V3.dot(v, R) / z, V3.dot(v, U) / z] : null; };
     const q = at(dir); if (!q) return false; let best = null, bd = 1;
     for (const j of this.medusae) {
       const rel = V3.add(j.pos, this.cam.pos, -1), c = at(rel); if (!c || !on(j)) continue;
@@ -500,7 +502,7 @@ class World {
     this.pulseGoal = Math.min(1, this.pulseGoal + (n.vel || .5) * .55); // the light swells towards it, see render
     if (/strings|choir|ghost|bass/.test(n.kind) || (n.kind !== "touch" && n.kind !== "star" && n.midi >= 76 && n.vel >= .5)) this.floAsk = { midi: n.midi || 60, vel: n.vel || .5, pan: n.pan || 0, age: 0 };   // see floStep
     // Notes light whichever creatures are in view.
-    let see = this.medusae; if (this.cam) { const F = this.cam.F, v = see.filter(m => m.pos && (m.pos[0] * F[0] + m.pos[1] * F[1] + m.pos[2] * F[2]) / Math.hypot(...m.pos) > .72); if (v.length) see = v; }
+    let see = this.medusae.filter(m => !m.tiny); if (this.cam) { const F = this.cam.F, v = see.filter(m => m.pos && (m.pos[0] * F[0] + m.pos[1] * F[1] + m.pos[2] * F[2]) / Math.hypot(...m.pos) > .72); if (v.length) see = v; }
     const j = see[Math.floor(((n.midi || 60) * 7) % see.length)]; j.want = Math.min(.95, j.want + (n.vel || .5) * .8);
     if (n.kind === "piano" || n.kind === "bell" || n.kind === "ghost" || n.kind === "track") { // slow swells (bass, choir, strings) only light the creatures
       const d = 9 + Math.random() ** 2 * 85, a = this.yaw + (n.pan || 0) * .5 + (Math.random() - .5) * .5;
@@ -631,6 +633,8 @@ class World {
     const B = lo ? this.gridBs : this.gridB, A = lo ? this.gridAs : this.gridA, half = Math.atan(Math.hypot(...this.cam.tan)) + .05;
     // Distant animals would be smudges in daylight haze: they come out as the light goes.
     const cl = x => Math.min(1, Math.max(0, x)), dark = cl(Math.max(env.uNight, (-.03 - env.uSun[1]) / .12) + env.uEcl);
+    // The pair is there by day too, paler, but makes room for the whale.
+    const L = this.lev, pairLit = Math.max(dark, .75 * (1 - (L ? Math.min(1, L.uLvB[1] * 1.2) * (1 - cl((Math.abs(Math.atan2(L.uLvA[0], -L.uLvA[2]) + .12) - .20) / .12)) : 0)));
     const list = [...this.medusae].sort((a, b) => b.dist - a.dist);
     let lan = this.bloomers; const lanterns = () => { // far to near; one draw a group, each body complete before the next
       const G = lo ? [18] : this.eco ? [14, 4] : [12, 4, 2]; let uOff = 0; // meshes no finer than the pixels they cover
@@ -640,16 +644,17 @@ class World {
     for (const j of list) {
       if (lan && j.dist < 1450) lanterns(); // after the distant pair, before everything nearer
       const rel = V3.add(j.pos, this.cam.pos, -1), d = Math.hypot(...rel);
-      if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700 && !j.bob)) continue;
-      const vis = (j.vis ?? 1) * (1 - cl((j.dist0 - 700) / 150) * (1 - dark)); if (vis < .004) continue;
-      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow + (j.bob ? .9 : 0)], uVis: vis, uTilt: j.tilt, uAns: j.ansU, uSp: [0, 1, 2].map(i => +(i === j.sp)), uBeat: j.bob ? .15 : 0, uLift: j.bob ? .7 : 0, uHero: +(j === this.medusae[0]), uWet: j.size * (j.bob ? .75 : .45) }; if (j === this.medusae[1] || j === this.medusae[2] || (j === this.medusae[0] && this.w < this.h)) u.uPxR = base.uPxR * (j.bob ? 1 : .5); // the pair by the arch, and the great one on tall screens, keep more of their detail
-      const thin = lo && j.bob, far = j.dist > 1200, nt = [48, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = thin ? 4 : [8, 4, 4][j.sp], big = !lo && (j === this.medusae[0] || j.size / d > .085), seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
+      if (Math.acos(V3.dot(rel, F) / d) > half + 3.2 * j.size / d || (lo && j.dist > 1700 && !j.bob && !j.tiny)) continue;
+      const vis = (j.vis ?? (j.tiny ? .55 : 1)) * (1 - cl((j.dist0 - 700) / 150) * (1 - (j.bob ? pairLit : dark))); if (vis < .004) continue;
+      const u = { uMed: [...j.pos, j.size], uMedB: [j.ph, j.seed, j.wave, j.glow + (j.bob ? .9 : j.tiny ? .9 + .9 * Math.sin(j.ph * 6.2831853) : 0)], uVis: vis, uTilt: j.tilt, uAns: j.ansU, uSp: [0, 1, 2].map(i => +(i === j.sp)), uBeat: j.bob ? .35 : 0, uLift: j.bob ? (j === this.medusae[1] ? .4 : .7) : j.tiny ? 2.2 : 0, uHero: +(j === this.medusae[0]), uWet: j.size * (j.bob ? .75 : .45) }; if (j === this.medusae[1] || j === this.medusae[2] || (j === this.medusae[0] && this.w < this.h)) u.uPxR = base.uPxR * (j === this.medusae[1] ? .5 : j.bob ? .9 : .5); // the pair by the arch, and the great one on tall screens, keep more of their detail
+      const thin = lo && j.bob, far = j.dist > 1200 || !!j.bob, nt = [48, 28, 84][j.sp] >> (lo || far ? 1 : 0), na = thin ? 4 : [8, 4, 4][j.sp], big = !lo && (j === this.medusae[0] || j.size / d > .085), seg = lo || far ? 40 : big ? 110 : 64, bell = big ? this.gridBh : B;
       const tent = (uFirst, n) => { GLX.use(pr.tent, env, base, u, { uCnt: nt, uFirst, uSeg: seg - 1 }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, seg * 2, n); };
       const wall = (g, uPart, face) => { gl.enable(gl.CULL_FACE); gl.cullFace((face > 0) === (flip > 0) ? gl.BACK : gl.FRONT); mesh(pr.bell, g, 0, u, { uPart }); gl.disable(gl.CULL_FACE); };
+      if (j.tiny) { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); wall(this.gridBs, 1, -1); mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, this.gridAs, 4, u, { uCnt: 4 }); wall(this.gridBs, 1, 1); continue; }
       // the mirror image of the small pair: its glow, bells and arms are all the water can show
       if (!thin) { GLX.use(pr.halo, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } if (j.bob) { GLX.use(pr.pool, env, base, u); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       if (!thin) tent(0, nt / 2); wall(bell, 1, -1); if (!lo && !far) wall(this.gridBs, 0, -1);
-      mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, far && lo ? this.gridAs : big ? this.gridAh : A, na, u, { uCnt: na });
+      mesh(pr.bell, this.gridBs, 0, u, { uPart: 2 }); mesh(pr.arm, far && lo ? this.gridAs : big ? this.gridAh : A, na, u, { uCnt: na, uPxR: j.bob ? base.uPxR * .8 : u.uPxR ?? base.uPxR });
       if (!lo && !far) wall(this.gridBs, 0, 1); wall(bell, 1, 1); if (!thin) tent(nt / 2, nt / 2);
     }
     gl.depthMask(true); gl.disable(gl.BLEND);
