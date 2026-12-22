@@ -17,11 +17,11 @@ class World {
   // Every program of the frame graph; also asked for by World.sources, which lets the page compile them ahead without freezing.
   programs(P) {
     return {
-      spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), pack: P("pack", SH.full, SH.pack),
+      spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), fftEnd: P("fftEnd", SH.full, SH.fftEnd),
       giant: P("giant", SH.full, SH.giant), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
-      ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), copy: P("copy", SH.full, SH.copy), stir: P("stir", SH.full, SH.stir),
+      ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
-      gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF),
+      gate: P("gate", SH.ray, SH.gate), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
       bell: P("bell", SH.bellV, SH.bellF), tent: P("tent", SH.tentV, SH.tentF), mote: P("mote", SH.moteV, SH.moteF),
       arm: P("arm", SH.armV, SH.armF), halo: P("halo", SH.haloV, SH.haloF), lev: P("lev", SH.levV, SH.levF), bloomers: P("bloomers", SH.bloomV, SH.bloomF),
       down: P("down", SH.full, SH.down), up: P("up", SH.full, SH.up), echo: P("echo", SH.full, SH.echo), final: P("final", SH.full, SH.final), upres: P("upres", SH.full, SH.upres),
@@ -96,6 +96,7 @@ class World {
       }
       return amp.map(p => p * steep[c] ** 2 / total);
     });
+    const sheet = new Float32Array(N * N * 12); this.band = 0;
     this.cas = maps.map((amp, c) => {
       const h = new Float32Array(N * N * 2), d = new Float32Array(N * N * 4);
       for (let i = 0; i < N * N; i++) { const a = Math.sqrt(amp[i] / 2); h[i * 2] = gauss() * a; h[i * 2 + 1] = gauss() * a; }
@@ -103,12 +104,18 @@ class World {
         const i = y * N + x, j = ((N - y) % N) * N + (N - x) % N;
         d.set([h[i * 2], h[i * 2 + 1], h[j * 2], -h[j * 2 + 1]], i * 4);
       }
+      // band: beyond this wave index the spectrum is empty (what is left out holds less than a billionth of the energy), so the transform can skip it
+      const out = new Float64Array(N / 2 + 1); let all = 0;
+      for (let i = 0; i < N * N; i++) { const x = i % N, y = (i - x) / N, m = Math.max(Math.min(x, N - x), Math.min(y, N - y)), e = amp[i] * m * m; out[m] += e; all += e; }
+      let band = N / 2; for (let sum = 0; band > 1 && (sum += out[band]) <= all * 1e-9;) band--;
+      this.band = Math.max(this.band, band); for (let y = 0; y < N; y++) sheet.set(d.subarray(y * N * 4, (y + 1) * N * 4), (y * 3 + c) * N * 4);
       return {
-        L: L[c], h0: GLX.tex(N, N, { fmt: gl.RGBA32F, nearest: true, data: d }),
+        L: L[c],
         out: GLX.target([0, 1].map(() => GLX.tex(N, N, { mips: true, wrap: gl.REPEAT, aniso: 12 }))),
       };
     });
-    this.pp = [0, 1].map(() => GLX.target([0, 1].map(() => GLX.tex(N, N, { fmt: gl.RGBA32F, nearest: true }))));
+    this.h0 = GLX.tex(N * 3, N, { fmt: gl.RGBA32F, nearest: true, data: sheet });
+    this.pp = [0, 1].map(() => GLX.target([0, 1].map(() => GLX.tex(N * 3, N, { fmt: gl.RGBA32F, nearest: true }))));
     this.fftN = N;
     this.buildLiving();
   }
@@ -140,10 +147,11 @@ class World {
     if (dt > 0 && this.ripQuiet < 45) {      // the wave patch sleeps once it has been still for a while
       const [a, b] = this.ripW; GLX.bind(b); GLX.use(pr.ripStep, { uSt: a.texs[0], uDt: dt, uDropN: n, uDrop }); GLX.tri(); this.ripW = [b, a];
       let src = b.texs[1], [f, g] = this.ripF;
-      for (const uVert of [0, 1]) for (const uNs of [2, 8, 32, 128, 512]) { GLX.bind(f); GLX.use(pr.fft1, { uA: src, uNs, uVert, uRad: uNs > 2 ? 4 : 2 }); GLX.tri(); src = f.texs[0]; [f, g] = [g, f]; }
-      GLX.bind(this.ripOut); GLX.use(pr.copy, { uA: src }); GLX.tri();
+      for (const uVert of [0, 1]) for (const uNs of [2, 8, 32, 128, 512]) { GLX.bind(uVert && uNs === 512 ? this.ripOut : f); GLX.use(pr.fft1, { uA: src, uNs, uVert, uRad: uNs > 2 ? 4 : 2 }); GLX.tri(); src = f.texs[0]; [f, g] = [g, f]; }
     }
-    if (dt > 0) {
+    // What a touch leaves behind: the rings are gone (slopes under .0001) when the patch falls asleep, their glow (it fades by 1/e in 16 s) long before 150 s. After that neither is computed nor read.
+    this.awake = [+(this.ripQuiet < 45), +(this.ripQuiet < 150)];
+    if (dt > 0 && this.awake[1]) {
       const [a, b] = this.stirT; GLX.bind(b); GLX.use(pr.stir, { uG: a, uW: this.ripOut, uN2: this.n2, uDt: dt, uTime: this.time, uDropN: n, uDrop }); GLX.tri(); this.stirT = [b, a];
     }
     for (const f of this.far) if ((f[2] += dt) > 14) f[3] = 0;
@@ -269,16 +277,21 @@ class World {
     GLX.use(this.pr.smear, { uSrc: this.panoT, uSky: 1, uSpan: 1, uSpanX: 6.2832 }); GLX.tri();
     gl.disable(gl.SCISSOR_TEST);
   }
+  // The cheapest build of the sea that gives the same picture right now (see oceanF).
+  seaProgram(e) {
+    const rare = e.uLev[3] > 0 || e.uDrm[3] > 0 || e.uBen[1] > 0 || e.uPlk[1] > 0 || e.uFlo[2] > 0 || e.uHush[1] > 0 || e.uHush[2] > 0 || this.far.some(f => f[3] > 0);
+    return rare ? this.pr.ocean : e.uNight > .15 && e.uEcl < .1 ? this.pr.oceanCalm : this.pr.oceanDay;
+  }
   simOcean() {
-    for (const c of this.cas) {
-      let [a, b] = this.pp;
-      GLX.bind(a); GLX.use(this.pr.spectrum, { uH0: c.h0, uL: c.L, uTime: (this.time * .62) % 900 }); GLX.tri();
-      for (const uVert of [0, 1]) for (let uNs = 4; uNs <= this.fftN; uNs *= 4) {      // 256 = 4^4
-        GLX.bind(b); GLX.use(this.pr.fft, { uA: a.texs[0], uB: a.texs[1], uNs, uVert, uRad: 4 }); GLX.tri(); [a, b] = [b, a];
-      }
-      GLX.bind(c.out); GLX.use(this.pr.pack, { uA: a.texs[0], uB: a.texs[1] }); GLX.tri();
-      c.out.texs.forEach(t => GLX.mips(t));
+    const gl = this.gl, n = this.fftN, m = this.band, pr = this.pr; let [a, b] = this.pp;
+    // The rows first: only those that hold any waves (two strips, the low positive and the low negative ones). Then the columns, all of them.
+    const strips = () => { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, n * 3, m + 1); GLX.tri(); gl.scissor(0, n - m, n * 3, m); GLX.tri(); gl.disable(gl.SCISSOR_TEST); };
+    GLX.bind(a); GLX.use(pr.spectrum, { uH0: this.h0, uLen: this.cas.map(c => c.L), uTime: (this.time * .62) % 900 }); strips();
+    for (const uVert of [0, 1]) for (let uNs = 4; uNs < n || (!uVert && uNs === n); uNs *= 4) {      // 256 = 4^4
+      GLX.bind(b); GLX.use(pr.fft, { uA: a.texs[0], uB: a.texs[1], uNs, uVert, uTile: 0, uBand: uNs === 4 ? m : n }); if (uVert) GLX.tri(); else strips(); [a, b] = [b, a];
     }
+    this.cas.forEach((c, uTile) => { GLX.bind(c.out); GLX.use(pr.fftEnd, { uA: a.texs[0], uB: a.texs[1], uNs: n, uVert: 1, uTile, uBand: n }); GLX.tri(); });
+    for (const c of this.cas) c.out.texs.forEach(t => GLX.mips(t));
   }
 
   // Creatures. Species: 0 mane, 1 lantern, 2 comb. Everything except glow is a function of time, so the
@@ -552,7 +565,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uFlo: this.floStep(dt) });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uAwake: this.awake, uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep(), uFlo: this.floStep(dt) });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     // Eco works on these layers every other frame: they change over minutes, so nobody sees them arrive a little later.
@@ -595,8 +608,13 @@ class World {
     GLX.use(pr.sky, env, fine); GLX.tri(); gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     this.monuments({ ...env, ...fine }, 1);
-    GLX.use(pr.ocean, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
-    gl.uniform2iv(pr.ocean.u.uGrid.loc, this.gridO.dim); this.drawGrid(this.gridO);
+    const drawSea = p => { GLX.use(p, env, { uFan: [cam.yaw, cam.pitch - Math.atan(cam.tan[1]) < -.75 ? Math.PI : Math.min(Math.PI, Math.atan(cam.tan[0]) * 1.45 + .3)] });
+      gl.uniform2iv(p.u.uGrid.loc, this.gridO.dim); this.drawGrid(this.gridO); };
+    const sea = this.seaProgram(env);
+    if (!this.seaReady) {   // the driver finishes a program at its first draw: do that for all three now, into one pixel the real draw covers, not in mid-show
+      this.seaReady = true; gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1); gl.depthMask(false); for (const p of [pr.ocean, pr.oceanCalm, pr.oceanDay]) if (p !== sea) drawSea(p); gl.depthMask(true); gl.disable(gl.SCISSOR_TEST);
+    }
+    drawSea(sea);
     this.creatures({ ...env, ...fine }, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     GLX.use(pr.mote, env, { uLT: this.time % (400 * Math.PI) }); gl.drawArrays(gl.POINTS, 0, 3600);
