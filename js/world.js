@@ -154,20 +154,35 @@ class World {
     const [a, b, c, d] = World.NIGHT[name], p = this.phase, sm = (x, y, v) => { v = Math.min(1, Math.max(0, (v - x) / (y - x))); return v * v * (3 - 2 * v); };
     return sm(a, b, p) * (1 - sm(c, d, p));
   }
-  // "The reflection remembers": 0..1, rising over 30 s once totality has held for 15 s, falling over 8 s when the light returns. A jump in time clears it.
+  // "The reflection remembers". First the sea falls still (about 23 s from the moment the sun is mostly covered), then the broken arch lies on glass for
+  // some 6 s, then this.whole rises 0..1 over 20 s; it falls over 8 s when the light returns. A jump in time clears it.
   wholeStep(dt) {
-    const e = this.state.eclipse, hop = Math.abs(this.phase - (this.wholePh ?? this.phase)); this.wholePh = this.phase;
+    const e = this.state.eclipse, hop = Math.abs(this.phase - (this.wholePh ?? this.phase)), ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }; this.wholePh = this.phase;
     if (Math.min(hop, 1 - hop) > .004 + dt * .01) { this.totality = 0; this.wholeT = 0; this.hush = null; }
-    this.totality = e > .97 ? (this.totality || 0) + dt : e < .6 ? 0 : this.totality || 0;
-    const up = this.totality > 15, k = this.wholeT = Math.min(1, Math.max(0, (this.wholeT || 0) + (up ? dt / 30 : e < .6 ? -dt / 8 : 0)));
-    this.whole = this.wholeLock ?? k * k * (3 - 2 * k);
-    // The sea's side of it: the calm runs a little ahead of the change; when the light returns a single swell comes in from the horizon and wakes the water behind it.
-    const calm = 1 - (1 - this.whole) ** 2;
-    if (up || this.wholeLock !== undefined) this.hush = { t: -1, a: calm };
-    else if (this.hush) { const h = this.hush; if (e < .6 || h.t >= 0) h.t = Math.max(0, h.t) + dt; if (h.t > 48) this.hush = null; }
+    const lk = this.wholeLock, dark = e > .6, T = this.totality = dark ? (this.totality || 0) + dt : 0;
+    this.wholeT = Math.min(1, Math.max(0, (this.wholeT || 0) + (T > 29 ? dt / 20 : dark ? 0 : -dt / 8)));
+    this.whole = lk ?? ss(this.wholeT);
+    // The sea's own curve. When the light returns a single swell comes in from the horizon and wakes the water behind it.
+    if (lk !== undefined) this.hush = { t: -1, a: 1 - (1 - lk) ** 2 };
+    else if (dark) this.hush = { t: -1, a: Math.max(ss(T / 23), this.hush && this.hush.t < 0 ? this.hush.a : 0) };
+    else if (this.hush) { const h = this.hush; h.t = Math.max(0, h.t) + dt; if (h.t > 48) this.hush = null; }
     const h = this.hush; if (!h) return this.uHush = [0, 0, 0, 0];
     const t = h.t, x = t < 0 ? 1e5 : 13 * (8 - t) + 1396 * Math.exp(-t / .7) - (t > 8 ? 1.4 * (t - 8) ** 2 : 0);   // crosses the arch's reflection just as uWhole falls
-    return this.uHush = [x, h.a, t < 0 ? 0 : .95 * h.a * Math.min(1, t / 2), 0];
+    return this.uHush = [x, h.a, t < 0 ? 0 : 1.1 * h.a * Math.min(1, t / 2), 0];
+  }
+  // The bloom that crosses the water in the night's score: the front stands far out when the event begins and reaches us as it wanes.
+  plankStep() {
+    const v = this.nightEv("plankton"), [a, , , d] = World.NIGHT.plankton, q = Math.min(1, Math.max(0, (this.phase - a) / (d - a)));
+    return { uPlk: [Math.exp(6.1 - 4.9 * q), v, 0, 0] };
+  }
+  // "The sleeper's dream", nightEv("dreamSea"): once we have looked at the sleeper for a while the water below the figure calms and shows what it dreams of.
+  dreamSeaStep(dt) {
+    const m = World.MONUMENTS.find(m => m.prog === "sleeper"), ex = 150, X = m.pos[0] + Math.cos(m.yaw) * ex, Z = m.pos[2] - Math.sin(m.yaw) * ex, D = Math.hypot(X, Z);   // ex: the closed eye, along the body
+    const az = Math.atan2(X, -Z), off = Math.abs(Math.atan2(Math.sin(this.yaw - az), Math.cos(this.yaw - az))), k = this.dreamSeaT || 0, lock = this.evLock && this.evLock.dreamSea !== undefined;
+    this.dreamSeaT = lock ? 1 : Math.min(1, Math.max(0, k + (off < (k > 0 ? .62 : .42) ? dt / 25 : -dt / 12)));
+    const l = this.nightEv("dreamSea") * this.dreamSeaT, ss = (a, b) => { const x = Math.min(1, Math.max(0, (l - a) / (b - a))); return x * x * (3 - 2 * x); };
+    this.dreamSea = ss(.3, 1);   // the calm comes first, the planet after it
+    return { uDrm: [X / D, Z / D, ss(0, .6), this.dreamSea], uDrmS: Math.sin(.24 + .30 * Math.sin((this.weather.t || 0) * .0041 - .9)) };
   }
   // The four near medusae closest to where we look: position on the sea, size, colour, strength.
   medusaLight() {
@@ -426,7 +441,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight() });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep() });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;

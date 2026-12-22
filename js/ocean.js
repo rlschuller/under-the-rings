@@ -89,9 +89,14 @@ float near(vec2 p){vec2 q=abs(p)/(WL*.5);return smoothstep(1.,.86,max(q.x,q.y));
 // The hush of totality, and the one long swell that ends it. uHush: x where the swell stands (metres out from the viewer), y how hushed the water
 // it has not reached yet is, z height of the swell. The waves keep their own clocks throughout; only their height changes.
 uniform vec4 uHush;const vec2 SWD=vec2(-.1987,-.9801);   // points out to sea, a little toward the gate
-float seaAt(vec2 p){if(uHush.y<=0.)return uSea;float s=dot(p,SWD);return mix(uSea,min(uSea,.055),uHush.y*smoothstep(-.6,.9,(uHush.x-s)/(46.+.12*abs(uHush.x))));}
+// The sleeper's dream. uDrm: xy bearing of the closed eye, z how calm the water toward it is, w how far the dream has risen.
+uniform vec4 uDrm;
+// Distance along the swell's path. The front comes in aslant and is bent by broad lobes, more so further out, so it never draws a ruled line.
+float swS(vec2 p){float l=dot(p,vec2(-SWD.y,SWD.x)),r=length(p),a=l/max(r,1.);return dot(p,SWD)+l*.34+(sin(l*.021+1.3)*.6+sin(l*.047+dot(p,SWD)*.012+.4)*.4)*(7.+.16*min(r,400.))+r*.22*sin(a*5.1+.7);}
+float drmAt(vec2 p){return uDrm.z<=0.?0.:uDrm.z*smoothstep(.80,.955,dot(p,uDrm.xy)/max(length(p),1.));}
+float seaAt(vec2 p){float u=uSea;if(uDrm.z>0.)u=mix(u,min(u,.13),drmAt(p));if(uHush.y<=0.)return u;float s=swS(p);return mix(u,min(u,.055),uHush.y*smoothstep(-.7,1.1,(uHush.x-s)/(60.+.12*abs(uHush.x))));}
 // height and its slope along SWD
-vec2 swell(vec2 p){if(uHush.z<=0.)return vec2(0);float w=44.+.07*abs(uHush.x),u=(dot(p,SWD)-uHush.x+dot(p,vec2(-SWD.y,SWD.x))*.06)/w;if(abs(u)>3.6)return vec2(0);
+vec2 swell(vec2 p){if(uHush.z<=0.)return vec2(0);float w=56.+.09*abs(uHush.x),u=(swS(p)-uHush.x)/w;if(abs(u)>3.6)return vec2(0);
  float g=uHush.z*exp(-u*u),h=g*(1.-.35*u*u);return vec2(h,-u*g*(2.7-.70*u*u)/w);}
 `;
 SH.oceanV = ENV + OCS + `uniform mat4 uVP;uniform sampler2D uD0,uD1,uD2;uniform ivec2 uGrid;uniform vec2 uFan;centroid out vec3 vW;centroid out vec2 vP;centroid out float vH;
@@ -101,7 +106,16 @@ void main(){int nx=uGrid.x+1;float a=float(gl_VertexID%nx)/float(uGrid.x)*2.-1.,
  vec3 d1=textureLod(uD1,R1*p/uLen.y,max(log2(l*256./uLen.y),0.)).xyz*smoothstep(500.,80.,r),d2=textureLod(uD2,R2*p/uLen.z,max(log2(l*256./uLen.z),0.)).xyz*smoothstep(70.,12.,r);
  d.xz+=d1.xz*R1+d2.xz*R2;d.y+=d1.y+d2.y;d*=seaAt(p);d.y+=swell(p).x;float n=near(p);if(n>0.)d.y+=textureLod(uW,p/WL+.5,0.).x*n;
  vH=d.y;vW=vec3(p.x+d.x,d.y,p.y+d.z);gl_Position=uVP*vec4(vW,1.);}`;
-SH.oceanF = ENV + OCS + `centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];
+SH.oceanF = ENV + OCS + `centroid in vec3 vW;centroid in vec2 vP;centroid in float vH;out vec4 o;uniform sampler2D uS0,uS1,uS2,uRefl,uReflB,uPanoB,uN2,uG,uRD;uniform mat4 uRVP;uniform vec4 uLev,uFar[4];uniform vec3 uR,uU,uF;uniform vec2 uTan,uRes;uniform vec4 uGlwP[4],uGlwC[4];uniform sampler2D uGiant,uRing,uNeb;uniform float uDrmS;uniform vec4 uPlk;
+// What the sleeper dreams: the ringed giant hanging far below, seen through the water and not in it. q: planet radii, in the planet's own upright frame.
+// px: footprint in the same units. Premultiplied light and coverage.
+vec4 dreamt(vec2 q,float px){float so=max(-dot(uRingN,uPl),.05),r=length(vec2(q.x,q.y/so)),b=length(q);vec4 g=vec4(0),t=vec4(0);
+ if(b<1.+px*2.){vec2 u=q/max(b,1.)*min(b,.995);float z=sqrt(max(1.-dot(u,u),0.));vec3 c=textureLod(uGiant,u/2.04+.5,clamp(log2(px*565.)-.2,0.,6.)).rgb;
+  float li=.20+.80*smoothstep(-.75,.95,dot(vec3(u,z),vec3(-.35,-.45,.82)));   // lit from the eye above
+  c=c*li*(.35+.65*pow(z,.6))+vec3(.05,.22,.27)*pow(1.-z,2.6)*.8;g=vec4(c,1.)*smoothstep(1.+px*1.6,1.-px*1.6,b);}
+ if(r>1.2&&r<2.7){float w=px*mix(1.,1./so,abs(q.y)/so/r);t=textureLod(uRing,vec2((r-1.2)/1.5,.5),clamp(log2(max(w,1e-5)*1365.)+.2,0.,10.));
+  float sh=q.y>0.?smoothstep(.92,1.12,length(vec2(q.x+.25,q.y*.8))):1.;t=vec4(t.rgb*(.55+.45*sh)*.62,1.)*t.a*.92;t.rgb*=mix(1.,sh,.75);}
+ return q.y<0.?t+g*(1.-t.a):g+t*(1.-g.a);}
 // Sky seen in the water: azimuth, elevation, and how far wave slopes smear the elevation.
 vec3 skyR(vec2 az,float el,float sg){float u=atan(az.x,-az.y)/6.2831853+.5;el=abs(el);float t=log2(max(sg,.0001)/.022)/1.1375;
  float y=clamp(el/1.3,.004,.996)*.25;float b=clamp(t,0.,2.999),i=floor(b);
@@ -118,25 +132,28 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  float var=max(s0.z-dot(s0.xy,s0.xy),0.)+max(s1.z-dot(s1.xy,s1.xy),0.)*lull*lull+max(s2.z-dot(s2.xy,s2.xy),0.)*lull*lull*lull*lull*.81;var*=sea*sea;
  // Capillaries: a breath of wind on the skin of the near water, in drifting patches. A turned, tighter copy of the shortest waves; mipmaps hand whatever is too fine to the spread.
  float cq0=(1.-uEcl)*max(uNight,smoothstep(.16,.42,uSun.y))*smoothstep(44.,15.,dist);
- if(cq0>.002){float br=smoothstep(.40,.66,texture(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021)).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea);
+ if(cq0>.002){float br=smoothstep(.40,.66,texture(uN2,vP*.031+vec2(uTime*.0032,-uTime*.0021)).r*.7+ln*.3),ca=cq0*(1.-.2*uNight)*mix(.10,1.,br)*mix(.30,1.,sea)*(1.-.85*drmAt(vP));
   vec4 k1=texture(uS2,(R1*vP)*(2.3/uLen.z)+.37);ca*=.62;S+=(k1.xy*R1)*ca;var+=max(k1.z-dot(k1.xy,k1.xy),0.)*ca*ca;}
  vec4 rw=vec4(0);if(nr>0.){rw=bic(uW,vP/WL+.5,512.)*nr;float f=smoothstep(75.,25.,dist);S+=rw.yz*mix(.35,1.,f);var+=dot(rw.yz,rw.yz)*(1.-f)*.5;}
  vec2 fr=vec2(0);for(int i=0;i<4;i++){vec4 D=uFar[i];if(D.w<=0.)continue;vec2 e=vP-D.xy;float k=1.+length(D.xy)*.028,r=length(e)/k,x=r-D.z*.95;if(r>9.)continue;
   float en=exp(-min(x*x*2.2,40.))*exp(-D.z*.55)*smoothstep(0.,.9,D.z)*D.w;fr+=vec2(en*(.35+.65*smoothstep(-.2,.9,cos(x*5.5))),exp(-min(r*r*.35,40.))*smoothstep(0.,1.2,D.z)*exp(-D.z*.22)*D.w);S+=e/max(length(e),.1)*cos(x*5.5)*en*.03;}
  var=clamp(var,0.,.02)+.000012;float sg=sqrt(var);
+ float hu=uHush.y>0.?uHush.y*smoothstep(-.7,1.1,(uHush.x-swS(vP))/(60.+.12*abs(uHush.x))):0.;
+ // the hushed mirror still breathes: two long, very slow undulations, bent by noise so that no crest runs straight
+ if(hu>0.){float n1=texture(uN2,vP*.011+uTime*.0004).r*7.,p1=dot(vP,vec2(.13,.31))+n1-uTime*.42,p2=dot(vP,vec2(-.29,.20))+n1*1.3+uTime*.31;
+  S+=(vec2(.13,.31)*cos(p1)*.0085+vec2(-.29,.20)*cos(p2)*.0065)*hu*smoothstep(80.,14.,dist);}
  // Mean and spread of the slopes that actually face us (projected-area weighting): this is what stretches reflections toward the horizon.
  vec2 vd=V.xz/max(length(V.xz),1e-4);vec3 N=normalize(vec3(-S.x,1.,-S.y));float nv=dot(N,V),a=clamp(nv/sg,-3.,40.);
  float ph=.39894*exp(-.5*a*a),Ph=1./(1.+exp(clamp(-1.65*a,-30.,30.))),ar=max(a*Ph+ph,.02),mt=Ph/ar,vt=max((a*Ph+2.*ph)/ar-mt*mt,.08);
  float mu=max(sg*ar,.004);                       // average cosine toward the visible facets
  vec2 Sm=S-vd*mt*sg;vec3 Nm=normalize(vec3(-Sm.x,1.,-Sm.y)),R=reflect(-V,Nm);
- float hu=uHush.y>0.?uHush.y*smoothstep(-.6,.9,(uHush.x-dot(vP,SWD))/(46.+.12*abs(uHush.x))):0.;
  R.y*=1.+.075*hu;   // drawn up a little, so the lowest part of the mended circle stays inside a wide frame
  float sel=2.*sg*sqrt(vt),el=asin(clamp(R.y,-1.,1.));el=sqrt(el*el+.000009);
  float F=.055+.945*pow(clamp(1.-max(dot(Nm,V),0.),0.,1.),mix(2.9,3.6,clamp(uNight+uEcl,0.,1.)));
- F+=(1.-F)*.42*hu*uEcl;   // the hushed sea gives back more of the sky than water should
+ F+=(1.-F)*.64*hu*uEcl;   // the hushed sea gives back more of the sky than water should
  vec3 re=skyR(R.xz,el,sel);
  vec3 Rm=vec3(R.x,-abs(R.y),R.z),dm=normalize(mix(-V,Rm,clamp(1.-dist/600.,.12,1.)));vec4 cq=uRVP*vec4(uCam+dm*2000.,1.);vec2 q=cq.xy/max(cq.w,1.)*.5+.5;
- vec4 ob=objR(q,.007-.0045*hu+sel*clamp(1.-dist/600.,.12,1.));re=re*(1.-min(ob.a,1.))+ob.rgb;
+ vec4 ob=objR(q,.007-.0040*hu-.0024*hu*smoothstep(60.,260.,dist)+.0035*hu*smoothstep(40.,9.,dist)+sel*clamp(1.-dist/600.,.12,1.));re=re*(1.-min(ob.a,1.))+ob.rgb;
  float rx=max(re.r,max(re.g,re.b)),rs=(rx-min(re.r,min(re.g,re.b)))/max(rx,1e-4);re=mix(re,vec3(dot(re,vec3(.3,.5,.2))),smoothstep(.5,.95,rs)*.42*smoothstep(500.,40.,dist));   // the sea mutes the loudest colours
  // film of oil thinner than light
  float dream=uDream,film=texture(uN2,vP*.0043+S*.35+vec2(-uTime*.0006,uTime*.0004)).r+.35*texture(uN2,vP*.017+S*.9).g;
@@ -183,6 +200,12 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
   float v=exp(-pow((p0-.455+(fine-.5)*.022)/w,2.))+.8*exp(-pow((p0-.565+(fine-.5)*.026)/(w*.8),2.)),vg=exp(-pow((p1-.455)/.050,2.))+.8*exp(-pow((p1-.565)/.045,2.));
   float lift=.40+1.0*smoothstep(-.35,.45,vH)+min(dot(S,S)*160.,.5),on=smoothstep(.36,.60,brk)*(.55+.75*smoothstep(.35,.65,fine))*(.65+.7*A.g);
   em+=(mix(cA,cB,.25+.4*far)*v*on*.135+vec3(.02,.17,.20)*vg*(.35+.65*smoothstep(.34,.62,brk))*.13)*lift*nq*(.62+.3*dream+.3*uBass+.25*uPulse)*smoothstep(150.,30.,dist)/(1.+dot(re,vec3(.3,.5,.2))*F*9.);}
+ // The night's bloom: one long front of light comes across the water toward us, wakes the pattern as it passes, and leaves it glowing for a while behind.
+ // uPlk: where the front stands (metres), how much of it there is.
+ if(uPlk.y>0.){float rr=length(vP),aa=dot(vP,vec2(-.12,-.993))/max(rr,1.),lg=log(max(rr,1.)/uPlk.x)+(b1-.5)*2.1+(b2-.5)*1.0+S.y*2.;   // even steps in distance, as the eye measures it
+  float ld=exp(-pow(max(-lg,0.)/.16,2.))*exp(-max(lg,0.)*3.4),tl=smoothstep(-.12,.25,lg)*exp(-max(lg,0.)*.95),wk=smoothstep(.10,.80,aa)*uPlk.y;
+  if(wk>.002){float pt=texture(uN2,(vP+tr*1.6+wp*5.)*vec2(.045,.075)+uTime*.0012).r,th=smoothstep(.40,.66,pt)*(.55+.9*A.g),lf=.55+.75*smoothstep(-.35,.45,vH);
+   em+=(mix(vec3(.05,.55,.55),vec3(.16,.72,.58),smoothstep(.35,.65,tag))*(ld*(.03+.25*th)+tl*th*.10)+mix(vec3(.02,.17,.22),vec3(.10,.12,.30),smoothstep(.4,.65,b2))*(ld*.26+tl*.17))*lf*wk*(.22+1.05*smoothstep(.34,.62,b1*.55+pt*.25+b2*.2))*(1.+.3*uPulse);}}
  // touch: bright young rings, then a drifting afterglow that lights the pattern up
  vec3 g1=mix(vec3(.05,.72,.72),vec3(.32,.95,.74),smoothstep(.1,.9,gl.r));vec3 ir=iri(rw.x*2.2+gl.g*.5+.15);
  float amp=.010+.035*gl.r,cr=smoothstep(-.1,1.,rw.x/amp)*smoothstep(2.8,1.,rw.x/amp)*smoothstep(.3,2.6,length(rw.yz)/amp)*(1.-.92*clamp(gl.a,0.,1.));float pl=texture(uN2,vP*.16+wp).a;pl=smoothstep(.50,.72,pl);
@@ -192,10 +215,26 @@ void main(){vec3 V=uCam-vW;float dist=length(V);V/=dist;float nr=near(vP);
  float gq=nq;if(gq>.003){float D0=length(vP);for(int i=0;i<4;i++){vec4 M=uGlwP[i];if(uGlwC[i].w<=0.)continue;float md=length(M.xy);vec2 u=M.xy/max(md,1.);
    float al=dot(vP,u),la=dot(vP,vec2(-u.y,u.x)),wd=M.w*(.55+.45*clamp(al/md,0.,1.3))*max(al,0.)/md+3.+M.w*.05,r=(la+(b1-.5)*M.w*.16)/wd;
    float ax=smoothstep(-6.,md*.22,al)*smoothstep(md*2.2,md*.9,al);em+=uGlwC[i].rgb*uGlwC[i].w*exp(-min(r*r,40.))*ax*(.62+.55*up+.35*(b2-.5))*gq*(1.-smoothstep(.35,.95,F));}}
+ // Light in the depths: two sheets of slow, broad glow far below, sliding over each other, with a ghost of caustic threads where they cross. Only seen looking down into it.
+ if(nq>.003){float dn=smoothstep(.05,.42,V.y)*nq;if(dn>.002){vec2 d1=vP+tr*13.+S*10.,d2=vP+tr*26.+S*16.;
+  float g1=texture(uN2,d1*.0105+vec2(uTime*.0011,uTime*.0006),1.).r,g2=texture(uN2,d2.yx*.0071-vec2(uTime*.0008,-uTime*.0005),1.).g,cs=texture(uN2,d1*.031+(g2-.5)*.22+vec2(-uTime*.0012,uTime*.0009),1.2).b;
+  float a1=smoothstep(.44,.72,g1),a2=smoothstep(.42,.70,g2);em+=(vec3(.018,.110,.125)*a1+vec3(.050,.052,.120)*a2+vec3(.06,.26,.25)*smoothstep(.50,.90,cs)*a1*(.25+a2)*.55)*dn*(.22+.10*uBreath);}}
  // ---- something vast ----
  if(uLev.w>0.){vec2 c=vP+tr*5.5+S*4.-uLev.xy;float ch=cos(uLev.z),sh=sin(uLev.z);vec2 e=vec2(c.x*ch+c.y*sh,-c.x*sh+c.y*ch);float s=e.x/17.;
   e.y+=sin(e.x*.13-uTime*.22)*1.6*smoothstep(.4,-1.2,s);float wd=3.4*sqrt(max(1.-s*s,0.))*mix(.35,1.,smoothstep(-1.,.35,s))+.05;float r=abs(e.y)/wd;
   float bd=exp(-min(r*r*.9,40.))*smoothstep(1.,.45,abs(s)),sp=pow(.5+.5*cos(e.x*1.5-uTime*.12),6.)*exp(-min(pow(abs(r-.62)*5.,2.),40.))*smoothstep(1.,.75,abs(s));
   float halo=exp(-min((s*s*1.5+e.y*e.y*.018)*1.4,40.));em+=(vec3(.03,.25,.30)*bd*.095+vec3(.16,.62,.56)*sp*.085+vec3(.02,.12,.16)*halo*.14)*uLev.w*(.25+.75*dk);}
  em*=1.-.75*hu;vec3 c=mix(body+em,re,F)+spec+em*F*.35;
+ if(uDrm.w>0.){   // the mirror opens: no sky, no figure, only depth, and what hangs in it
+  vec3 e=normalize(-V+vec3(S.x,0.,S.y)*.34);float dep=asin(clamp(-e.y,0.,1.)),az=atan(e.x*-uDrm.y+e.z*uDrm.x,e.x*uDrm.x+e.z*uDrm.y);const float RD=.073;
+  vec2 k=vec2(az,dep-.121);float wv=texture(uN2,k*.55+vec2(uTime*.0013,-uTime*.0009)).r-.5,wn=texture(uN2,k.yx*.7+vec2(.4+uTime*.0007,uTime*.0011)).g-.5;
+  float win=smoothstep(1.,.38,length(vec2(k.x/.47,k.y/(k.y>0.?.36:.17)))+wv*.22)*smoothstep(.002,.030,dep)*min(uDrm.w*1.9,1.);
+  if(win>.001){vec2 p=k/RD+vec2(wv,wn)*.13;p.y+=.10*(uBreath-.5)-(1.-uDrm.w)*1.1;const float c0=.9553,s0=.2955;p=vec2(c0*p.x-s0*p.y,s0*p.x+c0*p.y);p.x+=uDrmS;   // it lies as in a mirror: below is above
+   vec4 g=dreamt(p,uPx/RD+.007);g*=smoothstep(.15,.95,uDrm.w);   // a little out of focus: there is a lot of water in between
+   float far2=length(k/RD);vec3 neb=textureLod(uNeb,vec2(.18+k.x*.35,.62+k.y*.5)+vec2(wv,wn)*.02,3.).rgb;
+   vec3 dw=vec3(.0045,.0190,.0290)*(1.2-.5*smoothstep(0.,.35,dep))+neb*vec3(.10,.20,.24)+vec3(.008,.040,.050)*exp(-far2*.55)*(.85+.3*uBreath)
+    +vec3(.050,.058,.052)*exp(-pow(az/(.030+.16*dep),2.))*smoothstep(.15,.02,dep)*(.8+.4*uBreath);   // a thread of light from the closed eye down to its dream
+   vec3 lt=mix(g.rgb,vec3(dot(g.rgb,vec3(.3,.5,.2)))*vec3(.62,1.02,1.08),.12)*vec3(.52,.51,.48)*mix(1.10,.36,smoothstep(.05,.21,dep))*(.86+.14*uBreath+.25*uPulse);
+   float veil=.07+.30*smoothstep(-.12,.24,wn+wv*.6);dw=mix(dw*(1.-g.a*.9)+lt,dw,veil);
+   dw*=1.+(wn+wv)*.35;c=mix(c,dw+re*.055+em*.25,win*.96);}}
  float fog=1.-exp(-pow(dist/1500.,1.25));c=mix(c,hazeAt(eye),fog);o=vec4(min(max(c,0.),vec3(40.)),1.);}`;

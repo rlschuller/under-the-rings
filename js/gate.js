@@ -32,7 +32,7 @@ const float GR=92.,SEG=24.,ST=6.2831853/SEG,BR=8.5*ST,RI=83.;
 vec3 gQ;float gI,gL,gE;// local coordinates, id and looseness of the nearest block
 // "The reflection remembers": gW goes 0..1 in the mirrored pass only, and closes the break: the three loose stones
 // glide home and their fractures close. Always 0 in the world above.
-uniform float uWhole;float gW=0.;
+uniform float uWhole;uniform vec4 uHush;float gW=0.;
 float loose(float A){return (1.-smoothstep(.14,.53,abs(A-BR)))*(1.-gW);}
 float vou(vec3 p,float id,out vec3 q,out float L,out float E){E=1.;float i=mod(id,SEG),h=h1(i),g=h1(i+40.),A=(id+.5)*ST;q=vec3(0);L=0.;
  // healing: the three loose stones go home one after another
@@ -186,7 +186,7 @@ void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos
  // the open middle and the sky outside: does the ray's path through the slab stay clear of the annulus the stone lives in?
  vec2 pa=p0.xy+r.xy*t0,pb=p0.xy+r.xy*e,ab=pb-pa;float far2=max(dot(pa,pa),dot(pb,pb)),h=clamp(-dot(pa,ab)/max(dot(ab,ab),1e-6),0.,1.);pa+=ab*h;
  float z=FARZ;o=vec4(0);
- if(far2>79.*79.&&dot(pa,pa)<109.*109.){int NS=lo?1:4;float sc=lo?2.:.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
+ if(far2>79.*79.&&dot(pa,pa)<109.*109.){int NS=lo?1:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
   for(int i=0;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);
    vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;float t;vec4 st=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e,sc,t);
    vec4 k=tm<t?mb+st*(1.-mb.a):st+mb*(1.-st.a);o+=k;ns+=1.;if(st.a>.01){zs+=t*st.a;w+=st.a;}
