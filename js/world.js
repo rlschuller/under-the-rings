@@ -60,8 +60,8 @@ class World {
       gl.deleteProgram(p.p); this.n3x = { tex: t };
     }
     gl.deleteFramebuffer(f3);
-    {   // The gas and dust of the whole sky, as fine as a screen shows it: a cube of 1536 texels a side, in 8-bit sRGB (75 MB with its smaller copies).
-      const n = Math.min(1536, gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE)), T = gl.TEXTURE_CUBE_MAP, t = gl.createTexture(), f = gl.createFramebuffer(), p = P("nebula", SH.full, SH.nebula);
+    {   // The gas and dust of the whole sky, as fine as a screen shows it: a cube of 1792 texels a side, in 8-bit sRGB (103 MB with its smaller copies).
+      const n = Math.min(1792, gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE)), T = gl.TEXTURE_CUBE_MAP, t = gl.createTexture(), f = gl.createFramebuffer(), p = P("nebula", SH.full, SH.nebula);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, t); gl.texStorage2D(T, Math.floor(Math.log2(n)) + 1, gl.SRGB8_ALPHA8, n, n);
       gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, n, n);

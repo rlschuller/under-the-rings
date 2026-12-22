@@ -235,34 +235,47 @@ class RingIce {
 
 // ---- Nebula, the whole sphere in the frame of the stars; alpha is star density ----
 const BAND = `const vec3 AX=vec3(.183,.824,.536);`;   // pole of the nebula band: it arches low behind the rings and through the far galaxy
-SH.nebula = BAND + `in vec2 vUv;out vec4 o;uniform sampler3D uN3,uN3x;uniform vec3 uX,uY,uZ; // one face of a cube at a time
+SH.nebula = HASH + BAND + `in vec2 vUv;out vec4 o;uniform sampler3D uN3,uN3x;uniform vec3 uX,uY,uZ; // one face of a cube at a time
 float N(vec3 p){return texture(uN3x,p).x;}vec3 G(vec3 p){return texture(uN3,p).yzw;}
 const mat3 R=mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64);                                               // each octave lies askew to the last, so that the grid of the noise never shows
 // Each look-up of the noise already holds three octaves, so three of them reach from half the sky down to a pixel. The fine ones (q) follow the large bends only half way, or they would be drawn out to threads.
-float fb(vec3 p,vec3 q){return N(R*p)+.40*N(R*(R*q)*3.7+.31)+.27*N(q*R*13.1+.73);}
-float puff(vec3 p,vec3 q){return .50-abs(N(p*R))*1.5-.42*abs(N(R*q*3.1+.57))-.34*abs(N(R*(R*q)*9.7+.19));}      // billows: round tops with dark seams between
+float fb(vec3 p,vec3 q){return N(R*p)+.42*N(R*(R*q)*3.7+.31)+.31*N(q*R*13.1+.73);}
+float puff(vec3 p,vec3 q){return .50-abs(N(p*R))*1.5-.44*abs(N(R*q*3.1+.57))-.38*abs(N(R*(R*q)*9.7+.19));}      // billows: round tops with dark seams between
 vec3 fold(vec3 d,float s,float a,float b){vec3 p=d+a*G(d*.09+s);p+=b*G(p*.33+s*1.7);return p+b*.13*G(p*2.3+s);}    // large slow bends, and small curls riding on them
 // Cold dust: shoals with frayed shores, and long lanes that branch out of them, gathered toward the middle of the band
-float dust(vec3 d,vec3 p){float x=dot(d,AX)+N(d*.33+5.2)*.40,m=N(d*.40+8.1);vec3 q=p*vec3(.50,.80,.50)*R,f=R*mix(d,p,.6);
- float fine=.34*N(f*2.9+.7)+.28*N(f*9.3+.2);float r=1.-min(abs(N(q+3.3)+fine*.30)*6.,1.),r2=1.-min(abs(N(q*2.3+1.7)+fine*.35)*4.6,1.),r3=1.-min(abs(N(f*5.1+4.2)+fine*.3)*3.6,1.);
- float shoal=smoothstep(.10,.62,N(p*.55+1.9)+fine+m*.75+.16*exp(-x*x*60.)),lane=smoothstep(.15,.95,r)*(.45+.55*shoal)+.62*r2*r2*smoothstep(-.12,.30,m+.2*r)+.30*r3*r3*shoal;
+float dust(vec3 d,vec3 p,float s){float x=dot(d,AX)+N(d*.33+5.2)*.40,m=N(d*.40+8.1+s);vec3 q=p*vec3(.50,.80,.50)*R+s,f=R*mix(d,p,.6)+s;
+ float fine=.34*N(f*2.9+.7)+.28*N(f*9.3+.2)+.13*N(f*R*23.+.6);float r=1.-min(abs(N(q+3.3)+fine*.30)*6.,1.),r2=1.-min(abs(N(q*2.3+1.7)+fine*.35)*4.6,1.),r3=1.-min(abs(N(f*5.1+4.2)+fine*.3)*3.6,1.);
+ float shoal=smoothstep(.10,.62,N(p*.55+1.9+s)+fine+m*.75+.16*exp(-x*x*60.)),lane=smoothstep(.15,.95,r)*(.45+.55*shoal)+.62*r2*r2*smoothstep(-.12,.30,m+.2*r)+.30*r3*r3*shoal;
  return clamp(.58*shoal+.66*lane,0.,1.)*exp(-x*x*2.6);}
+// Hearts: where young stars light the gas from within. xyz: where, w: how wide. They only tint and kindle the gas that is there, so they have its shape and no outline of their own.
+const int HN=11;const vec4 HP[HN]=vec4[](vec4(-.515,.640,-.570,.170),vec4(-.150,.720,-.678,.150),vec4(.420,.620,-.663,.185),vec4(-.690,.330,-.645,.120),vec4(.120,.830,-.540,.110),
+ vec4(-.930,.330,-.160,.150),vec4(-.800,.080,.590,.170),vec4(.840,.120,-.530,.160),vec4(.930,-.330,.170,.170),vec4(.300,-.560,.770,.180),vec4(-.330,-.330,.880,.150));
+const vec3 HC[HN]=vec3[](vec3(.030,.200,.270),vec3(.400,.125,.215),vec3(.390,.205,.140),vec3(.200,.115,.330),vec3(.030,.200,.270),vec3(.400,.125,.215),vec3(.030,.200,.270),vec3(.030,.200,.270),vec3(.390,.205,.140),vec3(.400,.125,.215),vec3(.030,.200,.270));
+// Stars too far and too many to tell apart: a fine powder, here and there a grain that just catches the eye.
+float powder(vec2 u,float n,int s){u=u*n;vec2 i=floor(u);vec3 h=h3(ivec3(ivec2(i),s));vec2 e=u-i-.32-.36*h.xy;return pow(h.z,7.)*exp(-dot(e,e)*11.);}
 void main(){vec2 q=vUv*2.-1.;vec3 d=normalize(uZ+uX*q.x+uY*q.y);
  float w0=N(d*.30),x=dot(d,AX)+w0*.50+.02;vec3 up=normalize(AX-d*dot(AX,d)),L=normalize(up*(-x/sqrt(x*x+.03))+cross(up,d)*.75);  // light comes slantwise from the heart of the band
- vec3 c=vec3(.0016,.0048,.0085),ind=vec3(.040,.060,.150),pet=vec3(.024,.112,.160),lav=vec3(.200,.150,.275),rose=vec3(.31,.170,.235);
+ vec3 c=vec3(.0014,.0042,.0076),ind=vec3(.034,.056,.150),pet=vec3(.020,.120,.165),lav=vec3(.185,.140,.310),rose=vec3(.32,.160,.260);
  float big=N(d*.34+2.6)+.35*N(d*.9+4.7),band=exp(-x*x*4.2)*(.16+.84*smoothstep(-.34,.24,big)),core=exp(-x*x*30.)*smoothstep(-.02,.34,big);
+ vec3 hc=vec3(0);float hs=0.;{vec3 b=d+.16*G(d*.33+2.2)+.05*G(d*1.1+.4);for(int i=0;i<HN;i++){vec3 e=b-HP[i].xyz;float r=dot(e,e)/(HP[i].w*HP[i].w),k=exp(-r*1.1)+.22*exp(-r*.28);hc+=HC[i]*k;hs+=k;}hc/=hs+1e-4;hs=min(hs,1.);}
+ float gas=0.;
  // From far to near: each sheet has its own folds, its own hue, and hides a part of what lies behind it.
- for(int i=0;i<4;i++){float k=float(i),near=k/3.;vec3 p=fold(d,k*2.37+.4,.17-.01*k,.036),q=mix(d,p,.5);
-  float f=.44+.17*k;vec3 A=vec3(f,f*1.35,f),P=p*A+k*2.63,Q=q*A+k*2.63;float n=fb(P,Q),n1=fb(P+L*.050*f,Q+L*.030*f),b=puff(P*1.6+k,Q*1.6+k),b1=puff((P+L*.020*f)*1.6+k,(Q+L*.013*f)*1.6+k);
-  float lo=.05+.04*k-.36*band,h=n+.46*b;                                                              // the band is thick with gas; away from it only shreds are left
-  float a=smoothstep(lo,lo+.44,h),edge=a*(1.-smoothstep(lo+.14,lo+.58,h)),lit=clamp(.38+(n-n1)*2.3+(b-b1)*2.3,0.,3.);lit=1.75*(1.-exp(-lit*.80));
+ for(int i=0;i<4;i++){float k=float(i),near=k/3.;
+  if(i==3){float t=dust(d,fold(d,4.6,.10,.030),.37);vec3 dl=normalize(d+L*.009);float t1=dust(dl,fold(dl,4.6,.10,.030),.37);                                             // a bank of cold dust hangs before the last sheet,
+   c*=exp(-t*vec3(2.62,2.65,2.68));c+=mix(mix(pet,mix(lav,rose,.4),smoothstep(.1,.7,band)),hc,hs*.8)*.46*clamp((t-t1)*2.6,0.,1.)*(.12+.88*band);gas*=1.-.7*t;}                      // and the light behind catches its shores
+  vec3 p=fold(d,k*2.37+.4,.17-.01*k,.036),q=mix(d,p,.5);
+  float f=.44+.17*k;vec3 A=vec3(f,f*1.35,f),P=p*A+k*2.63,Q=q*A+k*2.63;float n=fb(P,Q),n1=fb(P+L*.040*f,Q+L*.012*f),b=puff(P*1.6+k,Q*1.6+k),b1=puff((P+L*.018*f)*1.6+k,(Q+L*.007*f)*1.6+k);
+  float lo=.07+.04*k-.36*band-.09*hs,h=n+.46*b;                                              // the band is thick with gas; away from it only shreds are left
+  float a=smoothstep(lo-.06,lo+.54,h),edge=a*(1.-smoothstep(lo+.12,lo+.50,h)),lit=clamp(.42+((n-n1)+(b-b1))*(1.3+.7*near),0.,3.);lit=1.75*(1.-exp(-lit*.80));
   float warm=clamp(band*1.25-.30,0.,1.)*(.30+.60*lit)*(.40+.60*near);
   vec3 col=mix(mix(ind,pet,smoothstep(0.,.6,near)),mix(lav,rose,smoothstep(-.12,.22,N(d*.55+k+4.4))),min(warm,1.));
-  float g=.17+1.02*lit*lit+.66*edge*lit,env=.15+1.0*band;c*=1.-.45*a;c+=col*a*g*env*(.80-.10*k);}
- c+=vec3(.95,.60,.42)*pow(core,1.8)*.14;
- vec3 p=fold(d,9.1,.17,.042);float t=dust(d,p);vec3 d2=normalize(d+L*.020);float t2=dust(d2,fold(d2,9.1,.17,.042));
- c+=mix(lav,rose,.4)*clamp((t-t2)*1.8,0.,1.)*band*.26;                                                 // the lit shore of the dust
- o=vec4(max(c,0.)*1.13,t);o.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.0085*sqrt(o.rgb);}`;
+ float env=.12+1.04*band;col=mix(col*env,hc*(.55+.45*env),hs*(.42+.11*k));col=mix(col,mix(vec3(dot(col,vec3(.42)))*vec3(1.10,1.,1.08),col*1.25,.45),.38*hs*smoothstep(.75,1.35,lit));float g=.20+.98*lit*lit+.50*edge*lit;c*=1.-.50*a;c+=col*(1.+.30*hs)*a*g*(.80-.10*k);gas+=a*(.4+lit)*.4;
+  if(i==1||i==2){float w=N(q*(1.5+.5*k)+k*1.9)+.34*N(R*q*5.3+k)+.15*N(R*q*14.1),v=1.-min(abs(w)*(8.+2.*k),1.);                                                              // faint threads, where two folds of gas meet
+   c+=mix(vec3(.17,.25,.36),hc*1.5,hs*.8)*v*v*v*(.10+.90*band)*(.12+.88*smoothstep(-.10,.35,N(q*.9+6.1+k)))*.42;}}
+ c+=vec3(.95,.60,.42)*pow(core,1.8)*.08;
+ c+=mix(vec3(.95,.80,.74),vec3(.70,.86,1.),smoothstep(-.3,.3,w0))*(powder(vUv,512.,7+int(dot(uZ,vec3(1,2,3))*9.))+.55*powder(vUv+.37,331.,57+int(dot(uZ,vec3(1,2,3))*9.)))*band*band*min(gas,1.6)*.33;
+ vec3 p=fold(d,9.1,.17,.042);float t=dust(d,p,0.);
+ o=vec4(max(c,0.)*1.16,t);o.rgb+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)-.5)*.0085*sqrt(o.rgb);}`;
 
 // ---- Veil: aurora curtains and the dream mandala, in the same panorama mapping as uPano ----
 SH.veil = HASH + ENV + `in vec2 vUv;out vec4 o;uniform sampler2D uN2;
@@ -391,8 +404,10 @@ vec3 star(vec3 d,vec2 id,int f,int sd,float n,float dens,float pw,float jit,floa
  vec3 q=h3(ivec3(ivec2(id),sd+4001));vec2 g=(id+.5+(q.yz-.5)*jit)/n;if(max(abs(g.x),abs(g.y))>.996)return vec3(0);    // none across the seams of the cube
  vec3 e=d-normalize(f==0?vec3(sign(d.x),g):f==1?vec3(g.y,sign(d.y),g.x):vec3(g,sign(d.z)));float r2=dot(e,e)/(px*px);if(r2>40.)return vec3(0);
  // As in a real sky, each step fainter holds many more stars: most are fine points at the edge of sight, a few are bright, and only those glow.
- float m=min(pw/(1.-q.x*.985),9.),big=smoothstep(1.2,5.,m),tw=1.+(.05+.13*big)*sin(uTime*(.32+.38*h.z)+h.y*90.); // each bright one breathes in its own time, 9 to 20 seconds
- return mix(vec3(1.,.80,.66),vec3(.76,.87,1.),smoothstep(.15,.8,h.z))*(m*tw*smoothstep(0.,.3,1.-h.x/dens)*(1.75*exp(-r2*1.55)+0.07*big*exp(-sqrt(r2)*1.05)*smoothstep(40.,16.,r2)));} // fades in and out as the density around it drifts, never pops
+ float m=min(pw/(1.-q.x*.985),9.),big=smoothstep(1.2,5.,m),r1=sqrt(r2),tw=1.+(.05+.13*big)*sin(uTime*(.32+.38*h.z)+h.y*90.); // each bright one breathes in its own time, 9 to 20 seconds
+ vec3 tint=mix(vec3(1.,.80,.66),vec3(.76,.87,1.),smoothstep(.15,.8,h.z));tint=mix(tint,h.z<.30?vec3(1.,.66,.46):h.z<.48?vec3(1.,.62,.72):h.z<.70?vec3(.52,.90,.96):vec3(.60,.74,1.),big*.75);    // the bright ones show their own colour: gold, rose, teal or blue
+ // Their light is spread, not piled up: the core stops growing, and the rest of it goes into the glow round it.
+ return (mix(tint,vec3(1),.15*big)*min(m,1.6+.16*m)*1.75*exp(-r2*mix(1.55,1.75,big))+tint*m*big*(.075*exp(-r1*.90)+.020*exp(-r1*.42))*smoothstep(40.,8.,r2))*(tw*smoothstep(0.,.3,1.-h.x/dens));} // fades in and out as the density around it drifts, never pops
 // wide: a star may lie anywhere in its cell, so that crowded ones show no rows or columns; hence the look into the three nearest neighbours.
 vec3 stars(vec3 d,float n,float dens,float k,float pw,bool wide){vec3 a=abs(d);int f=a.x>a.y&&a.x>a.z?0:a.y>a.z?1:2;vec2 p=(f==0?d.yz/a.x:f==1?d.zx/a.y:d.xy/a.z)*n,ip=floor(p),c=p-ip,o=vec2(c.x<.5?-1.:1.,c.y<.5?-1.:1.);
  int sd=int(n)*8+f*2+(d[f]>0.?1:0);float px=max(uPx,.0006);if(!wide){c=min(c,1.-c);return star(d,ip,f,sd,n,dens,pw,.70,px)*k*smoothstep(0.,.35*px*n,min(c.x,c.y));}
@@ -524,13 +539,13 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
   // Glowing gas, and in front of it cold dust on its own slower course: the two slide over each other for minutes on end
   vec3 g=s+texture(uN3,s*.07+vec3(0.,fract(uTime*.0011),.2)).yzw*.085,g2=s+texture(uN3,s*.09+vec3(.4,.1,fract(-uTime*.0017))).yzw*.075;
-  float nl=max(log2(uPx*float(textureSize(uNeb,0).x)*.5)-.25,0.);
+  float nl=max(log2(uPx*float(textureSize(uNeb,0).x)*.5)+.05,0.);
   #define NEB(v) textureLod(uNeb,v,nl)
-  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0016))).x;vec3 hide=exp(-du*vec3(2.55,2.6,2.65));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
+  float du=NEB(g2).a,sw=texture(uN3,g*.8+vec3(.3,0.,fract(uTime*.0016))).x;vec3 hide=exp(-du*vec3(2.08,2.12,2.14));far=NEB(g).rgb*(.62+.75*smoothstep(-.3,.45,sw))*hide*.70*smoothstep(.10,.40,d.y)*mix(vec3(1.),vec3(.45,.62,.95),uNt.x)*mix(vec3(1.),vec3(1.10,1.02,.88),uNt.y);
   far*=(1.-.38*uMoment)*mix(.52,1.,smoothstep(.02,.52,acos(clamp(dot(d,uPl),-1.,1.))-PA));   // it makes room for the great curtain, and keeps a quiet dark around the planet and its rings
-  if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.)*hide.r*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
+  if(detail>.5){float x=dot(s,AX)+texture(uN3,s*.45).x*.35+.02,k=exp(-x*x*15.-du*2.55)*smoothstep(.06,.34,d.y)*min(1.,.0011/uPx),cl=smoothstep(.02,.30,texture(uN3,s*1.15+.4).x);k*=.45+.9*cl; // stars gather into loose clusters along the band
    st=(stars(turn(s,uStP,uStA.xy),20.,.05+.07*k,.62,0.6,false)+stars(turn(s,uStP,uStA.zw),57.,.014+.12*k,.62,0.04,false)+stars(turn(s,uStP,uStB),141.,0.85*k*k,.62,0.012,true))*dark*dark*ext*(1.-.55*uNt.x)*(1.-.30*uNt.y);}
-  far+=galaxy(s,vec3(.4422,.4176,-.7938),.074,.36,.95,.13,detail)*.52*mix(vec3(1),hide,.30)+galaxy(s,vec3(.5723,.5312,.6248),.034,.24,2.1,.57,detail)*.22;far*=dark*dark*ext;}
+  far+=galaxy(s,vec3(.4422,.4176,-.7938),.074,.36,.95,.13,detail)*.52*mix(vec3(1),hide,.55)+galaxy(s,vec3(.5723,.5312,.6248),.034,.24,2.1,.57,detail)*.22;far*=dark*dark*ext;}
  float off=acos(clamp(dot(d,uPl),-1.,1.))-PA;vec3 X=normalize(cross(vec3(0,1,0),uPl)),Y=cross(uPl,X);
  float open=uSunVis,ec=uEcl;
  if(ec>.002&&off>-.02){ // corona: long pearly streamers, combed by slow noise
