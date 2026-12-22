@@ -14,12 +14,12 @@ float beat(float ph){float f=fract(ph),x=clamp((f-.32)/.68,0.,1.),o=sin(3.14159*
 vec3 lean(vec3 p,float s){vec2 T=uTilt.xy*(1.-.6*s)-uTilt.zw*s;float c=inversesqrt(1.+dot(T,T));vec3 k=vec3(T.y,0.,-T.x)*c;return p*c+cross(k,p)+k*dot(k,p)/(1.+c);}
 // A round dome that turns under at the margin, where a ring of lappets curls in and out by turns.
 vec3 bell(float u,float v,float ph,float inner){
- float c=beat(ph-u*.09),k=c-beat(ph-.10-u*.13),sd=uMedB.y*40.,th=u*sel(1.90,1.86,1.66),sn=max(sin(th),1e-4);
- float rim=smoothstep(.62,1.,u),r=sel(1.,.70,1.18)*pow(sn,sel(.94,.80,1.)),y=cos(th)*sel(.80,1.16,.30)+sel(.08,.06,.05)*exp(-u*u*9.);
- r*=1.-sel(.20,.24,.06)*c*u*u-rim*(sel(.02,.02,.01)+sel(.18,.16,.05)*k);y*=1.+sel(.30,.13,.30)*c;
- float n=sel(16.,12.,16.),lap=mix(pow(.501+.499*cos(v*n),.65),.5+.5*cos(v*n),uSp.x),cu=sin(v*n*.5+sd)*(.65+.35*sin(v*3.+uLT*.10+sd));
- y-=rim*rim*sel(.12,.10,.035)*lap;r*=1.+rim*rim*(sel(.050,.07,.03)*cu-sel(.05,.05,.02)*(1.-lap));y+=rim*rim*sel(.04,.03,.015)*cu*cu;
- r*=1.+sel(.020,.022,.010)*u*u*cos(v*n);
+ float c=beat(ph-u*.09),k=c-beat(ph-.10-u*.13),sd=uMedB.y*40.,th=u*sel(1.74,1.86,1.66),sn=max(sin(th),1e-4);
+ float rim=smoothstep(.62,1.,u),r=sel(1.,.70,1.18)*pow(sn,sel(1.06,.80,1.)),y=cos(th)*sel(.90,1.16,.30)+sel(.08,.06,.05)*exp(-u*u*9.);
+ r*=1.-sel(.19,.24,.06)*c*mix(u*u,u*(1.25-.25*u),uSp.x)-rim*(sel(.05,.02,.01)+sel(.13,.16,.05)*k);y*=1.+sel(.30,.13,.30)*c;
+ float n=sel(16.,12.,16.),un=mix(1.,.62+.38*sin(v*3.+sd*1.7),uSp.x),lap=mix(pow(.501+.499*cos(v*n),.65),.5+.5*cos(v*n),uSp.x),cu=sin(v*n*.5+sd)*(.65+.35*sin(v*3.+uLT*.10+sd));
+ y-=rim*rim*sel(.080,.10,.035)*lap*un;r*=1.+rim*rim*(sel(.004,.07,.03)*cu-sel(.018,.05,.02)*(1.-lap)*un);y+=rim*rim*sel(.0,.03,.015)*cu*cu;
+ r*=1.+sel(.009,.022,.010)*u*u*cos(v*n);
  y+=u*u*(sel(.06,.02,.075)*sin(v*2.+sd-ph*6.2831853)+sel(.045,.015,.04)*sin(v*3.-sd+uLT*.10));r*=1.+.035*u*sin(v*3.+sd*2.+uLT*.06);
  float j=mix(inner,1.,u*u*u);r*=j;y*=mix(inner*.72,1.,u*u*u);return vec3(cos(v)*r,y,sin(v)*r);}
 vec4 place(vec3 W){return uVP*vec4(W.x,W.y*uFlip,W.z,1.);}
@@ -28,7 +28,7 @@ vec4 place(vec3 W){return uVP*vec4(W.x,W.y*uFlip,W.z,1.);}
 const MEDF = `uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,uPxR,uDusk;uniform sampler2D uN2; // uDusk: 1 while the great medusa hangs before the sunset cloud
 // How much they shine by themselves: rises while the sun is still sinking, so no body dims through sunset.
 float SETG(){return exp(-uSun.y*uSun.y*40.)*(1.-uEcl);} // sunset: the inner lamp is already lit
-float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75,0.,1.);}
+float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75+uNoon*.38,0.,1.);} // by day the lamp burns low, but it burns
 // Pastel limit: pull saturation softly under a ceiling, and hold brightness below the giant and the sun.
 vec3 tame(vec3 c,float k){float m=max(max(c.r,c.g),max(c.b,1e-5)),n=min(c.r,min(c.g,c.b)),s=(m-n)/m,t=s/pow(1.+pow(s/k,4.),.25);return (m-(m-c)*(t/max(s,1e-4)))/pow(1.+pow(m/.80,3.),.3333);}
 float satK(){return dot(uSp,vec3(.72,.80,.77));}
@@ -46,13 +46,13 @@ vec3 lightIn(vec3 d,vec3 N){float s=max(dot(d,uSun),0.),g=max(dot(d,uPl),0.);
 float waveAt(float q){float x=q-uMedB.z;return exp(-x*x*(x>0.?7.:2.2));}
 // The answer to a touch: the lamp swells, then a wide soft light sinks through the bell and down the arms.
 float ansAt(float q){float x=q-uAns.x;return uAns.y*exp(-x*x*(x>0.?3.2:1.3));}
-float hazeT(float dist){return 1./(1.+pow(dist/1100.,1.8));}
+float hazeT(float dist){return 1./(1.+pow(dist*(1.-.45*uNoon)/1100.,1.8));}
 // Inner light: the stomach is a real lamp. What it reaches falls off with distance; what lies deeper in the body is darker.
 vec3 coreP(){return uMed.xyz+vec3(0.,uMed.w*dot(uSp,vec3(.12,.42,.03)),0.);}
 float lamp(vec3 W){vec3 q=(W-coreP())/uMed.w;return 1./(1.+7.*dot(q,q));}
 float near(vec3 W,vec3 d){return mix(1.18,.40,smoothstep(-.65,.60,dot(W-uMed.xyz,d)/uMed.w));}
 // Aerial perspective: light is replaced by the sky's own colour, while the body still hides what is behind it.
-vec4 air(vec3 c,float a,vec3 d,float dist,float k){float T=hazeT(dist);a=clamp(a,0.,.98);c=clamp(c,0.,2.);float oa=1.-pow(1.-a,1.2+k*DK());oa*=mix(.80,1.,T);
+vec4 air(vec3 c,float a,vec3 d,float dist,float k){float T=hazeT(dist);a=clamp(a,0.,.98);c=clamp(c,0.,2.);float oa=1.-pow(1.-a,1.2+k*DK()+.55*uNoon);oa*=mix(.80,1.,T);
  return vec4(c*mix(T,1.,.12)+pano(normalize(vec3(d.x,max(d.y*.6,.012),d.z)),5.)*oa*(1.-T),oa)*uVis;}
 `;
 SH.bellV = ENV + MED + `uniform float uPart;centroid out vec3 vN;out vec3 vW;out vec2 vQ;
@@ -101,9 +101,9 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
 // Oral arms and veils: ruffled sheets, far richer along their free edges than at the root.
 SH.armV = ENV + MED + `uniform float uCnt;centroid out vec3 vN;out vec3 vW;centroid out vec3 vQ;
 vec3 arm(float w,float s,float n){float fine=1.-.75*smoothstep(.009,.022,distance(uMed.xyz,uCam)*uPxR/uMed.w),v=(n+.5)/uCnt*6.2831853+uMedB.y*7.,h=h1(n+uMedB.y*31.),ph=uMedB.x,aw=abs(w);float L=sel(3.0,4.3,1.35)*(.72+.45*h);
- float bt=beat(ph-.16-s*.55),rr=sel(.26,.10,.09)+sel(.62,.22,.10)*s*(1.-s*.55)-.07*bt*(1.-s);
+ float bt=beat(ph-.16-s*.55),rr=sel(.24,.10,.09)+sel(.44,.22,.10)*s*(1.-s*.55)-.07*bt*(1.-s);
  vec3 p=vec3(cos(v)*rr,sel(.10,.42,.0)-s*L+.13*bt*s,sin(v)*rr);
- float am=s*(.10+.42*s)*sel(1.,1.15,.6);p.x+=am*sin(s*3.8-uLT*.23+v*.35+uMedB.y*9.)+.3*s*s*sin(uLT*.085+uMedB.y*20.);p.z+=am*cos(s*3.3-uLT*.195+h*2.5);
+ float am=s*(.10+.42*s)*sel(1.,1.15,.6);float ak=uSp.x;am*=1.+.55*ak;p.x+=am*sin(s*(3.8+ak*(.9+1.6*h))-uLT*.23+v*mix(.35,.8,ak)+uMedB.y*9.)+.3*s*s*sin(uLT*.085+uMedB.y*20.);p.z+=am*cos(s*(3.3+ak*(1.2-.8*h))-uLT*.195+h*2.5);{float ct=s*(7.+3.*h)+h*6.-uLT*.13;p.xz+=ak*.22*s*s*s*vec2(cos(ct),sin(ct));p.y+=ak*.30*s*s*s;p.xz*=inversesqrt(1.+ak*.55*dot(p.xz,p.xz));}
  float W=sel(.40,.25,.14)*smoothstep(-.06,.20,s)*pow(max(1.-s*.97,0.),.75)*(.75+.35*sin(s*7.+n*2.1));
  float g=v+1.2+s*sel(1.6,3.2,2.)+.7*sin(s*2.6-uLT*.11+n*1.7);vec3 A=vec3(cos(g),0.,sin(g)),B=vec3(-A.z,0.,A.x);
  float k=sel(15.,38.,20.),q=s*k+2.2*sin(s*5.+n*1.9)+n*2.4-uLT*.30,rf=fine*pow(aw+1e-5,1.4)*W*sel(.55,.62,.6)*(.55+.45*sin(s*9.+n*2.7+w*1.5-uLT*.09)),sg=w<0.?1.9:0.;
@@ -135,14 +135,14 @@ void main(){float k=float(gl_InstanceID)+uFirst,s=float(gl_VertexID/2)/uSeg,sd=f
  // No two alike: many short, a few very long. Each meanders, then coils toward its tip, all in one slow current.
  float L=sel(3.5,3.5,1.7)*(.22+.95*h*h*h+.30*h2),coil=sel(.45,.35,.35)+sel(.75,.65,.65)*h3*h3,S=s*s*(3.-2.*s);vec3 p=rt;
  p.y-=L*(s-.22*h3*s*s*s)-.16*beat(ph-.2-s*.7)*s;p.xz*=mix(1.,sel(.62,.60,.88),S)+.16*sin(s*3.1416)*h2+.10*beat(ph-.14-s*.8)*s;
- float a1=s*(2.2+2.6*h2)*L*.55-uLT*(h>.5?.20:.165)+h*6.2831853,a2=s*(1.8+2.2*h3)*L*.55-uLT*(h2>.5?.175:.215)+h3*6.2831853,me=s*(sel(.20,.16,.16)+sel(.36,.30,.30)*s);
+ float cm=uSp.x,a1=s*mix(2.2+2.6*h2,3.0+.7*h2,cm)*L*.55-uLT*mix(h>.5?.20:.165,.20,cm)+mix(h*6.2831853,1.5*sin(v+uMedB.y*9.)+h*1.3,cm),a2=s*mix(1.8+2.2*h3,2.5+.6*h3,cm)*L*.55-uLT*mix(h2>.5?.175:.215,.175,cm)+mix(h3*6.2831853,1.5*cos(v+uMedB.y*5.)+h3*1.3,cm),me=s*(sel(.20,.16,.16)+sel(.40,.30,.30)*s)*mix(1.,min(L*.55,1.),cm);
  p.xz+=me*vec2(sin(a1)+.35*sin(a1*1.9+2.),cos(a2)+.35*sin(a2*1.7+4.));
  float cr=sel(.016,.012,.012)+sel(.165,.115,.115)*coil*s*s,ca=(4.+8.5*s)*s*L*(h>.3?1.:-1.)+h2*6.2831853-uLT*.31;p.xz+=cr*s*vec2(cos(ca),sin(ca));p.y+=cr*s*.8*sin(ca*.5+h3*6.);
- p.x+=.36*s*s*sin(uLT*.085+uMedB.y*20.)+.22*s*s;p.z+=.20*s*s*cos(uLT*.065+uMedB.y*11.);
+ p.x+=.36*s*s*sin(uLT*.085+uMedB.y*20.)+sel(.02,.22,.22)*s*s;p.z+=.20*s*s*cos(uLT*.065+uMedB.y*11.);
  vec3 W=lean(p,s)*uMed.w+uMed.xyz,c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),view=W-c0;float dist=length(view);view/=dist;
  // The ribbon turns slowly about its own axis, so its width breathes along the length.
  vec3 side=normalize(cross(view,vec3(.05,1.,.02)));
- float wd=sel(.0125,.012,.008)*(1.-s*.80)*(sel(.50,.55,.55)+sel(.8,.9,.9)*h2+1.9*uSp.x*smoothstep(.80,.95,h))*(.72+.28*sin(s*(9.+6.*h)+h*20.-uLT*.12))*uMed.w,mn=dist*uPx*1.25,ww=max(wd,mn);vA=wd/ww;vA*=smoothstep(.12,.42,vA);W+=side*sd*ww;vQ=vec2(s,sd);vD=dist;vL=smoothstep(-.8,.8,dot(W-uMed.xyz,view)/uMed.w);vA*=mix(1.+.15*uSp.x,sel(.34,.42,.42),vL)*(1.-.35*uSp.x*smoothstep(.80,.95,h));gl_Position=place(W);}`;
+ float wd=sel(.0125,.012,.008)*(1.-s*sel(.94,.80,.80))*(sel(.50,.55,.55)+sel(.8,.9,.9)*h2+1.9*uSp.x*smoothstep(.80,.95,h))*(.72+.28*sin(s*(9.+6.*h)+h*20.-uLT*.12))*uMed.w,mn=dist*uPx*1.25,ww=max(wd,mn);vA=wd/ww;vA*=smoothstep(.12,.42,vA);W+=side*sd*ww;vQ=vec2(s,sd);vD=dist;vL=smoothstep(-.8,.8,dot(W-uMed.xyz,view)/uMed.w);vA*=mix(1.+.15*uSp.x,sel(.34,.42,.42),vL)*(1.-.35*uSp.x*smoothstep(.80,.95,h));gl_Position=place(W);}`;
 SH.tentF = ENV + MEDF + `in vec2 vQ;in float vA,vD,vL;out vec4 o;
 // Multisampled edges of a thin ribbon can extrapolate far outside it: clamp, or single pixels flash.
 void main(){float s=clamp(vQ.x,0.,1.),e=max(1.-vQ.y*vQ.y,0.),dk=DK();vec3 G=glowC(),W=warmC();float f=(1.-s)*(1.-.4*s)*smoothstep(0.,.03,s);
@@ -160,9 +160,9 @@ SH.haloF = ENV + MEDF + `in vec3 vP;in vec2 vQ;out vec4 o;void main(){vec2 b=vQ-
 
 // ---- The leviathan: something enormous, mostly haze ----
 // uLvA: centre, length. uLvB: heading, strength, roll.
-SH.levV = ENV + `uniform mat4 uVP;uniform float uFlip,uLT;uniform vec4 uLvA;uniform vec3 uLvB;uniform vec2 uGridN;out vec3 vN,vW;out vec3 vI;
+SH.levV = ENV + `uniform mat4 uVP;uniform float uFlip,uLT;uniform vec4 uLvA;uniform vec3 uLvB;uniform float uLvP;uniform vec2 uGridN;centroid out vec3 vN,vW;centroid out vec3 vI;
 // A whale: a full round head and deep throat, a long low back with only a trace of a fin, slender flippers, a narrow tail stock and broad level flukes.
-vec3 f(float l,float a){float c=cos(a),s=sin(a),ac=abs(c),L=clamp(l,0.,1.),q=1.-L,t=uLT*.20;
+vec3 f(float l,float a){float c=cos(a),s=sin(a),ac=abs(c),L=clamp(l,0.,1.),q=1.-L,t=uLT*.28;
  float h0=1.-min(L/.34,1.),h1=1.-min(L/.30,1.),ru=pow(max(1.-h0*h0,1e-5),.72),rl=pow(max(1.-h1*h1,1e-5),.62),
   w=.082*rl*(1.-.93*smoothstep(.32,.93,L)),
   hu=.058*ru*(1.-.80*smoothstep(.36,.95,L))+.0045*exp(-pow(abs(L-.70)/.035,2.))*s*s*s*s,
@@ -173,14 +173,14 @@ vec3 f(float l,float a){float c=cos(a),s=sin(a),ac=abs(c),L=clamp(l,0.,1.),q=1.-
  float z=c*w+sign(c)*e*sp,y=(s>0.?hu:hl)*s*(1.-.75*e*max(fp,fl)),x=.42-L;
  // Flippers narrow to a point, trail back along the flank and row in slow time; flukes taper to swept tips round a notch.
  x+=fp*e*(L-.29)*.72+fl*e*(L-.945)*.62;
- y-=fp*e*(.030+.040*e+.030*sin(t*1.5+e*1.4));x-=fp*e*(.085+.225*e)+fl*(.070*e*e-.016*(1.-e));
+ y-=fp*e*(.030+.040*e+.060*sin(t*1.5+e*1.4));x-=fp*e*(.085+.225*e)+fl*(.070*e*e-.016*(1.-e));
  // One slow wave runs through the whole body and grows toward the tail.
- float am=.10+.90*L*L;y+=.052*am*sin(L*3.4-t*1.5)-.13*(L-.36)*(L-.36)+fl*e*(.022*sin(t*1.5-2.4)+.018*e);z+=.028*L*L*sin(L*2.4-t*.7);
+ float am=.10+.90*L*L;y+=.080*am*sin(L*3.8-t*1.5)-.10*(L-.36)*(L-.36)+fl*e*(.040*sin(t*1.5-2.4)+.018*e);z+=.028*L*L*sin(L*2.4-t*.7);
  return vec3(x,y,z);}
 void main(){int nx=int(uGridN.x)+1;float l=float(gl_VertexID%nx)/uGridN.x,a=float(gl_VertexID/nx)/uGridN.y*6.2831853;l=clamp(l,0.,1.);l=l<.12?l*l/.24+.0*l:(l-.06)/.94;
  vec3 p=f(l,a),x=f(l+.004,a)-f(l-.004,a),y=f(l,a+.03)-f(l,a-.03),n=normalize(cross(y,x)+vec3(0.,1e-8,0.));float c=cos(uLvB.x),s=sin(uLvB.x);mat3 M=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
- float r=uLvB.z*(1.-.45*smoothstep(.55,.92,l));mat3 K=mat3(1.,0.,0.,0.,cos(r),sin(r),0.,-sin(r),cos(r));vW=M*(K*p)*uLvA.w+uLvA.xyz;vN=M*(K*n);vI=vec3(l,a,0.);gl_Position=uVP*vec4(vW.x,vW.y*uFlip,vW.z,1.);}`;
-SH.levF = ENV + `uniform sampler2D uN2;in vec3 vN,vW,vI;out vec4 o;
+ float r=uLvB.z*(1.-.45*smoothstep(.55,.92,l));float cp=cos(uLvP),sp=sin(uLvP);mat3 K=mat3(cp,sp,0.,-sp,cp,0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cos(r),sin(r),0.,-sin(r),cos(r));vW=M*(K*p)*uLvA.w+uLvA.xyz;vN=M*(K*n);vI=vec3(l,a,0.);gl_Position=uVP*vec4(vW.x,vW.y*uFlip,vW.z,1.);}`;
+SH.levF = ENV + `uniform sampler2D uN2;centroid in vec3 vN,vW,vI;out vec4 o;
 float hh(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.5453);}
 // Freckles of cold light, no two alike, strung loosely along the flank like a constellation.
 float freck(vec2 p){vec2 i=floor(p),f=fract(p);float v=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),k=i+g;float h=hh(k),R=.10+.24*h*h;vec2 c=g+.5+.38*vec2(sin(h*40.),cos(h*71.))-f;v+=step(.42,hh(k+9.7))*(.35+.65*hh(k+3.1))*exp(-dot(c,c)/(R*R));}return v;}
@@ -205,12 +205,13 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
  float wp=texture(uN2,vec2(l*1.3-uLT*.0015915494,s*.22+.3)).r,q1=sin(l*12.5+s*.6+wp*4.-uLT*.18),q2=sin(l*1.5+s*6.2+wp*3.+uLT*.13),rip=pow(max(1.-abs(q1+q2)*.5,0.),3.)*smoothstep(.06,.24,l)*(1.-tail)*(1.-fd*.6);
  float ms=-.10-1.5*l+5.*max(l-.13,0.)*max(l-.13,0.),mouth=exp(-pow(abs(s-ms)/.075,2.))*smoothstep(.0,.03,l)*smoothstep(.215,.15,l),eye=exp(-(pow(abs(l-.198)/.0065,2.)+pow(abs(s+.40)/.060,2.)));
  float wm=smoothstep(.80,1.12,mist.r/max(mist.b,1e-3));vec3 sc=uSunCol/max(max(uSunCol.r,uSunCol.g),max(uSunCol.b,1e-3));
- vec3 day=mist*mix(mix(vec3(.42,.65,.72),vec3(.60,.62,.73),wm),vec3(1.02,1.04,1.03)*mix(vec3(1.),sc,.35),lit);day=mix(day,mist*mix(vec3(.33,.58,.67),vec3(.52,.54,.68),wm),deep*.50*(1.-.35*pleat)*(1.-tail));
+ vec3 day=mist*mix(mix(vec3(.30,.50,.62),vec3(.42,.46,.60),wm),vec3(.86,.94,.98)*mix(vec3(1.),sc,.35),lit*lit);day=mix(day,mist*mix(vec3(.33,.58,.67),vec3(.52,.54,.68),wm),deep*.50*(1.-.35*pleat)*(1.-tail));
  day*=1.+(.92*skn-.44)*.16-.16*mouth-.30*eye-.10*pleat*deep;day+=mist*vec3(1.,1.05,.98)*rip*(.06+.13*lit*(1.-lit)*4.);day=mix(day,day*(.80+.45*iri(l*.7+nv*.5)),.10);
- day=mix(day,mist*1.02,clamp(.05+.24*smoothstep(-.45,-1.,ny)*(1.-fd)*(1.-.8*smoothstep(.19,.25,l)*smoothstep(.42,.34,l))+.22*tail*(1.-.8*fk)+.18*fd,0.,.85));day=mix(day,mist*1.01,hz*.93);
+ day=mix(day,mist*1.02+.05*sc,clamp(.02+.42*smoothstep(-.25,-.95,ny)*(1.-fd)*(1.-.8*smoothstep(.19,.25,l)*smoothstep(.42,.34,l))+.22*tail*(1.-.8*fk)+.18*fd,0.,.85));day=mix(day,mist*1.01,hz*.93);
  float body=smoothstep(0.,mix(.14,.30,smoothstep(.08,.36,l))*(1.-.8*smoothstep(.19,.25,l)*smoothstep(.42,.34,l)*smoothstep(.15,-.35,ny)),nv),core=mix(body,smoothstep(-.10,.12,nv)*(1.-.62*smoothstep(.90,1.,ac)*fd),max(fd,smoothstep(.88,.93,l)))*mix(.74,1.,max(smoothstep(-1.,-.35,ny),max(fd,smoothstep(.19,.25,l)*smoothstep(.42,.34,l))))*(1.-.14*tail*(1.-fk));
- day=mix(day,mist*mix(vec3(.62,.86,.92),vec3(.80,.80,.88),wm),.55*fk*(1.-hz));
- float ad=uLvB.y*core;ad=1.-pow(1.-min(ad,.96),1.+2.2*core); // hides most of the rings; only the edges let them through
+ day=mix(day,mist*mix(vec3(.46,.68,.78),vec3(.58,.62,.74),wm),.80*fk*(1.-hz));
+ day+=(sc*.75+.25)*uSunVis*(.10+.36*pow(1.-nv,2.))*smoothstep(.15,.95,normalize(vN+vec3(0.,1e-5,0.)).y)*smoothstep(.02,.20,nv)*(.6+.8*skn)*(1.-.5*hz)*(1.-.75*fk);
+ float ad=uLvB.y*core*mix(1.,smoothstep(0.,.26,nv),fk);ad=1.-pow(1.-min(ad,.96),1.+2.2*core); // hides most of the rings; only the edges let them through
  c=mix(c,mist*vec3(.26,.36,.40)+vec3(.002,.012,.016),melt);c=mix(c,mist*1.06+vec3(.004,.010,.011),hz*.93);c+=cold*(1.-.85*hz);
  float a=min(uLvB.y*smoothstep(0.,mix(.30,.05,fm),nv)*1.10*(1.-.30*smoothstep(.70,1.,l)),.96);c=mix(day,c,nt);a=mix(ad,a,nt);o=vec4(c*a,a);}`;
 
@@ -221,7 +222,7 @@ void main(){vec3 d=normalize(vW-vec3(uCam.x,uCam.y*uFlip,uCam.z)),N=normalize(vN
 // Widths in pixels come from the size of the body here, not from fwidth: on triangles this small the driver's 2x2 differences would speckle.
 {
   const N = 18, un = (s, head) => s.slice(head.length).replace(/^(\/\/.*\n|(?:centroid )?(?:in|out|uniform) [^;]+;)+/, ""), part = (s, head, name, q) => un(s, head).replace("void main()", `void ${name}()`).replace(/^[^\n]*?uniform float uPart;/, "")
-    .replace(/\bvQ\b/g, q).replace(/gl_InstanceID/g, "iI").replace(/gl_VertexID/g, "iV"), sharp = s => s.replace(/uPxR\/uMed\.w/g, "uPxR*mix(.42,1.1,uSp.y)/uMed.w"), Vh = ENV + MED, Fh = ENV + MEDF;
+    .replace(/\bvQ\b/g, q).replace(/gl_InstanceID/g, "iI").replace(/gl_VertexID/g, "iV"), sharp = s => s.replace(/uPxR\/uMed\.w/g, "uPxR*mix(.34,1.,uSp.y)/uMed.w"), Vh = ENV + MED, Fh = ENV + MEDF;
   SH.bloomV = ENV + MED.replace("uniform vec4 uMed,uMedB,uTilt;uniform vec3 uSp;", "vec4 uMed,uMedB,uTilt;vec3 uSp;").replace("uniform vec2 uGridN;", "vec2 uGridN;") + `
 uniform vec4 uBod[${N * 4}],uLm,uLt;uniform float uOff;uniform vec4 uLg;
 centroid out vec3 oN,oW,oQ;centroid out vec3 oC;flat out vec4 oA,oB,oK;flat out int oP;

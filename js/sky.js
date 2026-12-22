@@ -280,7 +280,7 @@ void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;vec3 d=vec3(s
 // ---- Aurora: curtains of light, seen from below ----
 // Each curtain is a line drawn across the sky far overhead and carried for a while by a slowly turning flow, so it folds, curls and lets go
 // again without ever winding up. The line lives in a small texture; ribbons are raised on it and drawn into the veil with their rays.
-const AUR = { N: 640, C: 4, L: 5, R: 5 };
+const AUR = { N: 640, C: 4, L: 3, R: 6 };
 SH.aurLine = `in vec2 vUv;out vec4 o;uniform sampler2D uN2;uniform float uTime,uMomT,uNight;uniform vec2 uArch;
 // a divergence-free flow of five slowly turning waves; computed, not looked up, so that the folds move without the least tremor
 vec2 wv(vec2 P,float a,float k,float ph){vec2 n=vec2(cos(a),sin(a));return vec2(-n.y,n.x)*cos(dot(P,n)*k+ph);}
@@ -288,10 +288,11 @@ vec2 drift(vec2 P,float t,float i){float j=i*2.1;return wv(P,.4+.05*sin(t*.007),
 // The great curtain over the arch is drawn by hand, (azimuth from the arch, distance) along a smooth spline, so that it is never left to the clock.
 // uMomT is its own clock in seconds. It begins as a thin far arc (A) along which the light runs; the arc comes toward us and opens its folds (K).
 const vec2 A[10]=vec2[10](vec2(.55,2.8),vec2(.25,2.75),vec2(-.12,2.7),vec2(-.45,2.6),vec2(-.62,2.6),vec2(-.42,2.6),vec2(-.10,2.45),vec2(.24,2.3),vec2(.58,2.2),vec2(.95,2.3));
-const vec2 K[10]=vec2[10](vec2(.55,3.),vec2(.25,3.1),vec2(-.15,3.05),vec2(-.60,2.5),vec2(-.80,2.25),vec2(-.36,2.2),vec2(-.02,1.75),vec2(.24,1.48),vec2(.58,1.6),vec2(.95,2.));
+const vec2 K[10]=vec2[10](vec2(.55,3.),vec2(.25,3.1),vec2(-.15,3.05),vec2(-.60,2.5),vec2(-.80,2.25),vec2(-.36,2.2),vec2(-.02,2.02),vec2(.24,1.74),vec2(.58,1.78),vec2(.95,2.1));
 vec2 kp(int j){float f=float(j);return mix(A[j],K[j],smoothstep(2.,48.,uMomT-f*.8))+vec2(.045,.10)*sin(uMomT*.035+f*vec2(1.9,2.7)+uTime*.004);}
 vec2 great(float u){float x=clamp(u,0.,.9999)*7.,f=fract(x),g=1.-f;int j=int(x);vec2 p=(kp(j)*g*g*g+kp(j+1)*(3.*f*f*f-6.*f*f+4.)+kp(j+2)*(3.*g*g*g-6.*g*g+4.)+kp(j+3)*f*f*f)/6.;
- p.y*=(1.+.030*sin(u*19.-uTime*.17)+.012*sin(u*37.+uTime*.13))*uArch.y/2.7;p.x+=uArch.x+.030*sin(u*12.-uTime*.15+1.);return p.y*vec2(sin(p.x),-cos(p.x));}
+ p.y*=(1.+.030*sin(u*19.-uTime*.17)+.012*sin(u*37.+uTime*.13))*uArch.y/2.7;{float q=u*43.+1.6*sin(u*9.+uTime*.013)-uTime*.045,am=smoothstep(4.,44.,uMomT-u*6.)*(.62+.38*sin(u*15.+2.+uTime*.021));p.y+=.17*am*cos(q);p.x+=.052*am*sin(q);} // drapery: small folds that turn back on themselves
+ p.x+=uArch.x+.16+.030*sin(u*12.-uTime*.15+1.);return p.y*vec2(sin(p.x),-cos(p.x));}
 float sq(float x){return x*x;}
 // a few slow waves running along the curtain, about -1 to 1
 float run(float u,float t,float i){return (sin(u*7.3-t*.085+i*2.1)+.8*sin(u*12.1-t*.061+i*4.3+1.)+.6*sin(u*19.7+t*.071+i*1.7))/1.9;}
@@ -318,19 +319,22 @@ void main(){int k=gl_VertexID>>1,j=gl_InstanceID,wrap=j&1;j>>=1;int row=j%${AUR.
 
  // between two close folds the curtain is a short square tile: look a little way along both sides, and let it go where it is about to turn back
  if(i<3){float d0=dot(n,normalize(P)),nb=0.;for(int q=-1;q<2;q+=2){vec2 a=L(k+q*55,i).xy,b=L(k+q*63,i).xy,m=(b-a)*float(q);nb+=dot(vec2(-m.y,m.x),a)/(length(m)*length(a)+1e-5);}A.z*=smoothstep(-.04,.42,(d0*.5+nb*.25)*sign(d0));}
- P+=n*(float(lay)-2.)*(i==3?.030:.013)+vec2(.13,.09)*z;                                                 // a little thickness; the rays lean along the planet's field
+ P+=n*(float(lay)-1.)*(i==3?.014:.012)+vec2(.13,.09)*z;                                                 // a little thickness; the rays lean along the planet's field
  float r=length(P),cz=i==3?uArch.x:2.62,h=1.+A.w+z*hd.x*(i==3?1.10:.95+.20*float(i)),el=atan(h-r*r/26.,r);
  float az=atan(P.x,-P.y)-cz;az-=6.2831853*floor(az/6.2831853+.5);float x=(az+cz)/6.2831853+.5-float(wrap);
  float y=sign(el)*sqrt(abs(el)/1.5707963);float ds=az+cz+2.5;ds-=6.2831853*floor(ds/6.2831853+.5);float calm=1.-.72*exp(-ds*ds*3.2);                 // quiet behind the sleeper
- vA=vec4(float(k)/float(N)*sl,z,A.z*calm*smoothstep(.0,i==3?.17:.12,fold)*(i==3?1.12:1.30)*(lay==2?.30:lay==1||lay==3?.23:.12)*clamp(rest/st,.30,1.8)*smoothstep(.06,.62,c)/(c+.30)*smoothstep(.02,.16,el),r);vI=float(i);
+ vA=vec4(float(k)/float(N)*sl,z,A.z*calm*smoothstep(.0,i==3?.17:.12,fold)*(i==3?1.12:1.30)*(lay==1?.50:.25)*clamp(rest/st,.30,1.8)*smoothstep(.06,.62,c)/(c+.30)*smoothstep(.02,.16,el),r);vI=float(i);
  gl_Position=vec4(x*2.-1.,y*2.-1.,0.,1.);} // a sheet seen edge-on dissolves instead of ending in a line`;
 SH.aurF = `in vec4 vA;in float vI,vD;out vec4 o;uniform sampler2D uN2;uniform float uTime,uAur;
-void main(){float s=vA.x,z=max(vA.y,0.),t=uTime,fw=log2(max(fwidth(s),1e-6)*1024.);
- float a=textureLod(uN2,vec2(s*.085+t*.0021,t*.0027+vI*.37),max(fw-3.0,1.5)).r,b=textureLod(uN2,vec2(s*.27-t*.0036,.3+t*.0034+vI*.21),max(fw-1.0,1.5)).g,c=textureLod(uN2,vec2(s*.80+t*.0050,.7+t*.0030),max(fw+1.,2.)).r;
- float ra=smoothstep(.30+.16*vD,.70,a*.45+b*.33+c*.22),len=.16+.84*ra*(.45+.55*smoothstep(.35,.65,a));                  // tall rays gather in bundles
- float up=exp(-pow(z/len,1.5)*2.4)*(1.-smoothstep(.72,1.,z)),e=vI>2.5?smoothstep(0.,.17+.34*b*b+.12*(1.-ra),z)*(up*mix(.50,1.30,ra)+.45*exp(-z*6.)):smoothstep(0.,.08+.34*b*b+.10*(1.-ra),z)*(up*mix(.35,1.25,ra)+.60*exp(-z*9.));
- vec3 k=mix(vec3(.13,.62,.50),vec3(.13,.40,.60),smoothstep(.06,.34,z));k=mix(k,vec3(.36,.20,.42),smoothstep(.30,.80,z));k=mix(k,vec3(.60,.26,.34),(1.-smoothstep(.0,.07,z))*.35);
- o=vec4(k*e*max(vA.z,0.)*(vI>2.5?1.32:uAur*.70)*mix(1.,.25+1.1*ra,vD),0.);}`;
+void main(){float s=vA.x,z=max(vA.y,0.),t=uTime,fw=log2(max(fwidth(s),1e-6)*1024.);bool G=vI>2.5;
+ float a=textureLod(uN2,vec2(s*.085+t*.0021,t*.0027+vI*.37),max(fw-3.0,1.5)).r,b=textureLod(uN2,vec2(s*.27-t*.0026,.3+t*.0020+vI*.21),max(fw-1.5,1.5)).g;
+ float c=textureLod(uN2,vec2(s*.80+t*.0030,.7+t*.0012),max(fw,2.)).r,f=textureLod(uN2,vec2(s*1.7-t*.0040,.2+t*.0014+vI*.13),max(fw+1.,2.)).g;
+ // Rays: fine ones (f, c) stand in bundles (a, b). Bright ones reach high; between them the sheet stays low and dim.
+ float w=a*.55+b*.45,ra=smoothstep(.33+.14*vD,.66,w),fi=smoothstep(-.14,.16,(c-.5)*.75+(f-.5)*.65),ry=ra*mix(.42,1.25,fi),len=.13+.80*ra*(.55+.45*fi);
+ float up=exp(-pow(z/len,1.35)*2.1)*(1.-smoothstep(.70,1.,z)),hs=.030+.075*b*b+.05*(1.-ra);                 // a clear lower edge, soft upward
+ float e=smoothstep(0.,hs,z)*(up*(.16+1.25*ry)+(G?.34:.46)*(.55+.45*fi)*exp(-z*11.));
+ vec3 k=mix(vec3(.10,.66,.46),vec3(.10,.42,.60),smoothstep(.08,.36,z));k=mix(k,vec3(.40,.20,.52),smoothstep(.28,.72,z));k=mix(k,vec3(.62,.24,.40),(1.-smoothstep(.0,.055,z))*.45);
+ o=vec4(k*e*max(vA.z,0.)*(G?1.32:uAur*.80)*mix(1.,.25+1.1*ra,vD),0.);}`;
 class Aurora {
   constructor() {
     const gl = GLX.gl; this.line = GLX.target(GLX.tex(AUR.N, AUR.C * 2, { nearest: true }));
@@ -345,8 +349,10 @@ class Aurora {
 
 // ---- Cloud banks at sunset: a small volume, lit from behind and the side by the low sun ----
 // x runs along the sky, y up, z away from us, in tenths of a radian. Heaps of round puffs, with folded noise for the smaller heads and the creases.
-SH.bank = HASH + ENV + `in vec2 vUv;out vec4 o;uniform sampler3D uN3;uniform vec3 uMid;uniform float uBank,uBankL;
-float H(float x){float t=uTime;vec3 a=(x-vec3(-13.6+.5*sin(t*.004),10.6+.6*sin(t*.0031),-8.2))/vec3(4.3,5.8,5.0);a*=a;a*=a;a.y*=a.y;a=exp(-a);return max(dot(a.xy,vec2(2.5,3.2)),a.z*.74);} // left, right, and a low shelf that runs on behind the whole arch
+SH.bank = HASH + ENV + `in vec2 vUv;out vec4 o;uniform sampler3D uN3;uniform vec3 uMid;uniform float uBank,uBankL,uFair;
+float H(float x){float t=uTime;
+ if(uFair>0.){x-=5.*sin(t*.0012);vec4 a=(x-vec4(-17.,-3.4,4.2,17.5))/vec4(3.8,2.3,5.2,3.6);a=exp(-a*a);return uFair*max(0.,dot(a,vec4(1.35,1.75,.92,1.55))*(1.+.34*sin(x*1.9+t*.0017))-.05);}  // by day: a few small fair-weather heaps, low over the sea, drifting
+ vec3 a=(x-vec3(-13.6+.5*sin(t*.004),10.6+.6*sin(t*.0031),-8.2))/vec3(4.3,5.8,5.0);a*=a;a*=a;a.y*=a.y;a=exp(-a);return max(dot(a.xy,vec2(2.5,3.2)),a.z*.74);} // left, right, and a low shelf that runs on behind the whole arch
 
 float dens(vec3 p,int n){float f=-3.,t=uTime;for(int j=-1;j<2;j++){float c=floor(p.x/1.5)+float(j);vec3 h=h3(ivec3(int(c),7,91)),g=h3(ivec3(int(c),8,92));float x=(c+.5+(h.x-.5)*.7)*1.5,e=H(x)*(.62+.62*h.y);if(e<.15)continue;
   for(int k=0;k<3;k++){float u=float(k),R=(e*(.36-.075*u)+.26)*smoothstep(.15,.8,e)*(1.+.05*sin(t*.013+c*2.+u*1.7));vec3 q=p-vec3(x+(fract(h.z*7.+u*.37)-.5)*.8,.95+u*e*.27,(fract(g.x*5.+u*.61)-.5)*1.3);
@@ -354,7 +360,7 @@ float dens(vec3 p,int n){float f=-3.,t=uTime;for(int j=-1;j<2;j++){float c=floor
  if(f<-.9)return f+.25;
  vec3 r=vec3(dot(p,vec3(.80,.36,.48)),dot(p,vec3(-.48,.86,.15)),dot(p,vec3(-.36,-.35,.86)))+vec3(0.,-t*.0016,t*.0011);
  float b=(abs(texture(uN3,r*.17).x)-.12)*2.1+(abs(texture(uN3,r*.41+.3).x)-.12)*1.1;if(n>2)b+=(abs(texture(uN3,r*1.03+.7).x)-.12)*.52+(abs(texture(uN3,r*2.3+.2).x)-.12)*.17;return f+b*mix(.25,1.,smoothstep(-.42,-.04,f));}   // heads swell on the body, and no crumbs float free of it
-void main(){float az=vUv.x*4.-2.1,y=vUv.y*.55,x=az*10.;o=vec4(0);float hm=max(H(x),max(H(x-1.6),H(x+1.6)));if(y<.02||hm<.1||y*10.>1.95+hm*.94)return;   // nothing but open sky here
+void main(){float az=vUv.x*4.-2.1,sc=uFair>0.?1.8:1.,y=vUv.y*.55*sc,x=az*10.*sc;o=vec4(0);float hm=max(H(x),max(H(x-1.6),H(x+1.6)));if(y<.02||hm<.1||y*10.>1.95+hm*.94)return;   // nothing but open sky here
  float sa=atan(uSun.x,-uSun.z)-az;vec3 L=normalize(vec3(sin(sa),max(uSun.y,0.)+.22,cos(sa)*.75));
  float T=1.,z=-2.4;vec3 c=vec3(0);
  for(int i=0;i<44&&z<2.6;i++){vec3 p=vec3(x,y*10.,z);float f=dens(p,3);if(f<=0.){z+=clamp(-f*.55,.05,.7);continue;}
@@ -365,14 +371,15 @@ void main(){float az=vUv.x*4.-2.1,y=vUv.y*.55,x=az*10.;o=vec4(0);float hm=max(H(
   c+=v*a*T;T*=1.-a;z+=dz;if(T<.02)break;}
  o=vec4(c,1.-T)*.97;}`;   // sunlit, shadowed from below, shadowed from above, cover: the colours are laid on in the sky, so they always match the moment
 
-SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform sampler2D uN2,uGiant,uRing,uVeil,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uAtm,uMoment;uniform vec2 uNt;` + DISC + `
+SH.sky = HASH + ENV + ORBITS + BAND + `uniform highp samplerCube uNeb;uniform sampler2D uN2,uGiant,uRing,uVeil,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ,uStP;uniform vec4 uStA;uniform vec2 uStB;uniform float uTwi,uAft,uCloud,uBank,uBankL,uFair,uAtm,uMoment;uniform vec2 uNt;` + DISC + `
 const float PR=2.36,PD=10.,PA=.238266;
 float sq(float x){return x*x;}float t0(float r){return uTime*r;}
 vec3 air(vec3 d){float y=max(d.y,0.),s=dot(d,uSun),f=s*.5+.5;
  float toSun=dot(normalize(d.xz+1e-5),normalize(uSun.xz+1e-5))*.5+.5;
  vec3 h=mix(uAnti,uHor,smoothstep(.05,1.,toSun));if(uCloud>.001){vec2 sh=d.xz/(length(d.xz)+1e-4);float b=textureLod(uN2,sh*.13+vec2(t0(.00085),t0(.0004)),1.).r*.65+textureLod(uN2,sh*.37+vec2(-t0(.0011),y*.5),1.).g*.35; // light and cloud shadow wander through the haze
   h*=1.+uCloud*(smoothstep(.36,.64,b)-.55)*.42;}
- vec3 c=mix(h,uMid,1.-exp(-y*(8.-2.5*toSun+9.*uEcl)));c=mix(c,uZen,1.-exp(-y*y*5.-y*1.1));
+ vec3 c=mix(h,uMid,1.-exp(-y*(8.-2.5*toSun+9.*uEcl+5.*uNoon)));c=mix(c,uZen,1.-exp(-y*y*5.-y*1.1));
+ c+=vec3(.070,.024,.082)*exp(-sq((y-.135)/.085))*uNoon; // a breath of lilac where the rose of the horizon meets the deep teal
  // opposite the sun at twilight: the planet's own shadow rising, with a rose belt above it
  float an=sq(1.-toSun)*uTwi;c*=1.-an*.35*exp(-sq(y/.07));c+=vec3(.30,.105,.135)*an*exp(-sq((y-.17)/.085))*.55+vec3(.02,.15,.16)*an*exp(-sq((y-.36)/.13))*.55;
  c+=uGlow*(pow(f,10.)*.34*exp(-y*(3.4+3.*uTwi))+pow(f,80.)*.62*exp(-y*1.1));
@@ -431,7 +438,7 @@ float highCloud(vec3 m,float px){float a=uTime*.0016,c=cos(a),s=sin(a);m.xz=vec2
  float n=texture(uN3,m*vec3(.62,2.3,.62)+w*.10).x+.42*texture(uN3,m*vec3(1.5,6.2,1.5)+w*.16+.4).x+.22*texture(uN3,m*vec3(3.4,13.,3.4)+w*.2).x*smoothstep(.02,.006,px);return smoothstep(.10,.52,n);}
 // rgb is premultiplied light, a is coverage; body is how much of that is the planet rather than ring.
 vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.70)return vec4(0);vec3 C=uPl*PD;float b=dot(d,C),q=b*b-(PD*PD-PR*PR);
- float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
+ float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,lm=1.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
  vec4 M1=moonlet(RM,.020,uOrbit.x),M2=moonlet(RO,.021,uOrbit.y);M2.xyz=normalize(M2.xyz+uRingN*RO*.25*cos(uOrbit.y-4.189))*RO; /* the outer moon's path is tipped: near us it crosses the giant's face, well clear of the arch */float sN=dot(uRingN,uSun);
  vec4 ring=vec4(0);
  if(tr>0.){vec3 h=(d*tr-C)/PR;float r=length(h);if(r>1.2&&r<2.7){vec3 hh=h/r;vec3 gr=(hh-uRingN*(dot(hh,d)/dn));gr-=d*dot(gr,d);float w=length(gr)*tr/PR*uPx;
@@ -448,8 +455,8 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   ring=vec4(c,clamp(A*1.02,0.,1.));}}
  if(q>0.&&b>0.){tp=b-sqrt(q);vec3 n=(d*tp-C)/PR,R,U,F;discBasis(R,U,F);
   vec2 uv=vec2(dot(n,R),dot(n,U))/1.02*.5+.5;float ts=float(textureSize(uGiant,0).x);vec4 t=textureLod(uGiant,uv,clamp(log2(uPx*2.06*ts)-.25,0.,5.));
-  float nl=dot(n,uSun),mu=max(dot(n,-d),0.);float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
-  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7)li*=1.-.80*ringD(n+uSun*st,r,.012+.02*(1.-mu),.015,M1.xyz).a*smoothstep(.01,.08,abs(sN));}
+  float nl=dot(n,uSun),mu=max(dot(n,-d),0.);lm=mu;float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
+  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7){float sa=ringD(n+uSun*st,r,.012+.02*(1.-mu),.015,M1.xyz).a;li*=1.-.94*(1.-pow(1.-min(sa,1.),1.8))*smoothstep(.01,.08,abs(sN));}}
   li*=moonShade(n,M1)*moonShade(n,M2);
   vec3 al=t.rgb;
   // Depth: the gas stands in relief to the light, thin ice cloud rides above it with its shadow a step behind, and haze thickens toward the limb
@@ -460,6 +467,7 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   float fr=pow(1.-min(mu,1.),3.2);c+=mix(vec3(.10,.34,.42),vec3(.30,.62,.70),li)*fr*smoothstep(-.22,.55,nl)*.62;
   if(uAtm>0.){float hb=pow(1.-min(mu,1.),1.9);c=mix(c,(vec3(.34,.44,.48)+al*.25)*li,uAtm*hb*.62);                                // haze gathers toward the limb
    c+=vec3(.62,.24,.13)*(.35+dot(al,vec3(.4)))*exp(-sq((nl-.03)/.115))*(.25+.75*mu)*uAtm*.050*(1.-uEcl);}                         // and glows where day ends
+  c+=al*(uAmb*vec3(.50,.45,.50)+uAnti*.10*max(-n.y,0.))*uNoon*(.35+.65*mu); // the bright day sky fills its shaded side
   float nt=1.-smoothstep(-.18,.16,nl);                               // night side
   vec3 ec=mix(vec3(.95,.26,.09),vec3(.24,.52,.80),smoothstep(-.35,.25,n.y+.35*sin(uv.x*9.)));
   c+=al*vec3(.030,.058,.080)*(.35+.65*mu)*(1.+.25*uBreath)+ec*t.a*nt*(.095+.03*uPulse)*(.3+.7*mu);
@@ -468,6 +476,7 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   float cn=textureLod(uN2,vec2(ph,uTime*.0006),1.).r-.5,rays=textureLod(uN2,vec2(ph*3.,.3+uTime*.0011),1.).g;float ov=exp(-sq((co-.33-cn*.22)/.034))+.30*exp(-sq((co-.27-cn*.3)/.09));
   c+=mix(vec3(.06,.75,.62),vec3(.45,.20,.75),smoothstep(.40,.62,rays))*ov*(.35+1.3*smoothstep(.35,.7,rays))*nt*.15*dark;
   pc=c;pa=smoothstep(0.,uPx*1.5,-off);}
+ if(tr<tp&&pa>0.)pc*=mix(1.,sq(sq(1.-ring.a))*mix(1.,.5,smoothstep(0.,.2,ring.a)),smoothstep(.62,.12,lm)*(1.-uEcl)); // the thin bright limb does not shine through the rings
  float ta=1.-(1.-pa)*(1.-ring.a);vec4 res=tr<tp?vec4(ring.rgb+pc*pa*(1.-ring.a),ta):vec4(ring.rgb*(1.-pa)+pc*pa,ta);
  body=pa*(tr<tp?1.-ring.a:1.);
  for(int i=0;i<2;i++){vec4 M=i==0?M1:M2;vec3 P=C+M.xyz*PR;float L=length(P);P/=L;float rr=M.w*PR/L,a=length(d-P);if(a<rr*1.3){float A=1.-smoothstep(rr-uPx*.8,rr+uPx*.8,a);if(tp<L)A*=1.-pa;if(i==1&&tr>0.&&tr<L)A*=1.-ring.a;A*=smoothstep(.05,.24,d.y); // low ones dissolve in the haze
@@ -479,8 +488,8 @@ float cloudPx(vec3 d){float y=d.y+.14;return uPx*(1./y+length(d.xz)/(y*y));}
 vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime,s=max(dot(d,uSun),0.);vec4 r=vec4(0);
  vec2 sx=normalize(uSun.xz+1e-4);float az=dot(normalize(d.xz+1e-5),sx)*.5+.5;
  // mid-level veil: its density is found first, because the mother-of-pearl film only lives on its thin edges
- vec2 vq=d.xz/(d.y+.085),va=vq*vec2(.050,.080)+vec2(t*.00072,t*.00029),vw=texture(uN2,va*.55).rg-.5;
- float vn=texture(uN2,va+vw*.36).r*.62+texture(uN2,va*2.7+vw*.9-t*.0003).g*.26+texture(uN2,va*7.3+vw*1.7+t*.0002).r*.12,cov=.545+.035*sin(t*.011)-uCloud*.058+.035*uNight*(1.-uNt.x-uNt.y)-.030*uNt.y;
+ vec2 vq=d.xz/(d.y+.085),va=vq*vec2(.070,.058)+vec2(t*.00072,t*.00029),vw=texture(uN2,va*.55).rg-.5;
+ float vn=texture(uN2,va+vw*.20).r*.58+texture(uN2,va*2.7+vw*.45-t*.0003).g*.28+texture(uN2,va*7.3+vw*.9+t*.0002).r*.14,cov=.545+.035*sin(t*.011)-uCloud*.058+.035*uNight*(1.-uNt.x-uNt.y)-.030*uNt.y;
  float film=smoothstep(cov-.15,cov+.05,vn);film*=film;
  // nacreous
  {vec2 q=d.xz/(d.y+.14);vec2 a=q*.050+vec2(t*.00022,-t*.00013);vec2 w=texture(uN2,a*.7+.2).rg-.5;float m=texture(uN2,a*.8+w*.25+vec2(.05,.90)).r;m=smoothstep(.38,.74,m)*film*mix(.22,1.,1.-smoothstep(.925,.972,dot(d,uPl)));
@@ -491,7 +500,7 @@ vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime,s=max(do
    float al=ed*smoothstep(.03,.24,d.y);r=vec4(ir*L*.80*al,al*.32);}}
  // mid-level veil
  {vec2 a=va,w=vw;float n=vn,D=smoothstep(cov,cov+.20,n);
-  if(D>0.){vec2 b=a+sx*.030;float n2=texture(uN2,b+w*.36).r*.68+texture(uN2,b*2.7+w*.9-t*.0003).g*.32;float lit=clamp(.45+(n-n2)*4.2,0.,1.);float thin=exp(-D*1.6);
+  if(D>0.){vec2 b=a+sx*.030;float n2=texture(uN2,b+w*.20).r*.66+texture(uN2,b*2.7+w*.45-t*.0003).g*.34;float lit=clamp(.45+(n-n2)*4.2,0.,1.);float thin=exp(-D*1.6);
    vec3 c=mix(uAmb*.62,uMid*.7,.35)+(uGlow*(.30+.7*az)*.62+uSunCol*uSunVis*(.055+(.75-.60*uAft)*pow(s,18.)))*lit*(.35+.9*thin)+uShine*vec3(.55,.8,1.)*(.3+lit)*.55;
    float al=D*(.72-.36*uNight)*mix(.45-.27*uCloud,1.,1.-smoothstep(.925,.972,dot(d,uPl)))*smoothstep(.004,.12,d.y);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  // far banks
@@ -506,7 +515,8 @@ vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d
  float az=x*4.-2.1,s=cos(atan(uSun.x,-uSun.z)-az),near=exp(-(1.-s)*2.2),am=dot(uAmb+uMid,vec3(.17));
  vec3 lt=(uGlow*(.46+.62*near)+uSunCol*uSunVis*.04+uHor*.10)*(.10+.90*uBankL)*mix(.62,1.,smoothstep(-.7,0.,az));   // dimmer behind the arch, so its outline holds
  vec3 up=vec3(.80,.66,1.12)*am*.80+uMid*.10,dn=vec3(1.20,.62,.82)*am*.62+uHor*.08;up=mix(uMid*vec3(.62,.46,.74)+vec3(.003,.002,.007),up,uBankL);dn=mix(uMid*vec3(.70,.40,.62)+vec3(.004,.002,.006),dn,uBankL);  // shadow: violet from above, rose from below; violet silhouettes at dusk
- vec3 c=lt*b.r+dn*b.g+up*b.b;c=mix(c,mix(uAnti,uHor,s*.5+.5)*.95*b.a,exp(-d.y*14.)*.62);return vec4(c,b.a)*smoothstep(0.,.45,uBank);}
+ float hz=exp(-d.y*14.)*.62;if(uFair>0.){lt=mix(vec3(.66,.61,.56),vec3(.70,.50,.34),uAft)*(.62+.38*uSunVis);up=mix(uMid,uAmb,.35)*.44;dn=mix(uMid,uHor,.30)*.38;hz=.12+.66*exp(-d.y*12.);b.r*=mix(.50,1.12,smoothstep(.15,.85,b.r/b.a));}
+ vec3 c=lt*b.r+dn*b.g+up*b.b;c=mix(c,mix(uAnti,uHor,s*.5+.5)*.95*b.a,hz);return vec4(c,b.a)*smoothstep(0.,.45,uBank);}
 vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.028)),dark=clamp(uNight+uEcl*.60,0.,1.),cs=dot(d,uSun);
  vec3 far=vec3(0),st=vec3(0);bool hid=dot(d,uPl)>cos(PA-.006);if(dark>.01&&!hid){ // nothing of this shows through the planet
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
@@ -529,14 +539,14 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  vec4 ma=moon(d,uMoonA,.030,vec3(.60,.72,.72)),mb=moon(d,uMoonB,.0125,vec3(.92,.52,.36));float veil=mix(.42,.9,dark);
  far=mix(far,ma.rgb*veil,ma.a);far=mix(far,mb.rgb*veil,mb.a);
  float body;vec4 g=giant(d,dark,body);float hz=exp(-.045/(max(d.y,0.)+.04));
- far+=st*(1.-max(ma.a,mb.a))*(1.-smoothstep(.0,.40,g.a));far*=(1.-g.a)*(1.-.55*g.a);far+=g.rgb*mix(.62+.30*uAft,1.,dark)*ext;
+ far+=st*(1.-max(ma.a,mb.a))*(1.-smoothstep(.0,.40,g.a));far*=(1.-g.a)*(1.-.55*g.a);far+=g.rgb*mix(mix(.62+.30*uAft,mix(.76,1.20,body/max(g.a,1e-3)),uNoon),1.,dark)*ext;
  // refracted light: a hair-thin hot ring with a coloured skirt while the sun is hidden
  float ao=off>0.?off:-off*1.9,rs=pow(max(cs,0.),9.);far+=(mix(vec3(1.,.42,.20),vec3(1.,.86,.70),rs)*exp(-ao*300.)*1.25+vec3(1.,.36,.17)*exp(-ao*60.)*.34+vec3(.30,.22,.30)*exp(-ao*17.)*.16)*rs*ec*ext;
  // the thin lit air above the day-side limb
- vec3 ln=normalize(d-uPl*dot(d,uPl)+1e-6);if(off>-.004)far+=vec3(.22,.56,.66)*exp(-max(off,0.)*260.)*smoothstep(-.15,.8,dot(ln,uSun))*.30*ext*(1.-g.a);
+ vec3 ln=normalize(d-uPl*dot(d,uPl)+1e-6);if(off>-.004)far+=vec3(.22,.56,.66)*exp(-max(off,0.)*260.)*smoothstep(-.15,.8,dot(ln,uSun))*.30*ext*(1.-g.a)*mix(1.-g.a,1.,uEcl);
  // diamond ring
  float bead=4.*open*(1.-open);if(bead>.001){vec3 sp=normalize(uSun-uPl*dot(uSun,uPl)+1e-6);float sa=max(PA,acos(clamp(dot(uSun,uPl),-1.,1.)));vec3 P=uPl*cos(sa)+sp*sin(sa);float a=length(d-P); /* the glow stays on the sun until the limb takes it */ far+=vec3(1.,.90,.76)*bead*(exp(-a*a*9000.)*9.+exp(-a*34.)*.8+exp(-a*10.)*.09);}
- float oc=mix((.16+.24*uAft)*body+(.34+.16*uAft)*(g.a-body),.90*body+.78*(g.a-body),dark)*hz;vec3 bb=base;
+ float oc=mix(mix(.16+.24*uAft,.86,uNoon)*body+mix(.34+.16*uAft,.64,uNoon)*(g.a-body),.90*body+.78*(g.a-body),dark)*hz;vec3 bb=base;
  if(body>.0&&dark<.99){ // by day the planet is a ghost that tints the air in front of it, bands and all
   float b=dot(d,uPl)*PD,q=b*b-(PD*PD-PR*PR);vec3 n=(d*(b-sqrt(max(q,0.)))-uPl*PD)/PR,R,U,F;discBasis(R,U,F);vec3 t=textureLod(uGiant,vec2(dot(n,R),dot(n,U))/2.04+.5,clamp(log2(uPx*2.06*float(textureSize(uGiant,0).x))-.25,0.,5.)).rgb;
   t=max(mix(vec3(dot(t,vec3(.33))),t,1.+.45*uAft)*mix(vec3(1.),vec3(1.16,1.,.86),uAft),0.);float mu=max(dot(n,-d),0.);bb*=mix(vec3(1),.30+1.38*t*vec3(1.06,.98,.94),body*hz*(1.-dark)*(.45+.5*mu));}

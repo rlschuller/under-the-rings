@@ -24,7 +24,8 @@ void main(){vec3 p=vec3(vUv,uZ);float e=.008;float c=f(p);
 o=vec4(c,(f(p+vec3(e,0,0))-c)/e,(f(p+vec3(0,e,0))-c)/e,(f(p+vec3(0,0,e))-c)/e);o.yzw*=.12;}`;
 
 // ---- Shared environment ----
-const ENV = `uniform float uTime,uNight,uSunVis,uEcl,uPx,uAur,uPulse,uBass,uLevel;
+const ENV = `uniform float uNoon,uTime,uNight,uSunVis,uEcl,uPx,uAur,uPulse,uBass,uLevel;
+// uNoon: 1 through the long middle of the day, 0 at dawn and from the eclipse on.
 // Dream state: uBreath 0..1 slow breathing, uDream 0..1 how deep the trip is right now, uHue a slowly drifting colour phase (cycles).
 uniform float uBreath,uDream,uHue;
 uniform vec3 uSun,uSunCol,uZen,uHor,uGlow,uAnti,uAmb,uCam,uPl,uRingN,uMoonA,uMoonB,uShine;uniform sampler2D uPano;
