@@ -203,7 +203,7 @@
   canvas.addEventListener("webglcontextrestored", async () => {
     clearTimeout(goneTimer); if (!world || !started) return location.reload();
     try {
-      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal", "totality", "wholeT", "whole", "hush", "bloomT", "bloomK", "bloomAz", "bloomSeed", "levNow", "dreamSeaT", "starClock"]) if (old[k] !== undefined) w[k] = old[k];
+      const old = world, w = await makeWorld(); for (const k of ["phase", "time", "yaw", "pitch", "vfov", "scale", "eco", "deep", "hueShift", "hueGoal", "totality", "wholeT", "whole", "hush", "bloomT", "bloomK", "bloomAz", "bloomSeed", "levNow", "dreamSeaT"]) if (old[k] !== undefined) w[k] = old[k];
       w.resize(); w.fade = 0; world = w; lost = false; seen = ""; $("toast").classList.remove("on"); if (started) body.classList.remove("intro");
     } catch (e) { console.error(e); if (!world.gl.isContextLost()) fail(GONE); }
   });

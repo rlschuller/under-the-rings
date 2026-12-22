@@ -30,7 +30,6 @@ class World {
   static sources() {
     const list = []; World.prototype.programs((n, v, f) => { list.push([v, f]); });
     for (const k of ["noise2", "noise3", "nebula", "rings", "reactSeed", "flVort", "flFft", "flSolve", "flTrace", "flFlow", "ringStep", "aurLine", "sculpt"]) if (SH[k]) list.push([SH.full, SH[k]]);
-    list.push(...Swarm.sources());
     list.push([SH.aurV, SH.aurF]);
     return list;
   }
@@ -57,7 +56,7 @@ class World {
     const rt = GLX.tex(2048, 1, { mips: true }); rt.mips = true; this.ringT = bake(SH.full, SH.rings, rt);
     this.ice = new RingIce(this.n3, this.time);
     this.giant = null; // the visible face, see drawGiant
-    this.swarm = new Swarm(); this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
+    this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
     this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.veils = [0, 1, 2].map(() => GLX.target(GLX.tex(2816, 576, { wrapS: R }))); this.skyStrip = -1;
     this.panoT = GLX.target(GLX.tex(2048, 1024, { mips: true, wrapS: R })); this.panoN = 0;   // refreshed in quarters, see renderPano
     this.panoB = GLX.target(GLX.tex(1024, 512, { wrapS: R }));
@@ -590,7 +589,6 @@ class World {
       GLX.use(pr.giant, env, this.weather.env); GLX.tri(); gl.disable(gl.BLEND); GLX.mips(this.giant.texs[0]); this.giantNew = false;
     }
     Object.assign(env, this.ice.step(this.time)); // shared by the panorama and the direct sky
-    this.starClock = this.phase + Math.round((this.starClock ?? this.phase) - this.phase); this.swarm.step(this.starClock, env, dt, this.eco); // the two galaxies; the clock counts the days
     if (!rest && (jump || !this.skyStrip)) this.curtain.bend(env);
     if (!rest) {
     gl.enable(gl.SCISSOR_TEST);
