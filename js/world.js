@@ -63,7 +63,7 @@ class World {
     this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
     this.buildOcean();
     // Index buffers for the ocean fan and the creature bells
-    this.gridO = this.grid(540, 420); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
+    this.gridO = this.grid(360, 300); this.gridB = this.grid(192, 44); this.gridBs = this.grid(96, 20);
     this.gridA = this.grid(16, 150); this.gridAs = this.grid(8, 72); this.gridAh = this.grid(26, 300); this.gridBh = this.grid(320, 72); this.gridL = this.grid(260, 72);
   }
   grid(nx, ny) {
@@ -171,7 +171,9 @@ class World {
     if (Math.min(hop, 1 - hop) > .004 + dt * .01) { this.totality = 0; this.wholeT = 0; this.hush = null; }
     const lk = this.wholeLock, dark = e > .6, T = this.totality = dark ? (this.totality || 0) + dt : 0;
     this.wholeT = Math.min(1, Math.max(0, (this.wholeT || 0) + (T > 29 ? dt / 20 : dark ? 0 : -dt / 8)));
-    this.whole = lk ?? ss(this.wholeT);
+    // The closing keeps an even pace, a little slower at first, so 12 to 13 of its 20 s can be seen; the shaders ease uWhole once more, which is undone here. The letting go stays as it was.
+    const u = this.wholeT, even = u < .1 ? u * u / .18 : u > .9 ? 1 - (1 - u) ** 2 / .18 : (u - .05) / .9;
+    this.whole = lk ?? (dark ? .5 - Math.sin(Math.asin(1 - 2 * even ** 1.5) / 3) : ss(u));
     // The sea's own curve. When the light returns a single swell comes in from the horizon and wakes the water behind it.
     if (lk !== undefined) this.hush = { t: -1, a: 1 - (1 - lk) ** 2 };
     else if (dark) this.hush = { t: -1, a: Math.max(ss(T / 23), this.hush && this.hush.t < 0 ? this.hush.a : 0) };
@@ -186,6 +188,13 @@ class World {
     return { uPlk: [Math.exp(6.1 - 4.9 * q), v, 0, 0] };
   }
   // "The sleeper's dream", nightEv("dreamSea"): once we have looked at the sleeper for a while the water below the figure calms and shows what it dreams of.
+  // While the circle is whole, something immense passes asleep under the giant's reflection, and is gone before the sun returns.
+  // Returns the azimuth of its eye from the giant's, its presence, how deep it lies, and its clock. this.beneath (0..1) is free for the music to follow.
+  beneathStep() {
+    const T = this.beneathLock ?? (this.whole > .5 ? this.totality : 0), ss = (a, b) => { const x = Math.min(1, Math.max(0, (T - a) / (b - a))); return x * x * (3 - 2 * x); };
+    this.beneath = T > 0 ? ss(44, 55) * (1 - ss(63.5, 72.5)) : 0;
+    return [.30 - .022 * (T - 47), this.beneath, .09 * (1 - ss(42, 57)) + .10 * ss(61, 75), T];
+  }
   dreamSeaStep(dt) {
     const m = World.MONUMENTS.find(m => m.prog === "sleeper"), ex = 150, X = m.pos[0] + Math.cos(m.yaw) * ex, Z = m.pos[2] - Math.sin(m.yaw) * ex, D = Math.hypot(X, Z);   // ex: the closed eye, along the body
     const az = Math.atan2(X, -Z), off = Math.abs(Math.atan2(Math.sin(this.yaw - az), Math.cos(this.yaw - az))), k = this.dreamSeaT || 0, lock = this.evLock && this.evLock.dreamSea !== undefined;
@@ -484,7 +493,7 @@ class World {
       uS0: this.cas[0].out.texs[1], uS1: this.cas[1].out.texs[1], uS2: this.cas[2].out.texs[1], uRefl: this.refl,
     };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep() });
+    this.simOcean(); this.simLiving(dt); Object.assign(env, { uW: this.ripOut, uG: this.stirT[0], uRD: this.rdOut, uPanoB: this.panoB, uReflB: this.reflB, uLev: this.deepOne(dt), uFar: this.far.flat(), uSea: this.seaState(), uHush: this.wholeStep(dt), uWhole: this.whole, ...this.medusaLight(), ...this.dreamSeaStep(dt), ...this.plankStep(), uBen: this.beneathStep() });
     // Slow sky layers refresh a strip per frame (all of it the first time, or after a jump in time), which keeps frame cost even.
     const jump = this.skyStrip < 0 || Math.abs(this.time - this.skyTime) > 1 || Math.abs(this.phase - this.skyPhase) > .002;
     this.skyStrip = (this.skyStrip + 1) & 7; this.skyTime = this.time; this.skyPhase = this.phase;
