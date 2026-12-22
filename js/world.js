@@ -476,7 +476,8 @@ class World {
 
   // Alpha-blended, far to near; inside one body: far tentacles, far wall, organs, veils, near wall, near tentacles.
   creatures(env, flip) {
-    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx, uPxR: flip > 0 ? 2 * this.cam.tan[1] / 900 : env.uPx * this.refl.h / 900 };
+    const st = (a, b) => { const v = Math.min(1, Math.max(0, (this.phase - a) / (b - a))); return v * v * (3 - 2 * v); }, dusk = st(.462, .484) * (1 - st(.512, .545)); // the cloud behind the great medusa
+    const gl = this.gl, pr = this.pr, lo = flip < 0, F = this.cam.F, base = { uFlip: flip, uLT: this.time % (400 * Math.PI), uPx: env.uPx, uDusk: dusk, uPxR: flip > 0 ? 2 * this.cam.tan[1] / 900 : env.uPx * this.refl.h / 900 };
     const mesh = (p, g, n, ...u) => {
       GLX.use(p, env, base, { uGridN: g.dim }, ...u); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.b);
       n ? gl.drawElementsInstanced(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0, n) : gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);

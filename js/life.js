@@ -25,7 +25,7 @@ vec3 bell(float u,float v,float ph,float inner){
 vec4 place(vec3 W){return uVP*vec4(W.x,W.y*uFlip,W.z,1.);}
 `;
 // Light and colour shared by every part of the body.
-const MEDF = `uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,uPxR;uniform sampler2D uN2;
+const MEDF = `uniform vec4 uMed,uMedB;uniform vec3 uSp,uAns;uniform float uFlip,uLT,uVis,uPxR,uDusk;uniform sampler2D uN2; // uDusk: 1 while the great medusa hangs before the sunset cloud
 // How much they shine by themselves: rises while the sun is still sinking, so no body dims through sunset.
 float SETG(){return exp(-uSun.y*uSun.y*40.)*(1.-uEcl);} // sunset: the inner lamp is already lit
 float DK(){return clamp(max(uNight,smoothstep(.16,-.14,uSun.y))+uEcl*.75,0.,1.);}
@@ -74,7 +74,7 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
  float turn=mix(1.,smoothstep(1.2,.30,fwidth(vQ.y)*8.),smoothstep(.45,.65,u)*uSp.x),w=v+(n1-.5)*.10,eS=.5*nvR*nvR/max(px,1e-4)/(1.+2.2*smoothstep(.55,.85,u)),eH=(1.-u)/(fwidth(vQ.x)+1e-5),soft=mix(smoothstep(.04,.55,nv)*(1.-.85*smoothstep(.955,1.,u)),smoothstep(.2,3.4,eS)*smoothstep(.1,3.2,eH)*turn,uSp.x),thick=mix(.85,.30,smoothstep(0.,.9,u));
  // Fibres: broad pigment rays, fine canals, faint muscle rings. Each fades out before it gets thinner than a pixel.
  float fine=smoothstep(.10,.03,px),rays=.5+.5*cos(w*dot(uSp,vec3(8.,16.,24.))),can=pow(.5+.5*cos(w*dot(uSp,vec3(48.,48.,24.))),6.);
- float pig=mix(smoothstep(.25,.85,rays*.55+n1*.75),smoothstep(0.,1.,rays)*.55+.20*n1,uSp.x)*smoothstep(.08,.45,u);
+ float pig=mix(smoothstep(.25,.85,rays*.55+n1*.75),smoothstep(0.,1.,rays)*.55+.20*n1,uSp.x)*smoothstep(.08,.45,u);pig*=mix(1.,.34,uSp.z*(1.-dk)); // by day the flat one's rays stay pale, or it looks like an umbrella
  // The mane's canals: sixteen fine clean lines, drawn at their true width or fainter, never blurred.
  // Rim, hem and canals are measured in screen pixels, so none of them can get thinner than the grid, however the lappets curl.
  float fw=fwidth(vQ.y)*8.+1e-5,rw=max(.0085/px,1.25),rq=abs(sin(v*8.))/fw/rw,rib=uSp.x*exp(-rq*rq)*min(.0085/px/rw,1.)*smoothstep(.10,.26,u)*smoothstep(1.,.90,u)*(1.-smoothstep(.02,.05,pr))*(1.-smoothstep(.16,.42,fw))*smoothstep(1.,5.,eS);
@@ -95,7 +95,9 @@ void main(){vec3 c0=vec3(uCam.x,uCam.y*uFlip,uCam.z),d=vW-c0;float dist=length(d
   e+=iri(u*.9-uLT*.1/6.2831853+vt)*rb*(.10+1.05*run*run*run)*(uPart>.5?1.:.2);a=min(a+rb*.10,1.);}
  e*=(.11+.95*dk+.30*SETG())*(.72+gl*.26+.12*uBreath)*(uPart>.5?1.:.7)*soft;float far=gl_FrontFacing==(uFlip>0.)?1.:.52;
  vec3 qc=coreP()-c0;float bl=length(cross(d,qc))/uMed.w;vec3 thru=W*vec3(1.,.86,.72)*mix(vec3(1.),vec3(1.50,1.26,.36),SETG()*uSp.x)*(exp(-bl*bl*9.)*.50+lamp(vW)*.16)*(.16+.60*dk+.34*exp(-uSun.y*uSun.y*40.)*(1.-uEcl))*(.85+.2*uBreath+gl*.3);e+=thru*soft*(1.+1.1*uAns.z)+mix(W,G,.35)*ansAt(u)*(.20+.22*pig)*soft;
- o=air(tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
+ // Before the sunset cloud: a deeper, richer body that hides more of it, drawn by its lit edge.
+ float ds=uDusk*uSp.x,edge=clamp(limb+.5*rib,0.,1.);a=mix(a,1.-(1.-a)*(1.-a),ds*.65);vec3 dusk=mix(vec3(1.),mix(vec3(.75,.57,.59),vec3(1.50,1.36,1.20),edge),ds);
+ o=air(dusk*tame((lit*a+e*(.25+.75*a))*mix(1.,far,.8)*mix(1.62-.74*pig,(1.20-.42*pig)*(1.+.35*rib),uSp.x)*mix(vec3(1.),vec3(1.08,.88,.80)*mix(vec3(1.),vec3(.96,.76,.66),SETG()),uSp.x)*mix(1.,.72,smoothstep(.009,.020,pr))*mix(1.12,.80,smoothstep(.2,.9,nv)),satK()),a*.90,d,dist,1.5);}`;
 // Oral arms and veils: ruffled sheets, far richer along their free edges than at the root.
 SH.armV = ENV + MED + `uniform float uCnt;centroid out vec3 vN;out vec3 vW;centroid out vec3 vQ;
 vec3 arm(float w,float s,float n){float fine=1.-.75*smoothstep(.009,.022,distance(uMed.xyz,uCam)*uPxR/uMed.w),v=(n+.5)/uCnt*6.2831853+uMedB.y*7.,h=h1(n+uMedB.y*31.),ph=uMedB.x,aw=abs(w);float L=sel(3.0,4.3,1.35)*(.72+.45*h);
@@ -122,7 +124,8 @@ void main(){vec3 d=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(d);d/=d
  // Folds seen edge-on gather light, faces stay clear and deep; the lamp warms whatever hangs close to it.
  vec3 e=mix(mix(W,G,smoothstep(0.,.30,s)),vec3(1.,.70,.66),.25)*(.13+.36*(1.-facing)+.20*smoothstep(.45,.92,w)+.18*spine*(1.-s))+W*vec3(1.,.82,.80)*lm*.95+ir*film*(1.-nv)*.12+mix(G,vec3(1.,.9,.8),.35)*waveAt(1.+s*2.2)*.50;
  e*=(.14+1.0*dk+.26*SETG())*(.72+uMedB.w*.26+.12*uBreath)*(.55+.45*shade);e+=mix(W,G,.30+.25*s)*ansAt(1.+s*2.2)*(.30+.35*spine+.25*st);float hv=.62+.60*fract(vQ.z*.618+.2);
- o=air(tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45);}`;
+ float ds=uDusk*uSp.x;a=mix(a,1.-(1.-a)*(1.-a),ds*.6);
+ o=air(mix(vec3(1.),mix(vec3(1.12,1.02,.98),vec3(.66,.46,.48),facing),ds)*tame((lit+e)*1.42*nr*hv*mix(vec3(1.),vec3(1.30,1.32,1.28),SETG()*uSp.x),.68)*a,a*mix(.95,.62,facing),d,dist,.45);}`;
 // Marginal tentacles: hair-thin ribbons, never narrower than a pixel or so; thinner ones fade instead.
 SH.tentV = ENV + MED + `uniform float uCnt,uFirst,uSeg;out vec2 vQ;out float vA,vD,vL;
 void main(){float k=float(gl_InstanceID)+uFirst,s=float(gl_VertexID/2)/uSeg,sd=float(gl_VertexID%2)*2.-1.;
