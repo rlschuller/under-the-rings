@@ -396,7 +396,7 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.5 : 2.7], uNt: [nEarly, nLate], uBank: +(this.phase > .25 && this.phase < .75) * sm(-.17, -.01, e) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.5 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uBank: +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: night * (.32 + .4 * Math.max(0, Math.sin(t * .017)) + .25 * moment - .12 * nLate + this.auroraSurge),
     };
@@ -506,7 +506,11 @@ class World {
       GLX.use(p, env, this.weather.env); GLX.tri();
       if (t === this.veil) this.curtain.draw(env);
     }
-    if (env.uBank > .002) { this.bankN = (this.bankN + 1) & 15; GLX.bind(this.bankT); gl.scissor(jump ? 0 : this.bankN * 128, 0, jump ? 2048 : 128, 640); GLX.use(pr.bank, env); GLX.tri(); }
+    if (env.uBank > .002) { // a strip a frame; after a jump in time a quarter a frame, and the clouds wait until the map is whole
+      if (jump) { this.bankN = -1; this.bankWait = 4; }
+      const n = this.bankWait > 0 ? 8 : 1; this.bankN = (this.bankN + 1) % (32 / n); GLX.bind(this.bankT); gl.scissor(this.bankN * 64 * n, 0, 64 * n, 640); GLX.use(pr.bank, env); GLX.tri();
+      if (n > 1 && --this.bankWait > 0) env.uBank = 0; else if (n > 1) this.bankN = 31;
+    }
     gl.disable(gl.SCISSOR_TEST); if (jump || this.skyStrip % 4 === 3) GLX.mips(this.giant.texs[0]);
     this.renderPano(env);
 
