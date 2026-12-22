@@ -173,66 +173,78 @@ SH.haloF = ENV + MEDF + `in vec3 vP;in vec2 vQ;out vec4 o;void main(){vec2 b=vQ-
  float a=m*mix(.50,1.,uSp.x)*mix(.34,.84,max(DK(),set*.8))*mix(.35,1.,T);vec3 air0=pano(normalize(vec3(d.x,max(d.y,.012),d.z)),5.)*mix(vec3(.96),mix(vec3(.40,.43,.52),vec3(.56,.45,.52),set*(1.-uNight)),max(DK(),set));
  o=vec4(air0*a+tame(mix(glowC(),warmC(),.30*exp(-r*14.)),.7)*g*max(DK(),set*.55)*(.040+.010*uMedB.w+.010*uBreath+.030*uAns.z)*T,a)*uVis;}`;
 
-// ---- The leviathan: something enormous, mostly haze ----
+// ---- The leviathan: something enormous, far behind everything, mostly air ----
 // uLvA: centre, length. uLvB: heading, strength, roll. uLvP: pitch.
-// Four parts, drawn as instances of one tube grid from far to near: 0 far flipper, 1 flukes, 2 body, 3 near flipper. vI: along, around, part.
-SH.levV = ENV + `uniform mat4 uVP;uniform float uFlip,uLT;uniform vec4 uLvA;uniform vec3 uLvB;uniform float uLvP;uniform vec2 uGridN;centroid out vec3 vN,vW;centroid out vec3 vI;
+// Five parts, drawn as instances of one tube grid from far to near: 4 its wake, 0 far flipper, 1 flukes, 2 body, 3 near flipper. vI: along, around, part. vB: the place in the body's own frame.
+SH.levV = ENV + `uniform mat4 uVP;uniform float uFlip,uLT;uniform vec4 uLvA;uniform vec3 uLvB;uniform float uLvP;uniform vec2 uGridN;centroid out vec3 vN,vW;centroid out vec3 vI,vB;
 float T,sg;int pt;
 // One slow wave runs the length of the animal and grows toward the tail; L is the distance behind the snout, and may pass 1 for the flukes.
-vec3 spine(float L,vec3 p){p.y+=.088*(.08+.92*L*L)*sin(L*4.2-T)-.20*(L-.38)*(L-.38);p.z+=.030*L*L*sin(L*2.4-T*.5);return p;}
-// A humpback: a long low head over a deep throat, an arched back with a trace of a fin, a narrow tail stock.
-vec3 trunk(float l,float a){float c=cos(a),s=sin(a),L=clamp(l,0.,1.),h0=1.-min(L/.40,1.),h1=1.-min(L/.29,1.),ru=pow(max(1.-h0*h0,1e-5),.80),rl=pow(max(1.-h1*h1,1e-5),.64),tip=sqrt(smoothstep(-.01,.10,1.-L));
- float w=.080*rl*(1.-.80*smoothstep(.32,.95,L)),hu=.060*ru*(1.-.66*smoothstep(.36,.95,L))+.011*exp(-pow((L-.665)/(L<.665?.050:.022),2.))*s*s*s*s*s*s,hl=.112*rl*(1.-.80*smoothstep(.24,.88,L));
+vec3 spine(float L,vec3 p){p.y+=.094*(.07+.93*L*L)*sin(L*4.0-T)-.17*(L-.38)*(L-.38);p.z+=.034*L*L*sin(L*2.4-T*.5);return p;}
+// A great whale: a long low head over a deep throat, an arched back with a trace of a fin far down it, a narrow tail stock.
+vec3 trunk(float l,float a){float c=cos(a),s=sin(a),L=clamp(l,0.,1.),h0=1.-min(L/.42,1.),h1=1.-min(L/.31,1.),ru=pow(max(1.-h0*h0,1e-5),.76),rl=pow(max(1.-h1*h1,1e-5),.62),tip=sqrt(smoothstep(-.01,.10,1.-L));
+ float w=.073*rl*(1.-.82*smoothstep(.32,.96,L)),hu=.056*ru*(1.-.64*smoothstep(.38,.96,L))+.009*exp(-pow((L-.715)/(L<.715?.050:.020),2.))*s*s*s*s*s*s,hl=.098*rl*(1.-.78*smoothstep(.24,.90,L));
  return spine(L,vec3(.42-L,((s>0.?hu:hl)*s)*tip,c*w*tip+c*.0006));}
-// Flippers like long wings: they rise and sink with the stroke, the tip answering late, the thin trailing edge last.
-vec3 flipper(float u,float a){float k=.5-.5*cos(a),U=clamp(u,0.,1.),q=1.-U,e=pow(max(1.-U*U*U,1e-5),.60)*(.78+.34*U*(1.-U)*2.6),ph=(pt==3?-1.36:-.42)+.27*sin(T-.6-U*1.3-k*.5);
- vec3 r=vec3(.118,-.040,.052*sg);float sp=.315*U,cw=.058*e;
- vec3 p=r+vec3(-sp*(.30+.62*U),sp*sin(ph)*(1.-.12*U),sg*sp*cos(ph));vec3 S=normalize(vec3(-.30-1.24*U,sin(ph),sg*cos(ph))),C=normalize(vec3(1.,0.,0.)-S*S.x);if(pt==3)C=C*.900+cross(S,C)*.435;p+=C*cos(a)*cw+cross(S,C)*sin(a)*cw*.13;p.y+=.013*k*U*sin(U*7.-T*2.+k)-.020*k*U;return spine(.30,p);}
-// Flukes from tip to tip in one sheet: swept leading edges, a notch between, tips that trail like silk.
-vec3 fluke(float u,float a){float v=clamp(u,0.,1.)*2.-1.,av=abs(v),k=.5-.5*cos(a),r=pow(max(1.-av*av,1e-5),.72);
- float lead=.925+.125*pow(av*av+.004,.80),ch=.112*r*(1.-.22*exp(-av*av*60.))+.0008;float L=lead+ch*k+.020*av*av*k;
- vec3 p=vec3(.42-L,sin(a)*ch*.055,.225*v*(1.-.10*av*av));p=spine(L,p);p.y+=av*av*.062*sin(T*-1.+2.6)+.010*k*av*sin(av*6.-T*2.);return p;}
-vec3 f(float l,float a){return pt==2?trunk(l,a):pt==1?fluke(l,a):flipper(l,a);}
-void main(){int nx=int(uGridN.x)+1;float l=float(gl_VertexID%nx)/uGridN.x,a=float(gl_VertexID/nx)/uGridN.y*6.2831853,c=cos(uLvB.x),s=sin(uLvB.x);T=uLT*.60;pt=gl_InstanceID;
+// Flippers a third of the body long, slim and swept like a scythe: they rise and sink with the stroke, the tip answering late.
+vec3 flipper(float u,float a){float k=.5-.5*cos(a),U=clamp(u,0.,1.),e=pow(max(1.-U*U*sqrt(U),1e-5),.80)*(.82+.62*U*(1.-U))*(1.+.035*k*sin(U*37.)*U),ph=(pt==3?-1.48:-.40)+.25*sin(T-.6-U*1.3-k*.4);
+ vec3 r=vec3(.118,-.036,.047*sg);float sp=.280*U,cw=.031*e;
+ vec3 p=r+vec3(-sp*(.10+.66*U),sp*sin(ph)*(1.-.16*U),sg*sp*cos(ph));vec3 S=normalize(vec3(-.10-1.32*U,sin(ph),sg*cos(ph))),C=normalize(vec3(1.,0.,0.)-S*S.x);if(pt==3)C=C*.940+cross(S,C)*.340;p+=C*cos(a)*cw+cross(S,C)*sin(a)*cw*.17;p.y-=.014*k*U;return spine(.30,p);}
+// Flukes from tip to tip in one thin sheet: swept leading edges, a notch between, tips that trail.
+vec3 fluke(float u,float a){float v=clamp(u,0.,1.)*2.-1.,av=abs(v),k=.5-.5*cos(a),r=pow(max(1.-av*av,1e-5),.80);
+ float lead=.925+.135*pow(av*av+.004,.76),ch=.118*r*(1.-.26*exp(-av*av*60.))+.0008,L=lead+ch*k+.022*av*av*k;
+ vec3 p=vec3(.42-L,sin(a)*ch*.05,.245*v*(1.-.10*av*av));p=spine(L,p);p.y+=av*av*.058*sin(2.6-T)+.008*k*av*sin(av*6.-T*2.);return p;}
+// What it leaves behind: the air it has stirred, a veil that widens from the flukes and keeps the shape of the last strokes.
+vec3 wake(float u,float a){float L=1.02+.62*u,v=cos(a);vec3 p=spine(1.,vec3(.42-1.,0.,0.));return p+vec3(1.-L,.050*sin(4.-T-(L-1.)*7.)-.050*sin(4.-T)-.10*(L-1.),v*(.20+.05*u));}
+vec3 f(float l,float a){return pt==2?trunk(l,a):pt==1?fluke(l,a):pt==4?wake(l,a):flipper(l,a);}
+void main(){int nx=int(uGridN.x)+1;float l=float(gl_VertexID%nx)/uGridN.x,a=float(gl_VertexID/nx)/uGridN.y*6.2831853,c=cos(uLvB.x),s=sin(uLvB.x);T=uLT*.50;pt=(gl_InstanceID+4)%5;
  sg=dot(vec2(-s,c),uCam.xz-uLvA.xz)>0.?1.:-1.;if(pt==0)sg=-sg;
- if(pt==2)l=l<.12?l*l/.24:(l-.06)/.94;else l=pt==1?.5-.5*cos(l*3.14159265):l*(1.6-.6*l);
+ if(pt==2)l=l<.12?l*l/.24:(l-.06)/.94;else if(pt==1)l=.5-.5*cos(l*3.14159265);else if(pt!=4)l*=1.6-.6*l;
  float h=pt==2?.004:.012,l0=clamp(l,h+.0005,1.-h-.0005);vec3 p=f(l,a),x=f(l0+h,a)-f(l0-h,a),y=f(l0,a+.03)-f(l0,a-.03),n=normalize(cross(y,x)+vec3(0.,1e-9,0.));mat3 M=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
- // The tail rolls a little further than the chest, so that the flukes show their breadth.
- float r=uLvB.z*(1.-.15*smoothstep(.10,-.50,p.x)),cp=cos(uLvP),sp=sin(uLvP);mat3 K=mat3(cp,sp,0.,-sp,cp,0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cos(r),sin(r),0.,-sin(r),cos(r));
- vW=M*(K*p)*uLvA.w+uLvA.xyz;vN=M*(K*n);vI=vec3(l,a,float(pt));gl_Position=uVP*vec4(vW.x,vW.y*uFlip,vW.z,1.);}`;
-// A sister of the medusae: clear flesh in veils of blue to rose, a lamp in the chest, a rim that gathers the sun. Every tone is taken from the bright air behind it. No texture: nothing on the skin to speckle.
-SH.levF = ENV + `centroid in vec3 vN,vW,vI;out vec4 o;uniform float uFlip,uLT;uniform vec4 uLvA;uniform vec3 uLvB;
-void main(){vec3 q=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(q),l=clamp(vI.x,0.,1.),a=vI.y,s=sin(a),k=cos(a),T=uLT*.60;vec3 d=q/dist,N=normalize(vN+vec3(0.,1e-5,0.));if(dot(N,d)>0.)N=-N;
- float nv=abs(dot(N,d)),up=.5+.5*N.y,ppu=uLvA.w/(dist*uPx),hz=smoothstep(4500.,15000.,dist),al,fr;
- vec3 mist=pano(normalize(vec3(d.x,max(d.y*.92,.03),d.z)),5.),sc=uSunCol/max(max(uSunCol.r,uSunCol.g),max(uSunCol.b,1e-3));float Y=mix(dot(mist,vec3(.3,.5,.2)),dot(hazeAt(d),vec3(.3,.5,.2)),.34); // the bright band above the sea lights it too, so that it stays clear of the deep noon sky
- vec3 deep=Y*vec3(.07,.27,.66),aqua=Y*vec3(.42,1.02,1.28),rose=Y*vec3(1.50,.80,1.12),pearl=Y*vec3(1.62,1.40,1.46),c;
- float sun=smoothstep(-.35,1.,dot(N,uSun))*uSunVis;
- if(vI.z>1.5&&vI.z<2.5){
-  // Veils: broad and slow, one behind the other.
-  float v=up+.13*sin(l*6.-T*.25+s*1.4)+.07*sin(l*11.+T*.15-s*2.6),belly=smoothstep(.52,.10,v)*smoothstep(.86,.50,l);
-  c=mix(deep,aqua,smoothstep(.66,.20,v)*.60);c=mix(c,mix(rose,pearl,smoothstep(.30,.0,v)*.45),belly*.66);
-  // The throat: long pale lines from the chin to the navel.
-  float g=a*19.+.9*sin(l*8.-.6),R=.082*(1.-.74*smoothstep(.30,.93,l))*ppu,w=19./(R*max(nv,.12)),pl=pow(.5+.5*cos(g),2.)*smoothstep(1.5,.5,w)*smoothstep(-.22,-.62,s+.10-.5*max(l-.25,0.))*smoothstep(.015,.08,l)*smoothstep(.56,.34,l);
-  c=mix(c,pearl,.32*pl);
-  // Jaw line and eye.
-  float ms=-.02-2.1*l+7.5*max(l-.12,0.)*max(l-.12,0.),mo=exp(-pow((s-ms)/.085,2.))*smoothstep(.0,.04,l)*smoothstep(.225,.16,l),ey=exp(-pow((l-.212)/.0075,2.)-pow((s+.36)/.075,2.));
-  c*=1.-.34*mo-.50*ey;
-  // Light inside: a warm lamp in the chest, and a cooler breath that runs down the back to the tail.
-  float br=.80+.20*sin(T*.5-l*4.),la=exp(-pow((l-.30)/.085,2.)-pow((s+.42)/.50,2.))*nv,sp=exp(-pow((s-.05)/.50,2.))*smoothstep(.24,.50,l)*smoothstep(1.,.62,l)*nv;
-  c+=Y*(vec3(1.15,.50,.34)*la*.72+vec3(.20,.56,.62)*sp*.26)*br;
-  fr=pow(1.-nv,2.);
-  al=smoothstep(0.,min(2.8,.50*R),R*(1.-sqrt(max(1.-nv*nv,0.)))+.12*R*nv)*smoothstep(1.,.965,l); // opaque: rings and clouds end at its outline
- }else{
-  // Fins: thin sheets. e: from the leading edge (0) to the trailing edge (1); t: from root to tip.
-  float e=.5-.5*k,t=vI.z<1.5&&vI.z>.5?abs(l*2.-1.):l;
-  c=mix(deep,aqua,smoothstep(.0,.9,e*.8+.3*t)*.8);c=mix(c,rose,smoothstep(.40,1.15,e*.75+t*.45)*.75);
-  float g=k*11.+t*2.,ry=pow(.5+.5*cos(g),2.)*smoothstep(3.,9.,.058*ppu*nv)*smoothstep(1.,.6,t);c=mix(c,pearl,.16*ry);
-  c+=sc*Y*.16*uSunVis*t;fr=.55*exp(-e*9.)+.30*exp(-(1.-e)*8.);
-  al=mix(1.,.55,smoothstep(.50,1.10,e*.60+t*.55))*smoothstep(0.,.32,1.-abs(k))*smoothstep(1.,.93,t);
-  if(vI.z<.5||vI.z>2.5)al*=smoothstep(.02,.18,t);
+ // The tail rolls further than the chest, so that the flukes show their breadth.
+ float r=uLvB.z*(1.+.55*smoothstep(-.30,-.56,p.x)),cp=cos(uLvP),sp=sin(uLvP);mat3 K=mat3(cp,sp,0.,-sp,cp,0.,0.,0.,1.)*mat3(1.,0.,0.,0.,cos(r),sin(r),0.,-sin(r),cos(r));
+ vB=p;vW=M*(K*p)*uLvA.w+uLvA.xyz;vN=M*(K*n);vI=vec3(l,a,float(pt));gl_Position=uVP*vec4(vW.x,vW.y*uFlip,vW.z,1.);}`;
+// Real light on real skin, then miles of air in front of it: the sun on the back, the glow of the horizon under the belly, and the sky taking back the rest, first below and toward the tail.
+SH.levF = ENV + `centroid in vec3 vN,vW,vI,vB;out vec4 o;uniform float uFlip,uLT,uLvP;uniform vec4 uLvA;uniform vec3 uLvB;
+void main(){vec3 q=vW-vec3(uCam.x,uCam.y*uFlip,uCam.z);float dist=length(q),l=clamp(vI.x,0.,1.),a=vI.y,s=sin(a),k=cos(a),T=uLT*.50;vec3 d=q/dist,N=normalize(vN+vec3(0.,1e-5,0.));
+ vec3 mist=pano(normalize(vec3(d.x,max(d.y,.03),d.z)),5.),hz=hazeAt(d);float st=min(1.,uLvB.y*1.14);
+ if(vI.z>3.5){ // the wake: brighter air in slow strands, gone before its end
+  float e=1.-k*k,x=k+.10*sin(l*5.-T),g=e*e*(.42+.58*pow(.5+.5*cos(x*9.+1.2*sin(l*4.-T*.5)),2.)),w=g*smoothstep(0.,.10,l)*pow(1.-l,2.)*.30*st;
+  o=vec4(mix(mist,hz,.6)*1.25*w,w*.75);return;}
+ if(dot(N,d)>0.)N=-N;
+ float nv=abs(dot(N,d)),ppu=uLvA.w/(dist*uPx),al,oc=1.,thin=0.,la=0.;vec3 alb,back=vec3(.046,.112,.225),pale=vec3(.43,.45,.51);
+ if(vI.z>1.5){if(vI.z<2.5){
+  float cp=cos(uLvP),R=.076*(1.-.74*smoothstep(.30,.93,l))*ppu;vec3 ax=vec3(cos(uLvB.x)*cp,sin(uLvP),sin(uLvB.x)*cp),ar=cross(N,ax);
+  // The throat: fine furrows from the chin to the navel, each catching the light on its lower lip.
+  float g=a*30.+.9*sin(l*8.-.6)+.5*sin(l*21.+s*6.),w=30./(R*max(nv,.12)),m=smoothstep(1.7,.6,w)*smoothstep(-.10,-.45,s+.10-.5*max(l-.25,0.))*smoothstep(.015,.08,l)*smoothstep(.58,.36,l),fu=pow(.5+.5*cos(g),3.);
+  N+=ar*sin(g)*fu*.42*m;oc-=.19*fu*m;
+  // Broad folds where the body bends.
+  N+=ax*(.050*sin(l*46.+2.2*sin(a*2.+l*5.))+.035*sin(l*83.-1.6*sin(a*3.)))*smoothstep(.20,.55,l)*smoothstep(1.,.80,l)*smoothstep(.03,.10,R/ppu*12.)*smoothstep(8.,22.,R);N=normalize(N);
+  // Dark above, pale below, along a wandering line; the skin is never quite one tone.
+  float v=s+.12*sin(l*9.+.6)+.05*sin(l*23.+k*3.);alb=mix(back,pale,smoothstep(.12,-.60,v)*smoothstep(.90,.52,l));
+  alb*=1.+.07*sin(l*17.+s*4.+1.7*sin(k*3.+l*7.))+.05*sin(l*31.-s*7.+k*2.);
+  // Three old scars, long and thin.
+  float wd=max(.016,1.2/R);vec3 sc=vec3(a-(.70+.9*l),a-(2.35-1.1*(l-.4)),a-(.10+1.3*(l-.62)));sc=exp(-sc*sc/(wd*wd))*vec3(smoothstep(.34,.42,l)*smoothstep(.60,.48,l),smoothstep(.22,.30,l)*smoothstep(.52,.40,l),smoothstep(.55,.62,l)*smoothstep(.78,.70,l));alb+=.09*(sc.x+sc.y+sc.z)*min(1.,.016*R/.8+.3);
+  // Jaw and eye; the jaw and the flipper lay soft shade on what lies under them.
+  float ms=-.02-2.1*l+7.5*max(l-.12,0.)*max(l-.12,0.),t=ms-s,jw=smoothstep(.0,.04,l)*smoothstep(.225,.15,l);
+  oc*=1.-.44*jw*smoothstep(-.07,.07,t)*exp(-max(t,0.)*6.);oc*=1.-.44*exp(-pow((l-.212)/max(.0065,2.2/ppu),2.)-pow((s+.36)/.060,2.));
+  oc*=1.-.42*exp(-pow((l-.35)/.075,2.)-pow((s+.72)/.34,2.));
+  la=exp(-pow((l-.30)/.10,2.)-pow((s+.40)/.50,2.))*nv*(.80+.20*sin(T*.5));
+  al=smoothstep(0.,min(2.8,.50*R),R*(1.-sqrt(max(1.-min(nv*nv,1.),0.)))+.12*R*nv)*smoothstep(1.,.965,l); // opaque: rings and clouds end at its outline
+ }}
+ if(vI.z<1.5||vI.z>2.5){
+  // Fins: e from the leading edge (0) to the trailing edge (1), t from root to tip.
+  float e=.5-.5*k,t=vI.z<1.5&&vI.z>.5?abs(l*2.-1.):l;thin=smoothstep(.15,1.,e*.7+t*.4);
+  alb=mix(back,pale,mix(.30,.70,smoothstep(.3,-.4,N.y))*(1.-.25*t));oc=.80+.20*smoothstep(0.,.35,t);
+  al=(1.-.16*thin)*smoothstep(0.,.40,1.-abs(k))*smoothstep(1.,.82,t)*smoothstep(.03,.30,nv);if(vI.z<.5||vI.z>2.5)al*=smoothstep(.03,.30,t);
  }
- c+=Y*sc*(.15*sun*sun*nv+fr*(.25+1.75*smoothstep(.30,.95,up)*uSunVis))+Y*vec3(.62,.66,.92)*fr*.70*(1.-up);
- c=mix(c,mist*1.01,hz*.93);al*=min(1.,uLvB.y*1.14);o=vec4(c*al,al);}`;
+ float up=.5+.5*N.y,nl=dot(N,uSun),sun=smoothstep(-.18,1.,nl)*uSunVis,fr=pow(1.-min(nv,1.),3.);
+ vec3 fill=mix(hz*vec3(.43,.56,.82),mix(mist,hz,.30)*.9,smoothstep(.15,.95,up));
+ // Low in the bright band it stands as a blue shape against the light; high in the deep sky it is the light one, lit from the sea and the horizon below.
+ float E=smoothstep(.08,.22,d.y);vec3 c=alb*mix(vec3(.52,.72,1.),vec3(1.),E)*(uSunCol*mix(.22,.36,E)*sun*mix(1.,oc,.7)+fill*mix(1.15,2.9,smoothstep(.20,.42,d.y))*oc);
+ c+=uSunCol*(.010*pow(max(dot(N,normalize(uSun-d)),0.),10.)*sun*smoothstep(1.,.55,vI.z>1.5?l:1.)+thin*.030*vec3(1.05,.74,.80)*smoothstep(.2,-.9,nl)*uSunVis)+(mist*.30+uSunCol*.085*sun*smoothstep(.55,.95,up))*fr*up;
+ c+=dot(hz,vec3(.3,.5,.2))*vec3(.62,.24,.22)*la*.52;
+ // The air between: thicker with distance, low down and toward the tail.
+ float th=.98*exp(-max(dist-2400.,0.)/5200.)*(1.-.42*smoothstep(-.02,-.62,vB.x))*(1.-.40*smoothstep(.03,-.26,vI.z>2.5||vI.z<.5?-.05:vB.y))*mix(1.,.88,thin);
+ c=mix(mix(mist,hz,.22*smoothstep(.0,-.3,vB.y)+.10),c,th);al*=st*(1.-.18*smoothstep(-.44,-.70,vB.x));o=vec4(c*al,al);}`;
 
 // ---- The lanterns: a drift of small medusae that surfaces in the night ----
 // The same animals as above, drawn from the same code: bell, stomach, arms and tentacles of one body are one mesh, ordered back to front,
