@@ -437,8 +437,10 @@ float moonShade(vec3 n,vec4 M){vec3 e=M.xyz-n;float s=dot(e,uSun);if(s<0.)return
 float highCloud(vec3 m,float px){float a=uTime*.0016,c=cos(a),s=sin(a);m.xz=vec2(c*m.x-s*m.z,s*m.x+c*m.z);vec3 w=texture(uN3,m*vec3(.55,.9,.55)+.2).yzw;
  float n=texture(uN3,m*vec3(.62,2.3,.62)+w*.10).x+.42*texture(uN3,m*vec3(1.5,6.2,1.5)+w*.16+.4).x+.22*texture(uN3,m*vec3(3.4,13.,3.4)+w*.2).x*smoothstep(.02,.006,px);return smoothstep(.10,.52,n);}
 // rgb is premultiplied light, a is coverage; body is how much of that is the planet rather than ring.
+// How far a point n of the limb lies on our side of the ring plane (1) or below it, where the near rings pass in front (-1). It knows nothing of ringlets, so what follows it stays whole.
+float above(vec3 n){return dot(n,uRingN)*(dot(uPl,uRingN)<0.?1.:-1.);}
 vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.70)return vec4(0);vec3 C=uPl*PD;float b=dot(d,C),q=b*b-(PD*PD-PR*PR);
- float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,lm=1.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
+ float off=acos(clamp(cd,-1.,1.))-PA;vec3 pc=vec3(0);float pa=0.,tp=1e9,dn=dot(d,uRingN);dn=abs(dn)<1e-4?1e-4:dn;float tr=dot(C,uRingN)/dn;
  vec4 M1=moonlet(RM,.020,uOrbit.x),M2=moonlet(RO,.021,uOrbit.y);M2.xyz=normalize(M2.xyz+uRingN*RO*.25*cos(uOrbit.y-4.189))*RO; /* the outer moon's path is tipped: near us it crosses the giant's face, well clear of the arch */float sN=dot(uRingN,uSun);
  vec4 ring=vec4(0);
  if(tr>0.){vec3 h=(d*tr-C)/PR;float r=length(h);if(r>1.2&&r<2.7){vec3 hh=h/r;vec3 gr=(hh-uRingN*(dot(hh,d)/dn));gr-=d*dot(gr,d);float w=length(gr)*tr/PR*uPx;
@@ -453,10 +455,10 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   vec3 rc=mix(T.rgb,T.rgb*iri(r*.9-uTime*.004+side*.25)*1.75,.05+.16*uDream);
   vec3 c=rc*I*shc;c+=rc*A*(vec3(.010,.022,.030)+uShine*.10);
   ring=vec4(c,clamp(A*1.02,0.,1.));}}
- if(q>0.&&b>0.){tp=b-sqrt(q);vec3 n=(d*tp-C)/PR,R,U,F;discBasis(R,U,F);
+ if(q>0.&&b>0.){tp=b-sqrt(q);vec3 n=(d*tp-C)/PR,R,U,F;discBasis(R,U,F);float ab=above(n),rim=mix(smoothstep(-.30,.34,ab),1.,uEcl),low=smoothstep(-.10,-.62,ab)*(1.-uEcl);
   vec2 uv=vec2(dot(n,R),dot(n,U))/1.02*.5+.5;float ts=float(textureSize(uGiant,0).x);vec4 t=textureLod(uGiant,uv,clamp(log2(uPx*2.06*ts)-.25,0.,5.));
-  float nl=dot(n,uSun),mu=max(dot(n,-d),0.);lm=mu;float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
-  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7){float sa=ringD(n+uSun*st,r,.012+.02*(1.-mu),.015,M1.xyz).a;li*=1.-.94*(1.-pow(1.-min(sa,1.),1.8))*smoothstep(.01,.08,abs(sN));}}
+  float nl=dot(n,uSun),mu=max(dot(n,-d),0.);float li=smoothstep(-.10,1.,nl);li=li*(.55+.45*li)*.52;
+  float st=-dot(n,uRingN)/(abs(sN)<2e-3?(sN<0.?-2e-3:2e-3):sN);if(st>0.){float r=length(n+uSun*st);if(r>1.2&&r<2.7){float sa=ringD(n+uSun*st,r,.020+.035*(1.-mu),.015,M1.xyz).a;li*=1.-mix(.34,.94,smoothstep(.05,.62,mu))*(1.-pow(1.-min(sa,1.),1.8))*smoothstep(.01,.08,abs(sN));}}
   li*=moonShade(n,M1)*moonShade(n,M2);
   vec3 al=t.rgb;
   // Depth: the gas stands in relief to the light, thin ice cloud rides above it with its shadow a step behind, and haze thickens toward the limb
@@ -464,19 +466,19 @@ vec4 giant(vec3 d,float dark,out float body){body=0.;float cd=dot(d,uPl);if(cd<.
   if(uAtm>0.){float lb=max(log2(uPx*2.06*ts),0.)+2.;vec3 k3=vec3(.30,.50,.20);float up=dot(al,k3);al*=1.+uAtm*clamp((up-dot(textureLod(uGiant,uv+Ls*.0075,lb).rgb,k3))*.85,-.30,.26);
    vec3 sh=uSun-n*nl;hc=highCloud(vec3(dot(n,g1),dot(n,uRingN),dot(n,g3)),uPx*PD);vec3 n2=n+sh*.045;hs=highCloud(vec3(dot(n2,g1),dot(n2,uRingN),dot(n2,g3)),uPx*PD);al*=1.-uAtm*.34*hs*(1.-hc);
    al=mix(al,vec3(.74,.70,.66),uAtm*hc*.40);}vec3 c=al*li*mix(vec3(1.10,.42,.26),vec3(1.),smoothstep(-.04,.42,nl));c*=.30+.70*pow(mu,.55);
-  float fr=pow(1.-min(mu,1.),3.2);c+=mix(vec3(.10,.34,.42),vec3(.30,.62,.70),li)*fr*smoothstep(-.22,.55,nl)*.62;
-  if(uAtm>0.){float hb=pow(1.-min(mu,1.),1.9);c=mix(c,(vec3(.34,.44,.48)+al*.25)*li,uAtm*hb*.62);                                // haze gathers toward the limb
+  float fr=pow(1.-min(mu,1.),3.2);c+=mix(vec3(.10,.34,.42),vec3(.30,.62,.70),li)*fr*smoothstep(-.22,.55,nl)*.62*rim;
+  if(uAtm>0.){float hb=pow(1.-min(mu,1.),1.9);c=mix(c,(vec3(.34,.44,.48)+al*.25)*li,uAtm*hb*mix(.30,.62,rim));                                // haze gathers toward the limb
    c+=vec3(.62,.24,.13)*(.35+dot(al,vec3(.4)))*exp(-sq((nl-.03)/.115))*(.25+.75*mu)*uAtm*.050*(1.-uEcl);}                         // and glows where day ends
   c+=al*(uAmb*vec3(.50,.45,.50)+uAnti*.10*max(-n.y,0.))*uNoon*(.35+.65*mu); // the bright day sky fills its shaded side
   float nt=1.-smoothstep(-.18,.16,nl);                               // night side
   vec3 ec=mix(vec3(.95,.26,.09),vec3(.24,.52,.80),smoothstep(-.35,.25,n.y+.35*sin(uv.x*9.)));
   c+=al*vec3(.030,.058,.080)*(.35+.65*mu)*(1.+.25*uBreath)+ec*t.a*nt*(.095+.03*uPulse)*(.3+.7*mu);
-  float cs=max(dot(d,uSun),0.);c+=mix(vec3(1.,.30,.13),vec3(1.,.74,.50),pow(cs,12.))*(pow(1.-min(mu,1.),7.)*1.5+pow(1.-min(mu,1.),2.6)*.42*smoothstep(-.75,.35,nl)*(1.-uEcl))*pow(cs,7.); // light bent round the limb
-  vec3 e1=normalize(cross(uRingN,F)),e2=cross(e1,uRingN);float ph=atan(dot(n,e1),dot(n,e2))/6.2831853,co=acos(clamp(dot(n,uRingN),-1.,1.));
+  float cs=max(dot(d,uSun),0.);if(cs>.15)c+=mix(vec3(1.,.30,.13),vec3(1.,.74,.50),pow(cs,12.))*(pow(1.-min(mu,1.),7.)*1.5+pow(1.-min(mu,1.),2.6)*.42*smoothstep(-.75,.35,nl)*(1.-uEcl))*pow(cs,7.); // light bent round the limb
+  float co=acos(clamp(dot(n,uRingN),-1.,1.));if(co<.78&&nt*dark>.001){vec3 e1=normalize(cross(uRingN,F)),e2=cross(e1,uRingN);float ph=atan(dot(n,e1),dot(n,e2))/6.2831853; // only round the pole
   float cn=textureLod(uN2,vec2(ph,uTime*.0006),1.).r-.5,rays=textureLod(uN2,vec2(ph*3.,.3+uTime*.0011),1.).g;float ov=exp(-sq((co-.33-cn*.22)/.034))+.30*exp(-sq((co-.27-cn*.3)/.09));
-  c+=mix(vec3(.06,.75,.62),vec3(.45,.20,.75),smoothstep(.40,.62,rays))*ov*(.35+1.3*smoothstep(.35,.7,rays))*nt*.15*dark;
-  pc=c;pa=smoothstep(0.,uPx*1.5,-off);}
- if(tr<tp&&pa>0.)pc*=mix(1.,sq(sq(1.-ring.a))*mix(1.,.5,smoothstep(0.,.2,ring.a)),smoothstep(.62,.12,lm)*(1.-uEcl)); // the thin bright limb does not shine through the rings
+  c+=mix(vec3(.06,.75,.62),vec3(.45,.20,.75),smoothstep(.40,.62,rays))*ov*(.35+1.3*smoothstep(.35,.7,rays))*nt*.15*dark;}
+  pc=c;pa=smoothstep(0.,uPx*1.5+.030*low,-off)*(1.-.34*low);} // the bright air lies thicker over its foot: there the edge is soft and pale
+
  float ta=1.-(1.-pa)*(1.-ring.a);vec4 res=tr<tp?vec4(ring.rgb+pc*pa*(1.-ring.a),ta):vec4(ring.rgb*(1.-pa)+pc*pa,ta);
  body=pa*(tr<tp?1.-ring.a:1.);
  for(int i=0;i<2;i++){vec4 M=i==0?M1:M2;vec3 P=C+M.xyz*PR;float L=length(P);P/=L;float rr=M.w*PR/L,a=length(d-P);if(a<rr*1.3){float A=1.-smoothstep(rr-uPx*.8,rr+uPx*.8,a);if(tp<L)A*=1.-pa;if(i==1&&tr>0.&&tr<L)A*=1.-ring.a;A*=smoothstep(.05,.24,d.y); // low ones dissolve in the haze
@@ -541,9 +543,9 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  float body;vec4 g=giant(d,dark,body);float hz=exp(-.045/(max(d.y,0.)+.04));
  far+=st*(1.-max(ma.a,mb.a))*(1.-smoothstep(.0,.40,g.a));far*=(1.-g.a)*(1.-.55*g.a);far+=g.rgb*mix(mix(.62+.30*uAft,mix(.76,1.20,body/max(g.a,1e-3)),uNoon),1.,dark)*ext;
  // refracted light: a hair-thin hot ring with a coloured skirt while the sun is hidden
- float ao=off>0.?off:-off*1.9,rs=pow(max(cs,0.),9.);far+=(mix(vec3(1.,.42,.20),vec3(1.,.86,.70),rs)*exp(-ao*300.)*1.25+vec3(1.,.36,.17)*exp(-ao*60.)*.34+vec3(.30,.22,.30)*exp(-ao*17.)*.16)*rs*ec*ext;
+ if(ec>.0005){float ao=off>0.?off:-off*1.9,rs=pow(max(cs,0.),9.);far+=(mix(vec3(1.,.42,.20),vec3(1.,.86,.70),rs)*exp(-ao*300.)*1.25+vec3(1.,.36,.17)*exp(-ao*60.)*.34+vec3(.30,.22,.30)*exp(-ao*17.)*.16)*rs*ec*ext;}
  // the thin lit air above the day-side limb
- vec3 ln=normalize(d-uPl*dot(d,uPl)+1e-6);if(off>-.004)far+=vec3(.22,.56,.66)*exp(-max(off,0.)*260.)*smoothstep(-.15,.8,dot(ln,uSun))*.30*ext*(1.-g.a)*mix(1.-g.a,1.,uEcl);
+ vec3 ln=normalize(d-uPl*dot(d,uPl)+1e-6);if(off>-.004&&off<.07)far+=vec3(.22,.56,.66)*exp(-max(off,0.)*260.)*smoothstep(-.15,.8,dot(ln,uSun))*.30*ext*mix(smoothstep(-.30,.34,above(ln)),1.,uEcl)*(1.-g.a)*mix(1.-g.a,1.,uEcl);
  // diamond ring
  float bead=4.*open*(1.-open);if(bead>.001){vec3 sp=normalize(uSun-uPl*dot(uSun,uPl)+1e-6);float sa=max(PA,acos(clamp(dot(uSun,uPl),-1.,1.)));vec3 P=uPl*cos(sa)+sp*sin(sa);float a=length(d-P); /* the glow stays on the sun until the limb takes it */ far+=vec3(1.,.90,.76)*bead*(exp(-a*a*9000.)*9.+exp(-a*34.)*.8+exp(-a*10.)*.09);}
  float oc=mix(mix(.16+.24*uAft,.86,uNoon)*body+mix(.34+.16*uAft,.64,uNoon)*(g.a-body),.90*body+.78*(g.a-body),dark)*hz;vec3 bb=base;
@@ -556,7 +558,9 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
   col+=mix(vec3(.2,.75,.8),vec3(1.,.9,.75),u)*exp(-r*r/(w*w*(.3+u)))*u*u*u*uMetB[i].w*7.*sin(k*3.14159)*(.2+.8*dark);}
  if(dark>.003){vec2 vu=panoUv(d);vec3 ve=vec3(0);for(int i=0;i<4;i++){vec2 k=vec2(i<2?.75:-.75,(i&1)==0?.75:-.75);ve+=.25*textureLod(uVeil,vu+k/vec2(2048.,420.),0.).rgb;} // a soft tent: slanting rays stay smooth
   if(detail<.5&&uMoment>.003)for(float i=1.;i<5.;i++)ve+=uMoment*(.62-.09*i)*textureLod(uVeil,panoUv(normalize(d+vec3(0,i*.085,0))),0.).rgb;          // for the sea: swell draws the great curtain's light down into a long path
- col+=ve/(1.+1.3*max(ve.g,ve.b))*(1.-.86*g.a)*ext;}
+ // Over the rings the curtain thins to a breath, evenly and whatever the ringlet, and the ice answers with a little of its colour: so every line keeps its contrast.
+ float ov=0.;if(dot(d,uPl)>.70){float rt=dot(uPl,uRingN)/dot(d,uRingN)*PD,rr=length(d*rt-uPl*PD)/PR;if(rt>0.)ov=smoothstep(.95,1.45,rr)*(1.-smoothstep(2.3,3.1,rr));}ve/=1.+1.3*max(ve.g,ve.b);
+ col+=ve*(1.-.86*mix(g.a,max(g.a,.80),ov))*ext+col*ve*ov*.9;}
  vec4 bn=bank(d);bn*=1.-.85*(1.-uBankL)*g.a;   /* dusk clouds never blot out the rings */ col=col*(1.-bn.a)+bn.rgb;vec4 c=clouds(d,dark);if(uAft>.003){vec3 h=(d*(dot(uPl,uRingN)/dot(d,uRingN))*PD-uPl*PD)/PR;float r=length(h);c*=1.-.70*uAft*smoothstep(.9,1.4,r)*(1.-smoothstep(2.5,3.2,r))*step(0.,dot(d,uPl));} /* afternoon streaks thin out before the rings */ col=col*(1.-c.a)+c.rgb;return max(col,0.);}
 `;
 SH.skyView = SH.sky + `in vec3 vDir;out vec4 o;void main(){vec3 d=normalize(vDir);
