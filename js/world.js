@@ -57,7 +57,7 @@ class World {
     this.ice = new RingIce(this.n3, this.time);
     this.giant = null; // the visible face, see drawGiant
     this.weather = new Weather(this.n3); this.curtain = new Aurora(); this.bankT = GLX.target(GLX.tex(2048, 640)); this.bankN = 0;
-    this.veil = GLX.target(GLX.tex(2816, 576, { wrapS: R })); this.skyStrip = -1; // -1: draw the slow sky layers anew
+    this.veil = GLX.target(GLX.tex(2048, 420, { wrapS: R })); this.skyStrip = -1; // -1: draw the slow sky layers anew
     GATE.bake(gl); // the dice of the arch's blocks
     this.sleeperBody = SLEEPER.bake(gl); // the sleeping figure, sculpted into a 3D texture
     this.buildOcean();
@@ -305,13 +305,13 @@ class World {
   // The panorama changes slowly, so a sharp one is refreshed a quarter at a time; then smeared copies are made for the water.
   // The face is drawn whole for every frame, at about the size it is seen: its finest swirls move, and any mix of two moments would soften them now and then.
   sizeGiant(px) {
-    const want = (this.eco ? 1.1 : 1.25) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
+    const want = (this.eco ? .9 : 1.1) / (2.06 * px), n = [384, 512, 640, 768, 896, 1152].find(s => s >= want) || 1152;
     if (!this.giant || this.giant.w !== n) { GLX.free(this.giant); this.giant = GLX.target(GLX.tex(n, n, { mips: true })); this.giantNew = true; }
     return this.giant;
   }
   // The mirrored sky, for the sea and the portal's skin: whole for every frame. Refreshed in parts, it stepped whenever the light was changing.
   sizePano() {
-    const w = this.eco ? 1024 : 1536;
+    const w = this.eco ? 768 : 1024;
     if (!this.panoT || this.panoT.w !== w) {
       GLX.free(this.panoT); GLX.free(this.panoB);
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));

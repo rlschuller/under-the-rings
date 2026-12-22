@@ -517,7 +517,7 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
  for(int i=0;i<3;i++){float k=uMetA[i].w;if(k<=0.||k>=1.)continue;vec3 A=uMetA[i].xyz,B=uMetB[i].xyz;float h=k*1.25,l=max(h-.38,0.);
   vec3 P=mix(A,B,h),Q=mix(A,B,l),e=P-Q;float u=clamp(dot(d-Q,e)/max(dot(e,e),1e-6),0.,1.);float r=length(d-Q-e*u);float w=max(uPx*.8,.0007);
   col+=mix(vec3(.2,.75,.8),vec3(1.,.9,.75),u)*exp(-r*r/(w*w*(.3+u)))*u*u*u*uMetB[i].w*7.*sin(k*3.14159)*(.2+.8*dark);}
- if(dark>.003){vec2 vu=panoUv(d);vec3 ve=vec3(0);for(int i=0;i<4;i++){vec2 k=vec2(i<2?.75:-.75,(i&1)==0?.75:-.75);ve+=.25*textureLod(uVeil,vu+k/vec2(2816.,576.),0.).rgb;} // a soft tent: slanting rays stay smooth
+ if(dark>.003){vec2 vu=panoUv(d);vec3 ve=vec3(0);for(int i=0;i<4;i++){vec2 k=vec2(i<2?.75:-.75,(i&1)==0?.75:-.75);ve+=.25*textureLod(uVeil,vu+k/vec2(2048.,420.),0.).rgb;} // a soft tent: slanting rays stay smooth
   if(detail<.5&&uMoment>.003)for(float i=1.;i<5.;i++)ve+=uMoment*(.62-.09*i)*textureLod(uVeil,panoUv(normalize(d+vec3(0,i*.085,0))),0.).rgb;          // for the sea: swell draws the great curtain's light down into a long path
  col+=ve/(1.+1.3*max(ve.g,ve.b))*(1.-.86*g.a)*ext;}
  vec4 bn=bank(d);bn*=1.-.85*(1.-uBankL)*g.a;   /* dusk clouds never blot out the rings */ col=col*(1.-bn.a)+bn.rgb;vec4 c=clouds(d,dark);if(uAft>.003){vec3 h=(d*(dot(uPl,uRingN)/dot(d,uRingN))*PD-uPl*PD)/PR;float r=length(h);c*=1.-.70*uAft*smoothstep(.9,1.4,r)*(1.-smoothstep(2.5,3.2,r))*step(0.,dot(d,uPl));} /* afternoon streaks thin out before the rings */ col=col*(1.-c.a)+c.rgb;return max(col,0.);}

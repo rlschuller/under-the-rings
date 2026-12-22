@@ -153,10 +153,12 @@
   function adapt(ms, now) {
     if (perf.pick !== "auto" || now < perf.start + 2500 || now < perf.moved + 1500 || document.hidden || ms > 200) { perf.t.length = 0; return; }
     perf.t.push(ms); if (perf.t.length < 40) return;
-    const s = perf.t.sort((a, b) => a - b), mid = s.slice(4, 36).reduce((a, b) => a + b) / 32, even = s[8] > mid * .96 && s[32] < mid * 1.04, beat = s[30] - s[10] < mid * .2, settling = now < perf.start + 26000, L = perf.level; perf.t.length = 0; // the mean of a short window without its hiccups
+    const s = perf.t.sort((a, b) => a - b), mid = s.slice(4, 36).reduce((a, b) => a + b) / 32, even = s[8] > mid * .96 && s[32] < mid * 1.04, beat = s[30] - s[10] < mid * .2, settling = now < perf.start + 26000, L = perf.level, drops = s.filter(x => x > perf.base * 1.6).length; perf.t.length = 0; // the mean of a short window without its hiccups
     if (perf.flat >= 3 && even && mid < 21) perf.base = mid; // a steady 50 Hz
     if (mid < perf.base * .8) perf.base = Math.max(16.7, mid);
-    if (mid > perf.base * 1.2) { perf.good = perf.flat = 0; perf.bad++; } else if (mid < perf.base * 1.056) { perf.bad = perf.flat = 0; perf.good++; } else { perf.good = perf.bad = 0; perf.flat++; }
+    // An even pace with dropped frames in it reads as judder. The first step costs nothing anyone can see, so it takes few of them; losing pixels takes more.
+    const judder = L < 3 && drops >= (L ? 4 : 3);
+    if (mid > perf.base * 1.2 || judder) { perf.good = perf.flat = 0; perf.bad++; } else if (mid < perf.base * 1.056 && drops < 2) { perf.bad = perf.flat = 0; perf.good++; } else { perf.good = perf.bad = 0; perf.flat++; }
     const tried = now < perf.rose + 15000; // just climbed: judge it quickly
     if (perf.bad >= (settling || tried ? 2 : 6)) {
       perf.from ??= { mid, level: L };
