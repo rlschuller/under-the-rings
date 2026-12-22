@@ -505,7 +505,7 @@ class World {
       x0 = Math.max(-1, x0); y0 = Math.max(-1, y0); x1 = Math.min(1, x1); y1 = Math.min(1, y1); if (x1 <= x0 || y1 <= y0) continue;
       const X0 = Math.floor((x0 * .5 + .5) * w), Y0 = Math.floor((y0 * .5 + .5) * h);
       gl.scissor(X0, Y0, Math.ceil((x1 * .5 + .5) * w) - X0 + 1, Math.ceil((y1 * .5 + .5) * h) - Y0 + 1);
-      GLX.use(this.pr[s.prog], env, { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw }); GLX.tri();
+      GLX.use(this.pr[s.prog], env, { uFlip: flip, uGate: s.pos, uGateYaw: s.yaw, uEco: this.eco }); GLX.tri();
     }
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
   }

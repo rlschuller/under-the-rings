@@ -1,7 +1,7 @@
 // GLSL for the monuments: the gate (a broken stone ring with a membrane stretched inside it) and a few distant relics.
 // Every monument is a raymarched SDF drawn as one premultiplied layer: stone with analytic edge coverage, plus anything translucent.
 "use strict";
-const STONE = ENV + `in vec3 vDir;out vec4 o;uniform float uFlip;uniform mat4 uVP;uniform vec3 uGate;uniform float uGateYaw;uniform sampler3D uN3;uniform sampler2D uN2;
+const STONE = ENV + `in vec3 vDir;out vec4 o;uniform float uFlip;uniform mat4 uVP;uniform vec3 uGate;uniform float uGateYaw,uEco;uniform sampler3D uN3;uniform sampler2D uN2;
 float h1(float n){return fract(sin(n*91.17+4.1)*4375.85);}
 mat2 r2(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 float box(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
@@ -213,7 +213,7 @@ void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos
  // the open middle and the sky outside: does the ray's path through the slab stay clear of the annulus the stone lives in?
  vec2 pa=p0.xy+r.xy*t0,pb=p0.xy+r.xy*e,ab=pb-pa;float far2=max(dot(pa,pa),dot(pb,pb)),h=clamp(-dot(pa,ab)/max(dot(ab,ab),1e-6),0.,1.);pa+=ab*h;
  float z=FARZ;o=vec4(0);
- if(far2>79.*79.&&dot(pa,pa)<109.*109.){int NS=lo?1:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
+ if(far2>79.*79.&&dot(pa,pa)<109.*109.){int NS=lo?1:uEco>.5?2:4;float sc=lo?2.-1.2*uHush.y*smoothstep(-1400.,-100.,uHush.x):.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);
   for(int i=0;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);
    vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;float t;vec4 st=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e,sc,t);
    vec4 k=tm<t?mb+st*(1.-mb.a):st+mb*(1.-st.a);o+=k;ns+=1.;if(st.a>.01){zs+=t*st.a;w+=st.a;}
@@ -251,7 +251,7 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
  vec3 r=W*rd,p0=W*(ro-uGate),iv=1./(sign(r+1e-9)*max(abs(r),vec3(1e-5)));vec3 a=(vec3(-HB.x,-2.,-HB.z)-p0)*iv,b=(vec3(MOT<.5?394.:HB.x,HB.yz)-p0)*iv,mn=min(a,b),mx=max(a,b);
  float t0=max(max(mn.x,max(mn.y,mn.z)),0.),e=min(mx.x,min(mx.y,mx.z));if(e<=t0)discard;
- bool lo=uFlip<0.;int NS=lo?1:4;float sc=lo?2.:.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);o=vec4(0);
+ bool lo=uFlip<0.;int NS=lo?1:uEco>.5?2:4;float sc=lo?2.:.6,zs=0.,w=0.,ns=0.;vec4 o1=vec4(0);o=vec4(0);
  for(int i=0;i<NS;i++){vec2 j=lo?vec2(0):vec2(i==0?.125:i==1?-.125:i==2?.375:-.375,i==0?-.375:i==1?.375:i==2?.125:-.125);vec3 g=uR*j.x+uU*j.y;g.y*=uFlip;
   float t;vec4 k=stone(ro,M,p0,normalize(r+W*g*uPx),t0,e,sc,t);o+=k;ns+=1.;if(k.a>.01){zs+=t*k.a;w+=k.a;}
   if(i==0)o1=k;else if(i==1){vec4 d=abs(k-o1);if(max(d.x,max(d.y,d.z))<(MOT<.5?.09:.12)*(o1.x+o1.y+o1.z)/3.+.0015&&d.a<.01)break;}}
