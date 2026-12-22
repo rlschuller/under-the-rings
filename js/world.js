@@ -399,6 +399,8 @@ class World {
     const a = Math.PI * (1 - 2 * this.phase), sun = V3.norm(V3.add(V3.mul(setPt, Math.cos(a)), e2, Math.sin(a))), e = sun[1];
     const sep = Math.acos(Math.min(1, V3.dot(sun, pl))), rad = Math.asin(.236);
     const open = sm(rad - .024, rad + .046, sep), ecl = (1 - sm(rad - .03, rad + .10, sep)) * sm(-.02, .05, e);
+    // The light itself changes over half a minute, more slowly than the disc: "ecl" times the story, "dim" colours the world.
+    const dim = (1 - sm(rad - (this.phase < .444 ? .11 : .085), rad + (this.phase < .444 ? .115 : .14), sep)) * sm(-.02, .05, e), veil = 1 - .55 * (1 - sm(rad - .01, rad + .15, sep)) * sm(-.02, .05, e);
     const day = sm(.05, .62, e), low = sm(-.05, .16, e), night = 1 - sm(-.24, .02, e);
     // Colours at night, twilight, low sun, and day; then "pen", the rich half-light as the sun nears the giant; then totality.
     const key = (n, d, l, h) => mix(mix(mix(n, d, sm(-.27, -.03, e)), l, low), h, day);
@@ -416,8 +418,8 @@ class World {
     const nEarly = night * (1 - sm(.55, .66, this.phase)), nLate = night * sm(.76, .94, this.phase), moment = night * this.nightEv("aurora");
     zen = mix(zen, [.0024, .0046, .0165], nEarly); mid = mix(mid, [.0070, .0115, .0270], nEarly); hor = mix(hor, [.0250, .0190, .0300], nEarly * .8);
     zen = mix(zen, [.0022, .0080, .0125], nLate); mid = mix(mid, [.0050, .0190, .0250], nLate); hor = mix(hor, [.0110, .0350, .0400], nLate); anti = mix(anti, [.0160, .0380, .0420], nLate);
-    const sc = V3.mul(mix([3.2, .85, .30], [3.6, 3.1, 2.4], sm(.02, .5, e)), sm(-.035, .03, e) * (1.08 - .42 * pass));
-    zen = mix(zen, [.0030, .0085, .0200], ecl); mid = mix(mid, [.0100, .0270, .0400], ecl); hor = mix(hor, [.190, .066, .046], ecl); anti = mix(anti, [.140, .052, .044], ecl); glow = mix(glow, [.11, .040, .022], ecl);
+    const sc = V3.mul(mix([3.2, .85, .30], [3.6, 3.1, 2.4], sm(.02, .5, e)), sm(-.055, .055, e) * (1.08 - .42 * pass) * veil);
+    zen = mix(zen, [.0030, .0085, .0200], dim); mid = mix(mid, [.0100, .0270, .0400], dim); hor = mix(hor, [.190, .066, .046], dim); anti = mix(anti, [.140, .052, .044], dim); glow = mix(glow, [.11, .040, .022], dim);
     const lit = .5 - .5 * V3.dot(sun, pl), shine = V3.mul([.16, .115, .085], lit * lit * (.25 + .75 * night) + .02);
     const ax = V3.norm([-.42, .55, .72]), t = this.time;
     // Ring plane: tilted open toward us and rolled so the arc sweeps the sky.
@@ -426,7 +428,7 @@ class World {
     this.sunDir = sun;
     this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
-      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uAtm: this.atm ?? 0, uMoment: moment, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.5 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uBank: +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
+      ...this.starFrame(), uMid: mid, uTwi: twi * (1 - dim), uAtm: this.atm ?? 0, uMoment: moment, uBankT: this.bankT, uArch: [Math.atan2(World.MONUMENTS[0].pos[0], -World.MONUMENTS[0].pos[2]), this.w < this.h ? 1.5 : 2.7], uNt: [nEarly, nLate], uBankL: sm(-.17, -.01, e), uBank: +(this.phase > .25) * (1 - sm(.532, .562, this.phase)) * (1 - sm(.20, .42, e)) * (1 - dim), uCloud: day * (1 - dim) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: dim, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
       uAur: night * (.32 + .4 * Math.max(0, Math.sin(t * .017)) + .25 * moment - .12 * nLate + this.auroraSurge),
     };

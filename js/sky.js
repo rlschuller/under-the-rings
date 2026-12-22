@@ -310,18 +310,15 @@ float dens(vec3 p,int n){float f=-3.,t=uTime;for(int j=-1;j<2;j++){float c=floor
  vec3 r=vec3(dot(p,vec3(.80,.36,.48)),dot(p,vec3(-.48,.86,.15)),dot(p,vec3(-.36,-.35,.86)))+vec3(0.,-t*.0016,t*.0011);
  float b=(abs(texture(uN3,r*.17).x)-.12)*2.1+(abs(texture(uN3,r*.41+.3).x)-.12)*1.1;if(n>2)b+=(abs(texture(uN3,r*1.03+.7).x)-.12)*.52+(abs(texture(uN3,r*2.3+.2).x)-.12)*.17;return f+b*mix(.25,1.,smoothstep(-.42,-.04,f));}   // heads swell on the body, and no crumbs float free of it
 void main(){float az=vUv.x*4.-2.1,y=vUv.y*.55,x=az*10.;o=vec4(0);float hm=max(H(x),max(H(x-1.6),H(x+1.6)));if(y<.02||hm<.1||y*10.>1.95+hm*.94)return;   // nothing but open sky here
- float sa=atan(uSun.x,-uSun.z)-az;vec3 L=normalize(vec3(sin(sa),max(uSun.y,0.)+.22,cos(sa)*.75));float s=cos(sa),near=exp(-(1.-s)*2.2);
- vec3 lt=(uGlow*(.46+.62*near)+uSunCol*uSunVis*.04+uHor*.10)*(.10+.90*uBankL)*mix(.62,1.,smoothstep(-7.,0.,x));   // dimmer behind the arch, so its outline holds
- float am=dot(uAmb+uMid,vec3(.17));
- vec3 up=vec3(.80,.66,1.12)*am*.80+uMid*.10,dn=vec3(1.20,.62,.82)*am*.62+uHor*.08;up=mix(uMid*vec3(.62,.46,.74)+vec3(.003,.002,.007),up,uBankL);dn=mix(uMid*vec3(.70,.40,.62)+vec3(.004,.002,.006),dn,uBankL);  // violet silhouettes at dusk                          // shadow: violet from the sky above, rose from below
+ float sa=atan(uSun.x,-uSun.z)-az;vec3 L=normalize(vec3(sin(sa),max(uSun.y,0.)+.22,cos(sa)*.75));
  float T=1.,z=-2.4;vec3 c=vec3(0);
  for(int i=0;i<44&&z<2.6;i++){vec3 p=vec3(x,y*10.,z);float f=dens(p,3);if(f<=0.){z+=clamp(-f*.55,.05,.7);continue;}
   float dz=.09+.10*(1.-T),base=smoothstep(.30,1.25,p.y+.8*texture(uN3,vec3(x*.05,.2,uTime*.0004)).x);          // a thinning foot that hangs clear of the sea
   float a=1.-exp(-min(f*9.,3.)*base*dz*4.),sh=0.;
   for(int m=0;m<4;m++){float r=.12+.20*float(m*m);sh+=clamp(dens(p+L*r,2)*2.2,0.,1.)*(.16+.22*float(m));}
-  float li=exp(-sh*3.0)+.10*exp(-sh*.8),ao=clamp(1.-f*.9,0.,1.);vec3 v=lt*li+mix(dn,up,clamp(p.y*.33,0.,1.))*(.45+.60*ao);
+  float li=exp(-sh*3.0)+.10*exp(-sh*.8),ao=clamp(1.-f*.9,0.,1.);float w=.45+.60*ao,h=clamp(p.y*.33,0.,1.);vec3 v=vec3(li,(1.-h)*w,h*w);
   c+=v*a*T;T*=1.-a;z+=dz;if(T<.02)break;}
- float A=1.-T;c=mix(c,mix(uAnti,uHor,s*.5+.5)*.95*A,exp(-y*14.)*.62);o=vec4(c,A)*.97;}`;
+ o=vec4(c,1.-T)*.97;}`;   // sunlit, shadowed from below, shadowed from above, cover: the colours are laid on in the sky, so they always match the moment
 
 SH.sky = HASH + ENV + ORBITS + BAND + `uniform sampler2D uN2,uGiant,uNeb,uRing,uVeil,uBankT,uIce0,uIce1;uniform float uIceMix;uniform sampler3D uN3;uniform vec4 uMetA[3],uMetB[3];uniform vec3 uMid,uStX,uStY,uStZ;uniform float uTwi,uCloud,uBank,uBankL,uAtm,uMoment;uniform vec2 uNt;` + DISC + `
 const float PR=2.36,PD=10.,PA=.238266;
@@ -455,7 +452,11 @@ vec4 clouds(vec3 d,float dark){if(d.y<.002)return vec4(0);float t=uTime,s=max(do
    c=mix(c,mix(mix(h,uMid,.55)*.86,vec3(.78,.72,.63),under*under),dayl*.70);float al=D*mix(.55,.60,dayl);r=vec4(r.rgb*(1.-al)+c*al,1.-(1.-r.a)*(1.-al));}}
  return r;}
 // Two great banks of cloud at either side of the low sun; they are marched into their own map (SH.bank) and only looked up here.
-vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1)/4.;if(x<0.||x>1.)return vec4(0);return textureLod(uBankT,vec2(x,d.y/.55),0.)*smoothstep(0.,.45,uBank);}
+vec4 bank(vec3 d){if(uBank<.004||d.y>.54||d.y<.02)return vec4(0);float x=(atan(d.x,-d.z)+2.1)/4.;if(x<0.||x>1.)return vec4(0);vec4 b=textureLod(uBankT,vec2(x,d.y/.55),0.);if(b.a<.001)return vec4(0);
+ float az=x*4.-2.1,s=cos(atan(uSun.x,-uSun.z)-az),near=exp(-(1.-s)*2.2),am=dot(uAmb+uMid,vec3(.17));
+ vec3 lt=(uGlow*(.46+.62*near)+uSunCol*uSunVis*.04+uHor*.10)*(.10+.90*uBankL)*mix(.62,1.,smoothstep(-.7,0.,az));   // dimmer behind the arch, so its outline holds
+ vec3 up=vec3(.80,.66,1.12)*am*.80+uMid*.10,dn=vec3(1.20,.62,.82)*am*.62+uHor*.08;up=mix(uMid*vec3(.62,.46,.74)+vec3(.003,.002,.007),up,uBankL);dn=mix(uMid*vec3(.70,.40,.62)+vec3(.004,.002,.006),dn,uBankL);  // shadow: violet from above, rose from below; violet silhouettes at dusk
+ vec3 c=lt*b.r+dn*b.g+up*b.b;c=mix(c,mix(uAnti,uHor,s*.5+.5)*.95*b.a,exp(-d.y*14.)*.62);return vec4(c,b.a)*smoothstep(0.,.45,uBank);}
 vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.028)),dark=clamp(uNight+uEcl*.60,0.,1.),cs=dot(d,uSun);
  vec3 far=vec3(0),st=vec3(0);bool hid=dot(d,uPl)>cos(PA-.006);if(dark>.01&&!hid){ // nothing of this shows through the planet
   vec3 s=vec3(dot(uStX,d),dot(uStY,d),dot(uStZ,d)); // the star field wheels slowly round a pole
