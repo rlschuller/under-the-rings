@@ -25,7 +25,7 @@ vec3 stoneLight(vec3 al,vec3 N,float flat_,vec3 e,float ao,float sh,float wet){
  vec3 c=al*(mix(uAmb,sky,.55)*(gMat>0.?.14+1.32*up:.35+.9*up)*ao)*(1.+.3*gMat);// carved stone: what turns to the sky and what turns away differ more
  vec3 sl=gSunL;float nl=max(dot(N,uSun),0.);if(gMat>0.){sl=mix(sl,dot(sl,vec3(.3,.5,.2))*vec3(1.10,1.,.86),.42);nl=max((dot(N,uSun)+.10)/1.10,0.);nl*=1.16/(nl+.66);fr*=.35;}
  c+=al*sl*nl*sh*1.15*mix(gMat>0.?.6:.35,1.,flat_);
- c+=al*uShine*(max(dot(N,uPl)*.8+.2,0.)*(4.6+3.6*uNight)+.45+.5*uNight)*ao*(gSoft?1.-.84*uNight:1.);// the sleeper keeps the dark, and is drawn by its edges
+ c+=al*uShine*(max(dot(N,uPl)*.8+.2,0.)*(4.6+3.6*uNight)+.45+.5*uNight)*ao*(gSoft?1.-0.875*uNight:1.);// the sleeper keeps the dark, and is drawn by its edges
  // grazing light creeping round the silhouette from the sun or the eclipsed limb
  float back=pow(max(dot(e,uSun)*.5+.5,0.),3.);
  c+=(uGlow*.30+gSunL*.16+vec3(1.,.46,.24)*uEcl*.22)*fr*back*smoothstep(-.35,.6,dot(N,uSun))*ao;
@@ -525,7 +525,7 @@ vec4 stone(vec3 ro,mat3 M,vec3 p0,vec3 r,float t0,float e,float sc,out float t){
  if(gSoft&&uSun.y>.30){vec3 N=M*n;float hi=smoothstep(.30,.60,uSun.y)*(1.-uNight),cv=lo?.9:smoothstep(.50,1.02,map(p+n*24.)/24.),s=(.08+.92*cv)*smoothstep(-.45,.70,N.y);// under a high sun it stays quiet, and the folds keep a cool shade
   c*=mix(vec3(1.),mix(vec3(.30,.41,.53),vec3(1.),s)/(1.+2.*max(dot(c,vec3(.3,.55,.15))-.12,0.)),hi);}
  c+=mix(vec3(.03,.42,.40),vec3(.16,.70,.38),w2+.5)*moss*(.006+.08*dk)*(.7+.3*sin(uTime*.21+p.x*.05));c+=extra(p,n,al,dk,r);
- c=shore(c,wp,rd,t);c=airOver(c,wp,ro,rd,${reach.toFixed(1)});if(gSoft){float day=(1.-uNight)*(1.-.50*uEcl),y=max(wp.y,0.);c=mix(c,pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),3.),day*min(0.74+.16*exp(-uSun.y*uSun.y*60.),.92)*(.42+.58*exp(-y/60.))+uNight*(.16+.50*exp(-y/48.)));}return vec4(c,1.)*cov;}
+ c=shore(c,wp,rd,t);c=airOver(c,wp,ro,rd,${reach.toFixed(1)});if(gSoft){float day=(1.-uNight)*(1.-.50*uEcl),y=max(wp.y,0.);c=mix(c,pano(normalize(vec3(rd.x,max(rd.y,.012),rd.z)),3.),day*min(0.74+.16*exp(-uSun.y*uSun.y*60.),.92)*(.42+.58*exp(-y/60.))+uNight*(0.24+.46*exp(-y/48.)));}return vec4(c,1.)*cov;}
 void main(){vec3 rd=normalize(vDir),ro=uCam;rd.y*=uFlip;ro.y*=uFlip;float cy=cos(uGateYaw),sy=sin(uGateYaw);mat3 M=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy),W=transpose(M);
  vec3 r=W*rd,p0=W*(ro-uGate),iv=1./(sign(r+1e-9)*max(abs(r),vec3(1e-5)));vec3 a=(vec3(-HB.x,-2.,-HB.z)-p0)*iv,b=(vec3(MOT<.5?394.:HB.x,HB.yz)-p0)*iv,mn=min(a,b),mx=max(a,b);
  float t0=max(max(mn.x,max(mn.y,mn.z)),0.),e=min(mx.x,min(mx.y,mx.z));if(e<=t0)discard;
@@ -749,8 +749,8 @@ vec3 extra(vec3 p,vec3 n,vec3 al,float dk,vec3 r){float x=(p.x-OX)/U,hd=smoothst
  // after dark one warm edge: a medusa drifting beyond the crown of the head
  vec3 W=normalize(vec3(.80,.62,.10));float wm=max(dot(n,W),0.);wm*=wm*wm;
  vec3 neb=pano(normalize(vec3(cy*n.x+sy*n.z,abs(n.y)+.25,cy*n.z-sy*n.x)),7.5);// the nebula's own colours lie on whatever faces it
- return al*neb*dk*up*1.8+al*vec3(1.,.66,.46)*g*g*g*mix(.35,1.,hd)*(.09*(1.-dk)+.02*dk)*(.9+.1*uBreath)+al*vec3(.16,.27,.34)*dk*(pl*pl*.30+up*up*.34)*mix(.75,1.,hd)
-  +vec3(.26,.50,.58)*fr*dk*.75*mix(.75,1.,hd)+(al+.04)*vec3(1.,.47,.34)*wm*dk*mix(.0,1.,hd)*(.85+.15*uBreath+.3*uPulse)*1.25;}
+ float q=1.-0.35*uNight;return al*neb*dk*up*1.8*q+al*vec3(1.,.66,.46)*g*g*g*mix(.35,1.,hd)*(.09*(1.-dk)+.02*dk)*(.9+.1*uBreath)+al*vec3(.16,.27,.34)*q*dk*(pl*pl*.30+up*up*.34)*mix(.75,1.,hd)
+  +vec3(.26,.50,.58)*(1.-0.55*uNight)*fr*dk*.75*mix(.75,1.,hd)+(al+.04)*vec3(1.,.47,.34)*(1.-0.45*uNight)*wm*dk*mix(.0,1.,hd)*(.85+.15*uBreath+.3*uPulse)*1.25;}
 vec4 veil(vec3 p0,vec3 r){return vec4(0);}
 // breath of mist lying on the water in front, thinner after dark
 vec4 mist(vec3 p0,vec3 r){float rz=abs(r.z)<1e-4?1e-4:r.z,t=(HB.z*.9*sign(p0.z)-p0.z)/rz;if(t<0.)return vec4(0);vec3 q=p0+r*t;float n=textureLod(uN2,vec2(q.x*.0011+uTime*.0009,q.y*.004-uTime*.0004),2.).g;
