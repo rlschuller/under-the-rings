@@ -18,7 +18,7 @@ class World {
   programs(P) {
     return {
       spectrum: P("spectrum", SH.full, SH.spectrum), fft: P("fft", SH.full, SH.fft), fftEnd: P("fftEnd", SH.full, SH.fftEnd),
-      giant: P("giant", SH.full, SH.giant), giantF: P("giantF", SH.full, SH.giantF), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.full, SH.skyPano), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
+      giant: P("giant", SH.full, SH.giant), giantF: P("giantF", SH.full, SH.giantF), veil: P("veil", SH.full, SH.veil), pano: P("pano", SH.ray, SH.skyPano), soften: P("soften", SH.full, SH.soften), bank: P("bank", SH.full, SH.bank), sky: P("sky", SH.ray, SH.skyView),
       ripStep: P("ripStep", SH.full, SH.ripStep), fft1: P("fft1", SH.full, SH.fft1), stir: P("stir", SH.full, SH.stir),
       react: P("react", SH.full, SH.react), reactPack: P("reactPack", SH.full, SH.reactPack), smear: P("smear", SH.full, SH.smear),
       gate: P("gate", SH.ray, SH.gate), gateR: P("gateR", SH.ray, SH.gateR), gateM: P("gateM", SH.ray, SH.gateM), gateA: P("gateA", SH.ray, SH.gateA), gateB: P("gateB", SH.gateBV, SH.gateB), gateC: P("gateC", SH.full, SH.gateC), stair: P("stair", SH.ray, SH.stair), sleeper: P("sleeper", SH.ray, SH.sleeper), ocean: P("ocean", SH.oceanV, SH.oceanF), oceanCalm: P("oceanCalm", SH.oceanV, SH.oceanCalmF), oceanDay: P("oceanDay", SH.oceanV, SH.oceanDayF),
@@ -361,6 +361,9 @@ class World {
       this.panoL = GLX.target(GLX.tex(w / 2, w / 4));
       this.panoT = GLX.target(GLX.tex(w, w / 2, { mips: true, wrapS: this.gl.REPEAT })); this.panoB = GLX.target(GLX.tex(w / 2, 512, { wrapS: this.gl.REPEAT }));
     }
+    // The part of it the water in view can mirror, laid out like the picture. Its size goes by the angle one pixel covers, about half of what the water softens, not by the screen.
+    const px = this.eco ? .0054 : .0036, ty = this.cam.rest, a = 2 * Math.round((ty * this.w / this.h + .09) / px), b = 2 * Math.round((ty + .09) / px);
+    if (!this.winT || this.winT.w !== a || this.winT.h !== b) { GLX.free(this.winT); GLX.free(this.winR); [this.winR, this.winT] = [1, 3].map(top => { const t = GLX.tex(a, b, { mips: true }), T = this.gl.TEXTURE_2D; this.gl.texParameteri(T, this.gl.TEXTURE_MAX_LEVEL, top); return GLX.target(t); }); }
     return this.panoT;
   }
   renderPano(env) {
@@ -369,17 +372,16 @@ class World {
     const calm = Math.atan2(tx, Math.cos(c.pitch) - ty * Math.abs(Math.sin(c.pitch))) + Math.atan(t / fwd) + .1, half = low > .5 || this.awake[0] ? 9 : calm;
     // Runs draw() for the columns from..from+n of a map w wide that goes all the way round.
     const cols = (w, h, from, n, draw) => { const x0 = ((from % w) + w) % w; gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, 0, Math.min(n, w - x0), h); draw(); if (x0 + n > w) { gl.scissor(0, 0, x0 + n - w, h); draw(); } gl.disable(gl.SCISSOR_TEST); };
-    // The rest of the round is read by nothing finer than its third smaller copy (light on stone and creatures), so there one pixel in four is worked out. Not where the sun's small disc is.
-    const A = this.panoT, W = A.w, H = A.h, s = env.uSun, wide = low > .5 ? 9 : calm + .15, off = Math.atan2(s[0], -s[2]) - c.yaw, sun = s[1] > -.05 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > wide - .1;
-    if (wide > 2.6 || sun) { GLX.bind(A); GLX.use(this.pr.pano, env, { uPx: .003 }); GLX.tri(); }
-    else {
-      const L = this.panoL, q = L.w, x = 2 * Math.floor(((c.yaw - wide) / 6.2831853 + .5) * q), n = 2 * Math.ceil(wide / 3.1415927 * q) + 2;   // even columns
-      GLX.bind(L); GLX.use(this.pr.pano, env, { uPx: .006 }); cols(q, L.h, (x + n) / 2 - 2, q - n / 2 + 4, () => GLX.tri());
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, L.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, A.f);
-      cols(W, H, x + n, W - n, () => gl.blitFramebuffer(0, 0, q, L.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR));
-      GLX.bind(A); gl.uniform1f(this.pr.pano.u.uPx.loc, .003); cols(W, H, x, n, () => GLX.tri());
-    }
+    // The round map is read only softly (light on stone and creatures, the smeared sky far out), so one pixel in four is worked out. Except round the sun's small disc.
+    const A = this.panoT, W = A.w, H = A.h, L = this.panoL, s = env.uSun;
+    GLX.bind(L); GLX.use(this.pr.pano, env, { uPx: .006, uMir: 0 }); GLX.tri();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, L.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, A.f); gl.blitFramebuffer(0, 0, L.w, L.h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    if (s[1] > -.05) { GLX.bind(A); gl.uniform1f(this.pr.pano.u.uPx.loc, .003); cols(W, H, Math.floor((Math.atan2(s[0], -s[2]) / 6.2831853 + .5) * W) - (W >> 5), W >> 4, () => GLX.tri()); }
     GLX.mips(A.texs[0]);
+    // The sharp one: what a still sea would mirror into this very picture, and a margin of .09 rad for the waves. Rows above the horizon are never read.
+    const N = this.winR, X = 1 + .09 / tx, Y = 1 + .09 / ty, px = 2 * X * tx / N.w, hz = -Math.tan(c.pitch) / ty / Y, rows = Math.min(N.h, Math.ceil((hz * .5 + .5) * N.h) + 16);
+    env.uWin = [1 / X, 1 / Y, .9 / px];
+    if (rows > 16) { GLX.bind(N); GLX.use(this.pr.pano, env, { uTan: [tx * X, ty * Y], uPx: px, uMir: 1 }); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, N.w, rows); GLX.tri(); GLX.mips(N.texs[0]); GLX.bind(this.winT); GLX.use(this.pr.soften, { uSrc: N }); GLX.tri(); gl.disable(gl.SCISSOR_TEST); GLX.mips(this.winT.texs[0]); }
     GLX.bind(this.panoB); GLX.use(this.pr.smear, { uSrc: A, uSky: 1, uSpan: 1, uSpanX: 6.2832 });
     // Only the sea reads this one, so it is drawn (every frame) for those directions alone.
     if (half > 3) return GLX.tri();
@@ -727,7 +729,7 @@ class World {
     const env = {
       ...cel, uBody: this.sleeperBody, uTime: this.time, uPulse: this.pulse, uBass: this.bass, uLevel: this.level, uWhole: this.whole, uPortalDawn: this.nightEv("portalDawn"),
       uBreath: this.breath, uDream: this.dream, uHue: this.hue, uCam: cam.pos, uR: cam.R, uU: cam.U, uF: cam.F, uTan: cam.tan, uVP: cam.vp,
-      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.rest / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uGreat: this.curtain.own, uOwn: 0, uPano: this.sizePano(),
+      uPx: 2 * cam.tan[1] / this.h, uPxH: this.h / (2 * cam.tan[1]), uN2: this.n2, uN3: this.n3, uN3x: this.n3x, uGiant: this.sizeGiant(2 * cam.rest / this.h), uNeb: this.neb, uRing: this.ringT, uVeil: this.veil, uGreat: this.curtain.own, uOwn: 0, uPano: this.sizePano(), uWinT: this.winT,
       ...this.clear(),
       uMetA: met(0), uMetB: met(1), uRip: this.ripples.flat(), uRes: [this.w, this.h],
       uLen: this.cas.map(c => c.L), uD0: this.cas[0].out.texs[0], uD1: this.cas[1].out.texs[0], uD2: this.cas[2].out.texs[0],

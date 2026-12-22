@@ -652,5 +652,6 @@ vec3 sky(vec3 d,float detail){vec3 base=air(d);float ext=exp(-.05/(max(d.y,0.)+.
 `;
 SH.skyView = SH.sky + `in vec3 vDir;out vec4 o;void main(){vec3 d=normalize(vDir);
  vec3 e=normalize(vec3(d.x,max(d.y,.0005),d.z));o=vec4(sky(e,1.),1.);}`;
-SH.skyPano = SH.sky + `in vec2 vUv;out vec4 o;void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;
- vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));o=vec4(min(sky(d,0.),vec3(9.)),1.);}`;
+// uMir 1: not the whole round but what a mirror under the camera shows, laid out like the picture itself (World.renderPano).
+SH.skyPano = SH.sky + `in vec2 vUv;in vec3 vDir;uniform float uMir;out vec4 o;void main(){float az=(vUv.x-.5)*6.2831853,el=vUv.y*vUv.y*1.5707963;
+ vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el));if(uMir>.5){d=normalize(vDir);d=normalize(vec3(d.x,max(-d.y,.0005),d.z));}o=vec4(min(sky(d,0.),vec3(9.)),1.);}`;
