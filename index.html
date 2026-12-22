@@ -64,7 +64,8 @@
 <script src="js/life.js"></script>
 <script src="js/post.js"></script>
 <script src="js/world.js"></script>
-<script src="js/music.js"></script>
+<!-- index.html?music=2 plays the earlier score, for comparison -->
+<script>document.write('<script src="js/music' + (/[?&]music=2/.test(location.search) ? '-v2' : '') + '.js"><\/script>')</script>
 <script src="js/main.js"></script>
 </body>
 </html>

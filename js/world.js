@@ -331,7 +331,7 @@ class World {
     const right = V3.norm(V3.cross(pl, [0, 1, 0])), up = V3.cross(right, pl), roll = .46, op = .235;
     const u2 = V3.add(V3.mul(up, Math.cos(roll)), right, Math.sin(roll)), ringN = V3.norm(V3.add(V3.mul(u2, Math.cos(op)), pl, -Math.sin(op)));
     this.sunDir = sun;
-    this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase };
+    this.state = { night, eclipse: ecl, sunset: sm(.35, .05, e) * sm(-.2, 0, e), phase: this.phase, whole: this.whole };
     return {
       ...this.starFrame(), uMid: mid, uTwi: twi * (1 - ecl), uCloud: day * (1 - ecl) * (.55 + .45 * pass), uSun: sun, uSunCol: sc, uZen: zen, uHor: hor, uAnti: anti, uGlow: glow, uAmb: mix(V3.mul(V3.add(hor, anti), .5), zen, .55), uSunVis: open, uEcl: ecl, uNight: night,
       uPl: pl, uRingN: ringN, uShine: shine, uMoonA: V3.dir(-2.05 + .2 * Math.sin(t * .0003), .56 + Math.sin(t * .0007) * .05), uMoonB: V3.dir(-1.02 - .15 * Math.sin(t * .0007), .245),
