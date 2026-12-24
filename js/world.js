@@ -1,11 +1,11 @@
 // The world: owns GPU resources, celestial mechanics, creatures, and the frame graph.
 "use strict";
 class World {
-  constructor(canvas) {
+  constructor(canvas, [scale, eco] = [1, 0], safe = false) {
     this.canvas = canvas;
     const gl = this.gl = GLX.init(canvas);
     if (!gl) throw new Error("This piece needs WebGL2 with floating-point render targets.");
-    this.scale = 1; this.maxPixels = 3.2e6; this.eco = 0; this.heldK = 0;
+    this.scale = scale; this.maxPixels = safe ? 1280 * 720 : 3.2e6; this.eco = eco; this.heldK = 0;
     this.mirror = 1.25; // size of the mirrored creatures and stones against the picture: finer than it, so thin rims and tentacles do not flicker as they pass from pixel to pixel; the water softens them all the same
     this.phase = 0.385; this.time = 40; this.frame = 0;
     this.yaw = 0; this.pitch = this.pitch0 = 0.225; this.vfov = this.vfov0 = 0.95;

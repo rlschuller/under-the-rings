@@ -8,7 +8,14 @@
   let world, music, ctx, started = false, paused = false, last = 0, lastInput = performance.now(), lastLook = -1e9, scrub = 0;
 
   const toast = (() => { let h; return (msg, ms = 4200) => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(h); h = setTimeout(() => t.classList.remove("on"), ms); }; })();
-  const fail = msg => { $("lede").textContent = msg; $("enter").hidden = true; body.classList.add("intro", "failed"); };
+  const retryURL = new URL(location.href), safe = retryURL.searchParams.get("safe") === "1";
+  retryURL.searchParams.set("safe", "1");
+  $("retry").href = retryURL.href;
+  const status = text => { $("loading").textContent = (safe ? "Safe mode · " : "") + text; };
+  const fail = msg => {
+    $("loading").hidden = $("enter").hidden = true; $("retry").hidden = safe;
+    $("lede").textContent = msg; body.classList.add("intro", "failed");
+  };
 
   // ---------- time of day ----------
   const HOURS = [[.03, "Dawn"], [.15, "Morning"], [.33, "Midday"], [.405, "Late day"], [.475, "Eclipse"], [.515, "Sunset"], [.58, "Dusk"], [.70, "Evening"], [.86, "Midnight"], [.96, "Small hours"], [1.01, "Dawn"]];
@@ -123,7 +130,9 @@
   addEventListener("dragleave", e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; body.classList.remove("dropping"); } });
   addEventListener("drop", async e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; body.classList.remove("dropping"); const fs = [...e.dataTransfer.files]; if (!started) { if ($("enter").disabled) return toast("One moment, the sea is still waking"); await enter(); } addFiles(fs); });
   addEventListener("keydown", e => {
-    if (!started || e.ctrlKey || e.metaKey || e.altKey) return; const inUi = e.target.closest?.("button,input"), k = e.key.toLowerCase(); if (e.repeat && !k.startsWith("arrow")) return;
+    if (!started || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target === quality && e.key.toLowerCase() !== "q") return;
+    const inUi = e.target.closest?.("button,input"), k = e.key.toLowerCase(); if (e.repeat && !k.startsWith("arrow")) return;
     if (k === " " && !(inUi && inUi.matches("button"))) { e.preventDefault(); setPaused(!paused); }
     else if (k === "f") toggleFull(); else if (k === "m") panel($("music").hidden); else if (k === "escape") panel(false);
     else if (inUi?.matches?.("input")) return;
@@ -142,12 +151,22 @@
   function setLevel(l, now) {
     if (l === perf.level) return; perf.level = l; [world.scale, world.eco] = RUNGS[l]; world.resize(); perf.moved = now; perf.t.length = 0; perf.good = perf.bad = perf.flat = 0; store.set("level", l); if (paused) { world.heldK = 0; seen = ""; } // a held picture has no time to dissolve
   }
-  function startLevel(now) { // begin one rung above where the last visit settled: that machine may have been busy
-    perf.start = now; const l = perf.pick === "fine" ? 0 : perf.pick === "light" ? 3 : Math.min(LOW, Math.max(0, Math.floor(+store.get("level", 0) || 0) - 1)); setLevel(l, now);
-  }
-  const PICKS = { auto: "automatic", fine: "finest", light: "light" };
+  // Choose before allocating render targets, including on a first visit.
+  if (safe) perf.pick = "light";
+  const previous = Number(store.get("level", 4));
+  perf.level = perf.pick === "fine" ? 0 : perf.pick === "light" ? 3 : Math.min(LOW, Math.max(0, Math.floor(Number.isFinite(previous) ? previous : 4) - 1));
+  const quality = $("quality");
+  quality.value = perf.pick;
+  quality.onchange = applyQuality;
   function nextPick() {
-    const k = Object.keys(PICKS), now = performance.now(); perf.pick = k[(k.indexOf(perf.pick) + 1) % k.length] || "auto"; store.set("quality", perf.pick); toast("Picture quality: " + PICKS[perf.pick]);
+    quality.selectedIndex = (quality.selectedIndex + 1) % quality.options.length;
+    applyQuality();
+  }
+  function applyQuality() {
+    const now = performance.now();
+    perf.pick = quality.value;
+    store.set("quality", perf.pick);
+    toast("Picture quality: " + quality.selectedOptions[0].text);
     if (perf.pick === "auto") { perf.start = now; perf.from = null; } else setLevel(perf.pick === "fine" ? 0 : 3, now);
   }
   function adapt(ms, now) {
@@ -202,7 +221,7 @@
     }
     world.hueShift = (world.hueShift || 0) + ((world.hueGoal || 0) - (world.hueShift || 0)) * (1 - Math.exp(-dt * .12));
     world.render(dt);
-    if (started && now - lastInput > 4200 && !$("music").matches(":not([hidden])") && !$("bar").contains(document.activeElement?.matches?.(":focus-visible") ? document.activeElement : null)) body.classList.add("idle");
+    if (started && now - lastInput > 4200 && !$("music").matches(":not([hidden])") && !quality.matches(":is(:open)") && !$("bar").contains(document.activeElement?.matches?.(":focus-visible") ? document.activeElement : null)) body.classList.add("idle");
   }
   let lost = false;
   // The GPU was taken away (driver update, sleep, too many tabs). Music plays on; the world is rebuilt where it was.
@@ -233,27 +252,53 @@
   let ready = Promise.resolve();
   async function makeWorld(onProgress) {
     canvas.style.visibility = "hidden"; // showing it would wait for the GPU
-    if (GLX.init(canvas)) await GLX.warm(World.sources(), onProgress);
-    const w = new World(canvas), gl = w.gl, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush();
+    const gl = GLX.init(canvas);
+    if (!gl) throw new Error("WebGL 2 with floating-point render targets is unavailable. Check browser hardware acceleration.");
+    onProgress?.(0);
+    await GLX.warm(World.sources(), onProgress, safe);
+    status("Building scene…");
+    await new Promise(r => setTimeout(r, 20));
+    const w = new World(canvas, RUNGS[perf.level], safe);
+    if (gl.isContextLost()) throw new Error("Graphics context lost while building the scene.");
+    if (gl.getError() === gl.OUT_OF_MEMORY) throw new Error("Not enough graphics memory for the scene.");
+    const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); gl.flush();
     while (s && gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.UNSIGNALED && performance.now() - t < 15000) await new Promise(r => setTimeout(r, 16)); // let the bakes finish without freezing the page
-    gl.deleteSync(s); canvas.style.visibility = ""; return w;
+    gl.deleteSync(s);
+    if (gl.isContextLost()) throw new Error("Graphics context lost during startup.");
+    canvas.style.visibility = ""; return w;
   }
   const woken = p => $("enter").style.setProperty("--woken", p.toFixed(2)); // the button brightens as the place loads
   const boot = async () => {
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); // let the button paint first
+    status("Checking graphics…");
     const gl = GLX.init(canvas), info = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return fail("This browser is drawing without the graphics card, which is far too slow for this place. Turn on hardware acceleration in its settings, then reload.");
-    try { world = await makeWorld(p => woken(p * .7)); } catch (e) { console.error(e); return fail("This place needs WebGL2 and a graphics card to exist. Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration on."); }
-    world.fade = 0; snap(); last = performance.now(); startLevel(last); requestAnimationFrame(frame);
+    world = await makeWorld(p => { status(`Compiling shaders… ${Math.round(p * 100)}%`); woken(p * .7); });
+    world.fade = 0; snap(); perf.start = last = performance.now(); requestAnimationFrame(frame);
+    status("Preparing sound…");
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); music = new Music(ctx);
       music.onNote = n => world.note(n); music.onChange = drawTracks; music.onError = n => { toast(`Couldn't play ${n}`); drawTracks(); };
-      ready = music.prepare(p => woken(.7 + p * .3));
-      await ready;
-    } catch (e) { console.error(e); music = null; }
-    $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
+      let timer;
+      try {
+        ready = Promise.race([music.prepare(p => woken(.7 + p * .3)), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Sound preparation timed out.")), 30000);
+        })]);
+        await ready;
+      } finally { clearTimeout(timer); }
+    } catch (e) { console.error(e); music = null; toast("Sound unavailable. You can still begin."); }
+    if (body.classList.contains("failed")) return;
+    $("loading").hidden = true;
+    $("enter").hidden = $("enter").disabled = false; if (document.activeElement === body) $("enter").focus({ preventScroll: true, focusVisible: false });
   };
   $("phase").setAttribute("aria-valuetext", hourName(.385));
-  boot();
+  boot().catch(e => {
+    console.error(e);
+    if (!safe && e.name === "TimeoutError") {
+      status("Shader compilation stalled. Retrying in safe mode…");
+      return setTimeout(() => location.replace(retryURL.href), 1000);
+    }
+    fail(`${$("loading").textContent} — ${String(e.message || e).slice(0, 600)}`);
+  });
   window.rings = { get world() { return world; }, get music() { return music; }, touchAt, enter };
 }

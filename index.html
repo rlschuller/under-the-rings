@@ -15,7 +15,9 @@
 <canvas id="view" tabindex="0" aria-label="An alien ocean beneath a ringed planet. Drag to look around, click the water to touch it."></canvas>
 
 <main id="intro" aria-label="Under the rings">
-  <p id="lede" role="alert"></p> <!-- empty unless the piece cannot run here -->
+  <p id="lede" role="alert"></p>
+  <p id="loading" role="status">Loading scripts…</p>
+  <a id="retry" href="?safe=1" hidden>Retry in safe mode</a>
   <button id="enter" type="button" disabled>Begin</button>
 </main>
 
@@ -36,6 +38,14 @@
     <svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/></svg>
     <span id="nowPlaying">Living music</span>
   </button>
+  <label class="quality" title="Picture quality (Q)">
+    <span>Quality</span>
+    <select id="quality" aria-label="Picture quality" aria-keyshortcuts="Q">
+      <option value="auto">Automatic</option>
+      <option value="fine">Finest</option>
+      <option value="light">Light</option>
+    </select>
+  </label>
   <button id="full" type="button" aria-label="Full screen" title="Full screen (F)">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
   </button>
@@ -54,6 +64,16 @@
 <div id="drop" aria-hidden="true"><p>Let go to listen</p></div>
 <p id="toast" role="status"></p>
 
+<script>
+  window.addEventListener('error', function (event) {
+    if (window.rings) return;
+    var src = event.target.tagName === 'SCRIPT' && event.target.src;
+    if (!src && !event.message) return;
+    document.getElementById('loading').textContent = src ? 'Could not load ' + src.split('/').pop() : event.message;
+    if (src && /\/music[^/]*\.js$/.test(src)) return;
+    document.getElementById('enter').hidden = true;
+  }, true);
+</script>
 <script src="js/gl.js"></script>
 <script src="js/common.js"></script>
 <script src="js/sky.js"></script>

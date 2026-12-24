@@ -11,14 +11,29 @@ const GLX = {
     gl.bindVertexArray(this.vao);
     return gl;
   },
-  // Hands the driver many programs at once and waits without blocking the page; program() then picks them up finished.
-  async warm(pairs, onProgress) {
-    const gl = this.gl, ext = gl.getExtension("KHR_parallel_shader_compile"), all = pairs.map(([v, f]) => this.start(v, f)); let done = 0;
-    this.ready = new Map(all.map((p, i) => [pairs[i].join("\0"), p]));
-    for (const p of all) {
-      do await new Promise(r => setTimeout(r, ext ? 8 : 0)); while (ext && !gl.isContextLost() && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR));
-      if (!ext) gl.getProgramParameter(p, gl.LINK_STATUS); // no way to ask politely: at least wait for one at a time
-      onProgress?.(++done / all.length);
+  // Bound the driver's queue. A fresh page in safe mode submits just one program at a time.
+  async warm(pairs, onProgress, safe = false) {
+    const gl = this.gl, ext = gl.getExtension("KHR_parallel_shader_compile");
+    const batch = safe || !ext ? 1 : 6;
+    this.ready = new Map();
+    let done = 0;
+    for (let i = 0; i < pairs.length; i += batch) {
+      const pending = pairs.slice(i, i + batch).map(([v, f]) => {
+        const p = this.start(v, f);
+        this.ready.set(v + "\0" + f, p);
+        return p;
+      });
+      for (const p of pending) {
+        const deadline = performance.now() + 30000;
+        do {
+          await new Promise(r => setTimeout(r, ext ? 8 : 0));
+          if (gl.isContextLost()) throw new Error("Graphics context lost while compiling shaders.");
+          if (!ext) { gl.getProgramParameter(p, gl.LINK_STATUS); break; }
+          if (gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) break;
+          if (performance.now() >= deadline) throw new DOMException(`Shader ${done + 1} of ${pairs.length} timed out.`, "TimeoutError");
+        } while (true);
+        onProgress?.(++done / pairs.length);
+      }
     }
   },
   start(vs, fs) {
